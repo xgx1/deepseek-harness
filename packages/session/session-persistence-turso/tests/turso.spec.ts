@@ -5,8 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
+import SessionStore from '@deepseek-ai/dsh-session'
+import { SessionId, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
+import { buildForkSeed } from '@deepseek-ai/dsh-session/fork'
 import { meta, oneTurnLog, runPersistenceContract } from '../../session-persistence/tests/contract.ts'
+import { runLiveWritePathContract } from '../../session-persistence/tests/live-write-contract.ts'
 import * as TursoSessionPersistence from '../src/index.ts'
+import { LIVE_BATCH_MAX_DELAY_MS } from '../src/live.ts'
 import { SESSION_TURSO_SCHEMA_VERSION } from '../src/schema.ts'
 
 /** One backend instance over `path`, plus its teardown. */
@@ -42,6 +47,22 @@ runPersistenceContract('turso', async () => {
   }
 })
 
+const liveDirs: string[] = []
+const liveContexts: Context[] = []
+
+runLiveWritePathContract('turso', LIVE_BATCH_MAX_DELAY_MS, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-live-'))
+  liveDirs.push(dir)
+  const mount = async (): Promise<Context> => {
+    const ctx = new Context()
+    liveContexts.push(ctx)
+    await ctx.plugin(SessionStore)
+    await ctx.plugin(TursoSessionPersistence, { path: join(dir, 'sessions.db') })
+    return ctx
+  }
+  return { ctx: await mount(), remount: mount }
+})
+
 describe('turso physical layout', () => {
   it('stores one uncompressed JSON row per event', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-layout-'))
@@ -62,6 +83,139 @@ describe('turso physical layout', () => {
         expect(JSON.parse(rows.at(0)?.event ?? 'null')).toEqual(oneTurnLog().at(0))
       } finally {
         await db.close()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('stores the complete fork history and continues from its end', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-fork-'))
+    try {
+      const backend = await instance(join(dir, 'sessions.db'))
+      try {
+        const parent = await backend.persistence.create(meta('parent'))
+        await parent.append(oneTurnLog())
+        await parent.close()
+        // The fork seed carries the parent prefix plus an inherited end-seed marker.
+        const last = oneTurnLog().length - 1
+        const seed = buildForkSeed(oneTurnLog(), SessionSeq(last))
+        const child = await backend.persistence.create({ ...meta('child'), isSeeded: true }, {
+          inheritedEventCount: SessionLogOffset(last + 1),
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(last + 1), events: seed },
+        })
+        const continuation = [
+          { type: 'turn/start', seq: SessionSeq(seed.length), time: 9, data: { turn: 2 } },
+          { type: 'turn/end', seq: SessionSeq(seed.length + 1), time: 10, data: { turn: 2, reason: { kind: 'completed' } } },
+        ]
+        // The copied prefix advances the write cursor, so the child continues after it.
+        await child.append(continuation as never)
+        await child.close()
+        const reader = await backend.persistence.open(SessionId('child'), 'read')
+        try { expect((await reader.read()).events).toEqual([...seed, ...continuation]) }
+        finally { await reader.close() }
+      } finally {
+        await backend.dispose()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('materializes a fork whose seed is empty', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-empty-fork-'))
+    try {
+      const backend = await instance(join(dir, 'sessions.db'))
+      try {
+        const child = await backend.persistence.create({ ...meta('empty-child'), isSeeded: true }, {
+          inheritedEventCount: SessionLogOffset(0),
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(0), events: [] },
+        })
+        await child.close()
+        const reader = await backend.persistence.open(SessionId('empty-child'), 'read')
+        try { expect((await reader.read()).events).toEqual([]) }
+        finally { await reader.close() }
+      } finally {
+        await backend.dispose()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('refuses an inherited cut that cannot be stored faithfully', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-cut-'))
+    try {
+      const backend = await instance(join(dir, 'sessions.db'))
+      try {
+        // A seeded header must declare its prefix...
+        await expect(backend.persistence.create({ ...meta('cut-seeded'), isSeeded: true }))
+          .rejects.toThrow(/seeded session header requires an inherited event count/)
+        // ...and an unseeded one must not claim any.
+        await expect(backend.persistence.create(meta('cut-unseeded'), { inheritedEventCount: SessionLogOffset(1) }))
+          .rejects.toThrow(/unseeded session header inherited event count must be 0/)
+      } finally {
+        await backend.dispose()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('abandons the whole fork when its copied prefix cannot be written', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-fork-failure-'))
+    try {
+      const backend = await instance(join(dir, 'sessions.db'))
+      try {
+        const seed = oneTurnLog()
+        // A seed that does not start at seq 0 refuses in the handle, and the
+        // half-created fork must leave neither ownership nor a pending row.
+        const broken = [{ ...seed[0], seq: SessionSeq(5) }, ...seed.slice(1)]
+        await expect(backend.persistence.create({ ...meta('broken-child'), isSeeded: true }, {
+          inheritedEventCount: SessionLogOffset(seed.length),
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(seed.length), events: broken as never },
+        })).rejects.toThrow(/append seq mismatch/)
+        await expect(backend.persistence.stat(SessionId('broken-child'))).resolves.toBeUndefined()
+        // The id is free again, so a clean retry succeeds.
+        const retried = await backend.persistence.create({ ...meta('broken-child'), isSeeded: true }, {
+          inheritedEventCount: SessionLogOffset(seed.length),
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(seed.length), events: seed },
+        })
+        await retried.close()
+      } finally {
+        await backend.dispose()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('rolls a batch back when one of its rows cannot be written', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-rollback-'))
+    try {
+      const backend = await instance(join(dir, 'sessions.db'))
+      try {
+        const handle = await backend.persistence.create(meta('rollback'))
+        await handle.append(oneTurnLog())
+        await handle.close()
+        type AppendEvents = (...args: [unknown, SessionId, unknown, readonly unknown[]]) => Promise<void>
+        type OpenDatabase = () => Promise<unknown>
+        const service = backend.persistence as unknown as {
+          appendEvents: AppendEvents
+          database: OpenDatabase
+        }
+        const stored = { meta: meta('rollback'), inheritedEventCount: SessionLogOffset(0) }
+        // The second row repeats seq 0, so the primary key refuses it after the
+        // first row of the same transaction was already inserted.
+        const duplicate = [oneTurnLog()[0], oneTurnLog()[0]]
+        await expect(service.appendEvents(await service.database(), meta('rollback').id, stored, duplicate))
+          .rejects.toThrow()
+        // Nothing of the rejected batch survives, and the log still reads back whole.
+        const reader = await backend.persistence.open(SessionId('rollback'), 'read')
+        try { expect((await reader.read()).events).toEqual(oneTurnLog()) }
+        finally { await reader.close() }
+      } finally {
+        await backend.dispose()
       }
     } finally {
       await rm(dir, { recursive: true, force: true })

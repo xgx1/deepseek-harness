@@ -1,13 +1,17 @@
 /**
  * One-way Session-store migration: copy every Session stored by the JSONL
- * provider into a SQLite database without changing logical events.
+ * provider into a Turso database without changing logical events.
  *
  * ```sh
- * pnpm exec tsx scripts/migrate-session-store.ts <jsonl-root> <sqlite-path> [zstd|none]
+ * nubx tsx scripts/migrate-session-store.ts <jsonl-root> <database-path> [zstd|none] [digest-path]
  * ```
  *
  * The third argument names the source store's physical file encoding and
- * defaults to `zstd`, the encoding shipped profiles write.
+ * defaults to `zstd`, the encoding shipped profiles write. The optional
+ * fourth argument names a file that receives one `sha256  session-id` line per
+ * copied Session: the digest covers the decoded event stream exactly as it
+ * stood before the copy, so a later reader can prove the target holds the same
+ * events by recomputing it from the database.
  *
  * The source store is only read. A Session already present in the target keeps
  * its stored copy untouched, so re-running the command resumes rather than
@@ -18,8 +22,11 @@
 
 import { Context } from '@deepseek-ai/cordis'
 import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
+import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import * as TursoSessionPersistence from '@deepseek-ai/dsh-session-persistence-turso'
+import { createHash } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 
@@ -47,6 +54,13 @@ async function mount(
   return { persistence: ctx.sessionPersistence, dispose: async () => { await fiber.dispose() } }
 }
 
+/** SHA-256 over a decoded event stream, in stored order. */
+function digestEvents(events: readonly SessionEvent[]): string {
+  const hash = createHash('sha256')
+  for (const event of events) hash.update(`${JSON.stringify(event)}\n`)
+  return hash.digest('hex')
+}
+
 /** What one migration run did. */
 export interface MigrationReport {
   /** Sessions stored in the source. */
@@ -55,25 +69,30 @@ export interface MigrationReport {
   readonly imported: readonly string[]
   /** Sessions already present in the target. */
   readonly skipped: readonly string[]
+  /** One `sha256  id` entry per copied Session, over its decoded source stream. */
+  readonly digests: readonly string[]
 }
 
 /**
  * Copy every source Session that the target does not store yet.
  * @param root - JSONL storage root.
- * @param databasePath - SQLite database file to write, created when absent.
+ * @param databasePath - Turso database file to write, created when absent.
  * @param compression - the source store's physical file encoding.
- * @returns the ids copied and skipped.
- * @throws {Error} when a copied Session does not match its source event count.
+ * @param digestPath - optional file receiving one `sha256  id` line per copied Session.
+ * @returns the ids copied, skipped, and the source digests of the copied ones.
+ * @throws {Error} when a copied Session does not match its source event count or digest.
  */
 export async function migrateSessionStore(
   root: string,
   databasePath: string,
   compression: 'zstd' | 'none' = 'zstd',
+  digestPath?: string,
 ): Promise<MigrationReport> {
   const from = await mount(JsonlSessionPersistence, { root, compression })
   const to = await mount(TursoSessionPersistence, { path: databasePath })
   const imported: string[] = []
   const skipped: string[] = []
+  const digests: string[] = []
   let found = 0
   try {
     const snapshots = await from.persistence.list()
@@ -86,12 +105,16 @@ export async function migrateSessionStore(
       }
       const reader = await from.persistence.open(id, 'read')
       let copied = 0
+      // The digest covers the whole source stream, not the copy, so a later
+      // reader recomputes it from the target and compares the two.
+      const sourceEvents: SessionEvent[] = []
       try {
         const writer = await to.persistence.create(reader.header, { inheritedEventCount: reader.inheritedEventCount })
         try {
           for (let offset = 0; ; offset += COPY_BATCH) {
             const slice = await reader.read(offset, COPY_BATCH)
             if (slice.events.length === 0) break
+            sourceEvents.push(...slice.events)
             await writer.append(slice.events)
             copied += slice.events.length
           }
@@ -106,13 +129,23 @@ export async function migrateSessionStore(
       if (stored?.eventCount !== copied) {
         throw new Error(`session "${id}" stored ${stored?.eventCount ?? 0} of ${copied} copied events`)
       }
+      const digest = digestEvents(sourceEvents)
+      const targetReader = await to.persistence.open(id, 'read')
+      let targetEvents: readonly SessionEvent[]
+      try { targetEvents = (await targetReader.read()).events }
+      finally { await targetReader.close() }
+      if (digestEvents(targetEvents) !== digest) {
+        throw new Error(`session "${id}" copied events differ from its source stream`)
+      }
+      digests.push(`${digest}  ${id}`)
       imported.push(id)
     }
   } finally {
     await to.dispose()
     await from.dispose()
   }
-  return { found, imported, skipped }
+  if (digestPath !== undefined) await writeFile(digestPath, `${digests.join('\n')}\n`)
+  return { found, imported, skipped, digests }
 }
 
 /**
@@ -121,12 +154,17 @@ export async function migrateSessionStore(
  * @returns process exit code.
  */
 export async function main(argv: readonly string[]): Promise<number> {
-  const [root, databasePath, compression = 'zstd'] = argv
+  const [root, databasePath, compression = 'zstd', digestPath] = argv
   if (root === undefined || databasePath === undefined || (compression !== 'zstd' && compression !== 'none')) {
-    process.stderr.write('usage: tsx scripts/migrate-session-store.ts <jsonl-root> <sqlite-path> [zstd|none]\n')
+    process.stderr.write('usage: tsx scripts/migrate-session-store.ts <jsonl-root> <database-path> [zstd|none] [digest-path]\n')
     return 2
   }
-  const report = await migrateSessionStore(resolve(root), resolve(databasePath), compression)
+  const report = await migrateSessionStore(
+    resolve(root),
+    resolve(databasePath),
+    compression,
+    digestPath === undefined ? undefined : resolve(digestPath),
+  )
   process.stdout.write(`sessions found: ${report.found}; imported: ${report.imported.length}; already stored: ${report.skipped.length}\n`)
   return 0
 }

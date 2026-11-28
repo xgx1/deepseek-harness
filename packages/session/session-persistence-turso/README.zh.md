@@ -76,6 +76,8 @@ Session 数据应落在一个运维已在备份与查询的数据库里时选它
 - **每个事件一行。** `events (session_id, seq, event)` 保存事件自身的 JSON 文本，因此一次读取就是一条有序 `SELECT`，没有解码层。
 - **每批一个事务。** append 在同一个 `BEGIN IMMEDIATE` 中按需落 header 行、插入本批事件并推进 revision，因此被拒绝的批次不会留下任何行。
 - **进程内可见性。** `create` 只在内存中记录 header；未 append 的 `close` 会丢弃它，所以已创建的 Session 对本实例可见、对另一个进程不可见，直到它写入为止。
+- **fork 历史是复制的。** 本后端不共享父 Session 的已存前缀，因此带 `parentSource` 的 `create` 会在同一 append 路径写入完整传入历史，并让子 Session 的游标接在它之后。
+- **路由来的实时事件批量落在写路径之后。** 每个已发布 Session 的事件按 id 路由进它当前的写句柄；句柄的批量窗口从第一条待写事件开始计时，并走与显式 append 相同的串行写路径提交。`session/flush` 立即排空，是持久性与错误观测的屏障；`session/disposed` 排空后关闭；`close` 先排空再释放归属。
 
 ### 打开顺序
 
@@ -83,9 +85,11 @@ Session 数据应落在一个运维已在备份与查询的数据库里时选它
 
 ### 源码导览
 
-- `src/index.ts` —— 服务、open/create/flush/stat/list、append 事务、句柄。
+- `src/index.ts` —— 服务、open/create/flush/stat/list、append 事务、实时路由、句柄。
+- `src/live.ts` —— 句柄上路由事件的批量窗口：到期、条数上限、失败后保留与排空。
 - `src/schema.ts` —— 打开顺序、布局版本、表结构。
-- `tests/turso.spec.ts` —— 共享的 `runPersistenceContract` 套件加物理布局用例。
+- `tests/turso.spec.ts` —— 共享的 `runPersistenceContract` 与 `runLiveWritePathContract` 套件加物理布局用例。
+- `tests/live.spec.ts` —— 批量窗口自身的到期、条数上限与保留行为。
 
 </details>
 

@@ -73,6 +73,8 @@ The backend is one Turso connection and two STRICT tables; the handle contract l
 - **One row per event.** `events (session_id, seq, event)` holds the event's own JSON text, so a read is one ordered `SELECT` and no decode layer exists.
 - **One transaction per batch.** An append materializes the header row if needed, inserts the batch, and advances the revision inside one `BEGIN IMMEDIATE`, so a rejected batch leaves no rows behind.
 - **Process-local visibility.** `create` records the header in memory; `close` without an append discards it, which is why a created Session is visible to this instance and unknown to another process until it writes.
+- **Fork history is copied.** This backend does not share a parent's stored prefix, so `create` with `parentSource` writes the complete supplied history in the same append path and continues the child's cursor after it.
+- **Routed live events batch behind the write.** Every published Session's events route by id into the active write handle, whose batching window starts at the first pending event and commits through the same serialized append path as an explicit append; `session/flush` drains immediately and is the duration and error barrier, `session/disposed` drains and closes, and `close` drains before releasing ownership.
 
 ### Open sequence
 
@@ -80,9 +82,11 @@ Opening creates the parent as `0o700`, exclusively creates a missing file as `0o
 
 ### Source map
 
-- `src/index.ts` — service, open/create/flush/stat/list, append transactions, handle.
+- `src/index.ts` — service, open/create/flush/stat/list, append transactions, live routing, handle.
+- `src/live.ts` — the handle's routed-event batching window: deadline, count bound, retention after failure, and drains.
 - `src/schema.ts` — open sequence, layout version, table DDL.
-- `tests/turso.spec.ts` — the shared `runPersistenceContract` suite plus the physical layout.
+- `tests/turso.spec.ts` — the shared `runPersistenceContract` and `runLiveWritePathContract` suites plus the physical layout.
+- `tests/live.spec.ts` — the batching window's own deadline, count bound, and retention behavior.
 
 </details>
 

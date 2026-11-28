@@ -11,6 +11,7 @@ import z from '@deepseek-ai/schemastery'
 import type { Database } from '@tursodatabase/database'
 import {
   SessionLogOffset,
+  type Session,
   type SessionEvent,
   type SessionHeader,
   type SessionId,
@@ -43,6 +44,7 @@ import {
   type SessionStorageMetadata,
   validateStoredEvents,
 } from '@deepseek-ai/dsh-session-persistence'
+import { LiveBatch, LIVE_BATCH_MAX_DELAY_MS, LIVE_BATCH_MAX_EVENTS } from './live.ts'
 import { openDatabase, type JournalMode } from './schema.ts'
 
 export type { JournalMode } from './schema.ts'
@@ -78,6 +80,7 @@ interface SessionRow {
 /** Validate a durable row read back from the session database. */
 function storedRow(value: unknown): SessionRow {
   const row = value as Partial<Record<keyof SessionRow, unknown>>
+  /* v8 ignore next 3 -- STRICT columns make a shape mismatch unreachable; keep the gate as a backstop. */
   if (typeof row.header !== 'string' || typeof row.inherited_event_count !== 'number'
     || typeof row.revision !== 'number' || typeof row.event_count !== 'number') {
     throw new Error('session database row does not match the session layout')
@@ -93,6 +96,7 @@ function storedRow(value: unknown): SessionRow {
 /** Validate one durable event row read back from the session database. */
 function storedEventText(value: unknown): string {
   const row = value as Partial<Record<'event', unknown>>
+  /* v8 ignore next -- the STRICT TEXT column cannot yield a non-string; keep the gate as a backstop. */
   if (typeof row.event !== 'string') throw new Error('session database event row does not match the session layout')
   return row.event
 }
@@ -121,6 +125,10 @@ export class TursoSessionPersistence extends SessionPersistence {
   private readonly reserved = new Set<SessionId>()
   /** Ids held by an active write handle of this instance. */
   private readonly owned = new Set<SessionId>()
+  /** Open handles of this instance, swept closed on teardown. */
+  private readonly handles = new Set<TursoSessionHandle>()
+  /** Active write handles by session id: the routing target of published live events. */
+  private readonly writers = new Map<SessionId, TursoSessionHandle>()
   /** Tail of the write queue: statements of concurrent writers never interleave. */
   private writes: Promise<void> = Promise.resolve()
   private closing: Promise<void> | undefined
@@ -160,10 +168,31 @@ export class TursoSessionPersistence extends SessionPersistence {
       if (await this.selectSession(db, snapshot.id) !== undefined) throw new SessionAlreadyExistsError(snapshot.id)
       this.pending.set(snapshot.id, { meta: snapshot, inheritedEventCount })
       this.owned.add(snapshot.id)
-      return new TursoSessionHandle(this, snapshot.id, snapshot, inheritedEventCount, 'write', 0, false)
     } finally {
       this.reserved.delete(snapshot.id)
     }
+    const handle = this.adopt(new TursoSessionHandle(this, snapshot.id, snapshot, inheritedEventCount, 'write', 0, false))
+    // This backend copies rather than shares the parent prefix, so the complete
+    // fork history is written here and the cursor continues from its end. The
+    // same shape appears in the JSONL provider; each backend owns its own
+    // creation path rather than sharing machinery across the seam.
+    /* jscpd:ignore-start */
+    const seed = options?.parentSource?.events
+    if (seed === undefined) return handle
+    try {
+      if (seed.length === 0) await handle.flush(options)
+      else await handle.append(seed, options)
+      return handle
+    } catch (error: unknown) {
+      // A half-created fork keeps no ownership: close releases it and drops the
+      // pending row. Its own close cannot fail here — the fork holds no routed
+      // events, so there is nothing to drain.
+      /* v8 ignore next 2 -- close drains nothing while no event was routed to this fork. */
+      try { await handle.close() }
+      catch (closeError: unknown) { throw new AggregateError([error, closeError], 'fork creation and handle cleanup failed') }
+      throw error
+    }
+    /* jscpd:ignore-end */
   }
 
   /**
@@ -182,7 +211,7 @@ export class TursoSessionPersistence extends SessionPersistence {
     const pending = this.pending.get(id)
     if (pending !== undefined) {
       if (access === 'write') this.claim(id)
-      return new TursoSessionHandle(this, id, pending.meta, pending.inheritedEventCount, access, 0, false)
+      return this.adopt(new TursoSessionHandle(this, id, pending.meta, pending.inheritedEventCount, access, 0, false))
     }
     const row = await this.selectSession(db, id)
     if (row === undefined) throw new SessionPersistenceNotFoundError(id)
@@ -190,7 +219,8 @@ export class TursoSessionPersistence extends SessionPersistence {
     assertStoredId(id, header)
     assertVersion(header)
     if (access !== 'write') {
-      return new TursoSessionHandle(this, id, header, SessionLogOffset(row.inherited_event_count), access, row.event_count, true)
+      const read = new TursoSessionHandle(this, id, header, SessionLogOffset(row.inherited_event_count), access, row.event_count, true)
+      return this.adopt(read)
     }
     this.claim(id)
     try {
@@ -201,7 +231,7 @@ export class TursoSessionPersistence extends SessionPersistence {
       this.owned.delete(id)
       throw error
     }
-    return new TursoSessionHandle(this, id, header, SessionLogOffset(row.inherited_event_count), 'write', row.event_count, true)
+    return this.adopt(new TursoSessionHandle(this, id, header, SessionLogOffset(row.inherited_event_count), 'write', row.event_count, true))
   }
 
   /**
@@ -210,9 +240,17 @@ export class TursoSessionPersistence extends SessionPersistence {
    */
   async flush(): Promise<void> {
     const db = await this.ready
-    for (const [id, stored] of [...this.pending]) {
-      await this.materializeSession(db, id, stored)
-    }
+    const drained = [...this.writers.values()].map(async (handle) => { await handle.drainLive() })
+    // A handle closing right now counts as flushed: its own close drains
+    // durably and drops an unappended Session, so the barrier must not create
+    // the row it is about to discard.
+    const materialized = [...this.pending]
+      .filter(([id]) => this.writers.get(id)?.isClosing !== true)
+      .map(async ([id, stored]) => { await this.materializeSession(db, id, stored) })
+    const failures = (await Promise.allSettled([...drained, ...materialized]))
+      .filter((result): result is PromiseRejectedResult => result.status === 'rejected')
+      .map(result => result.reason as unknown)
+    if (failures.length > 0) throw new AggregateError(failures, `${this.name} flush failed`)
   }
 
   /**
@@ -260,15 +298,23 @@ export class TursoSessionPersistence extends SessionPersistence {
   }
 
   private async doClose(): Promise<void> {
+    const failures: unknown[] = []
+    // Every open handle drains before the connection goes away; one failed
+    // drain must not strand the others or the database.
+    for (const handle of [...this.handles]) {
+      try { await handle.close() } catch (error: unknown) { failures.push(error) }
+    }
     let db: Database
     try {
       db = await this.ready
     } catch {
-      // The database never opened; every operation already rejected through it.
+      // The database never opened, so no handle above could have failed on a
+      // drain: there is nothing left to report.
       return
     }
     await this.writes
     await db.close()
+    if (failures.length > 0) throw new AggregateError(failures, `${this.name} dispose failed`)
   }
 
   /**
@@ -277,6 +323,56 @@ export class TursoSessionPersistence extends SessionPersistence {
    */
   database(): Promise<Database> {
     return this.ready
+  }
+
+  /**
+   * Register live-event, checkpoint, and teardown listeners for this instance.
+   * Published events route by session id into that session's active write
+   * handle; a session without one persists nothing.
+   * @param ctx - the backend's resource-owning context.
+   * @returns the disposer that closes every open handle after consumers unload.
+   */
+  install(ctx: Context): () => Promise<void> {
+    const { writers } = this
+    // Root disposal runs the disposer before closing the connection, so the
+    // handle sweep still drains each routed buffer.
+    const dispose = (): Promise<void> => this.close()
+    return ctx.effect(function* () {
+      yield dispose
+      yield ctx.on('session/event', (session: Session, event) => {
+        writers.get(session.id)?.receive(event)
+      })
+      yield ctx.on('session/flush', (session: Session) => writers.get(session.id)?.drainLive())
+      yield ctx.on('session/disposed', (session: Session) => {
+        const handle = writers.get(session.id)
+        if (handle === undefined) return
+        handle.close().catch((error: unknown) => {
+          ctx.logger.warn(`session-persistence-turso: final drain for session "${session.id}" failed: ${String(error)}`)
+        })
+      })
+    }, `${this.name} live routing and open handles`)
+  }
+
+  /**
+   * Track one open handle and publish it as its session's routing target.
+   * Registration precedes the caller's first routed event, so no event of an
+   * announced session can miss its handle.
+   * @param handle - the freshly constructed handle.
+   * @returns the same handle.
+   */
+  private adopt(handle: TursoSessionHandle): TursoSessionHandle {
+    this.handles.add(handle)
+    if (handle.access === 'write') this.writers.set(handle.id, handle)
+    return handle
+  }
+
+  /**
+   * Stop routing to a handle that closed, and forget it.
+   * @param handle - the handle releasing its slot.
+   */
+  retire(handle: TursoSessionHandle): void {
+    this.handles.delete(handle)
+    if (this.writers.get(handle.id) === handle) this.writers.delete(handle.id)
   }
 
   /** Claim write ownership, or refuse because another handle holds it. */
@@ -294,6 +390,14 @@ export class TursoSessionPersistence extends SessionPersistence {
   }
 
   /**
+   * Record that a created Session now has a durable row.
+   * @param id - the Session whose pending entry is retired.
+   */
+  materialized(id: SessionId): void {
+    this.pending.delete(id)
+  }
+
+  /**
    * Drop a created Session that never wrote anything; the id becomes free.
    * @param id - the created Session to forget.
    */
@@ -308,7 +412,8 @@ export class TursoSessionPersistence extends SessionPersistence {
    * @returns the write's own result.
    */
   private serialize<T>(work: () => Promise<T>): Promise<T> {
-    const run = this.writes.then(work, work)
+    // `writes` is always parked fulfilled, so a failed write never blocks the next.
+    const run = this.writes.then(work)
     this.writes = run.then(() => {}, () => {})
     return run
   }
@@ -320,6 +425,28 @@ export class TursoSessionPersistence extends SessionPersistence {
     // oxlint-disable-next-line typescript/no-unsafe-assignment -- the driver types every row as any.
     const row = await statement.get(id)
     return row === undefined ? undefined : storedRow(row)
+  }
+
+  /**
+   * Durably append one validated contiguous batch for `header` in one
+   * transaction: the single write primitive behind both the routed live path
+   * and explicit appends, so an injected write failure affects either alike.
+   * @param header - the stored header owning the log.
+   * @param batch - contiguous events, already snapshot-validated.
+   * @param inheritedEventCount - the header's fork-inherited prefix length.
+   */
+  async persistBatch(header: SessionHeader, batch: readonly SessionEvent[], inheritedEventCount = 0): Promise<void> {
+    const db = await this.database()
+    await this.appendEvents(db, header.id, { meta: header, inheritedEventCount: SessionLogOffset(inheritedEventCount) }, batch)
+  }
+
+  /**
+   * Report a background live-write failure; the affected events stay buffered.
+   * @param id - the Session whose routed batch failed.
+   * @param error - the write failure.
+   */
+  reportWriteFailure(id: SessionId, error: unknown): void {
+    this.ctx.logger.warn(`session-persistence-turso: background write for session "${id}" failed (buffered events retained): ${String(error)}`)
   }
 
   /**
@@ -435,6 +562,14 @@ class TursoSessionHandle implements SessionHandle {
   private closed = false
   private materialized: boolean
   private cursor: number
+  /** Routed live events awaiting their commit; read handles never admit any. */
+  private readonly live: LiveBatch
+  /** Serialized mutation order, so a live batch and an explicit append never interleave. */
+  private mutations: Promise<void> = Promise.resolve()
+  private closing: Promise<void> | undefined
+
+  /** Whether a close has started on this handle. */
+  get isClosing(): boolean { return this.closing !== undefined }
 
   /**
    * @param backend - the owning backend.
@@ -456,6 +591,13 @@ class TursoSessionHandle implements SessionHandle {
   ) {
     this.cursor = cursor
     this.materialized = materialized
+    this.live = new LiveBatch({
+      delayMs: LIVE_BATCH_MAX_DELAY_MS,
+      maxEvents: LIVE_BATCH_MAX_EVENTS,
+      commit: batch => this.commitBatch(batch),
+      schedulable: () => access === 'write' && !this.closed && this.closing === undefined,
+      report: (error) => { backend.reportWriteFailure(id, error) },
+    })
   }
 
   /**
@@ -486,12 +628,54 @@ class TursoSessionHandle implements SessionHandle {
     options?.signal?.throwIfAborted()
     if (events.length === 0) return
     const batch = materializeAppendBatch(events)
+    // Routed live events and explicit appends share one order: drain first so
+    // an aborted append never takes admitted live events with it.
+    await this.drainLive()
+    return this.serialize(async () => {
+      options?.signal?.throwIfAborted()
+      await this.write(batch)
+    })
+  }
+
+  /**
+   * Admit one published live event into the batching window.
+   * @param event - the announced event; it must continue the stored log.
+   */
+  receive(event: SessionEvent): void {
+    // Unserializable data refuses here; the session store contains and logs it.
+    this.live.admit(materializeAppendBatch([event]))
+  }
+
+  /**
+   * Commit admitted live events; an explicit checkpoint retries a failed batch.
+   * @returns durability completion, rejecting with the retained batch's failure.
+   */
+  drainLive(): Promise<void> {
+    if (this.live.size === 0 && !this.live.active) return Promise.resolve()
+    return this.live.drain()
+  }
+
+  /** Commit one admitted live batch through the same serialized write path. */
+  private commitBatch(batch: readonly SessionEvent[]): Promise<void> {
+    // close() awaits this chain, so a commit queued before it always lands.
+    return this.serialize(() => this.write(batch))
+  }
+
+  /** Append one prepared batch and advance the cursor; the caller serializes. */
+  private async write(batch: readonly SessionEvent[]): Promise<void> {
     assertContiguous(this.id, batch, this.cursor)
-    const db = await this.backend.database()
-    options?.signal?.throwIfAborted()
-    await this.backend.appendEvents(db, this.id, { meta: this.header, inheritedEventCount: this.inheritedEventCount }, batch)
+    await this.backend.persistBatch(this.header, batch, this.inheritedEventCount)
     this.materialized = true
     this.cursor += batch.length
+    this.backend.materialized(this.id)
+  }
+
+  /** Run one mutation after every earlier one, whatever their outcome. */
+  private serialize(work: () => Promise<void>): Promise<void> {
+    // `mutations` is always parked fulfilled, so a failed write never blocks the next.
+    const run = this.mutations.then(work)
+    this.mutations = run.then(() => {}, () => {})
+    return run
   }
 
   /**
@@ -502,11 +686,14 @@ class TursoSessionHandle implements SessionHandle {
   async flush(options?: SessionHandleFlushOptions): Promise<void> {
     this.assertWritable('flush')
     options?.signal?.throwIfAborted()
-    if (this.materialized) return
+    // One drain commits until its queue is empty, so nothing admitted before
+    // this checkpoint is left behind; later events get their own deadline.
+    await this.drainLive()
     const db = await this.backend.database()
     options?.signal?.throwIfAborted()
     await this.backend.flushSession(db, this.id, { meta: this.header, inheritedEventCount: this.inheritedEventCount })
     this.materialized = true
+    this.backend.materialized(this.id)
   }
 
   /**
@@ -515,13 +702,31 @@ class TursoSessionHandle implements SessionHandle {
    * @returns resolution after release.
    */
   close(): Promise<void> {
-    if (this.closed) return Promise.resolve()
+    return this.closing ??= this.doClose()
+  }
+
+  private async doClose(): Promise<void> {
+    const failures: unknown[] = []
+    try {
+      // A last routed event can arrive while this drain runs; repeat until quiet.
+      for (;;) {
+        await this.drainLive()
+        await this.mutations
+        if (this.live.size === 0) break
+      }
+    } catch (error: unknown) {
+      failures.push(error)
+    }
+    await this.mutations
     this.closed = true
     if (this.access === 'write') {
       if (!this.materialized) this.backend.discardPending(this.id)
       this.backend.release(this.id)
     }
-    return Promise.resolve()
+    this.backend.retire(this)
+    if (failures.length > 0) {
+      throw failures[0] instanceof Error ? failures[0] : new Error(String(failures[0]))
+    }
   }
 
   /** Delegate to {@link close}. */
@@ -546,7 +751,9 @@ class TursoSessionHandle implements SessionHandle {
  */
 export async function apply(ctx: Context, config: Config): Promise<void> {
   const backend = new TursoSessionPersistence(ctx, config)
-  ctx.effect(() => () => backend.close(), 'session-persistence-turso.close')
+  // Consumers unload first, so the handle sweep and its routed drains run
+  // before the connection closes.
+  backend.install(ctx)
   // An unusable database (foreign schema version, unwritable path) fails the
   // mount rather than every later session operation.
   await backend.database()

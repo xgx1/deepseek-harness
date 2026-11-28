@@ -1,7 +1,7 @@
 /** Session-store migration copies logical logs without touching the source. */
 
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -57,5 +57,27 @@ describe('migrate-session-store', () => {
     const second = await migrateSessionStore(root, databasePath, 'none')
     expect(second.imported).toEqual([])
     expect(second.skipped).toEqual(['copied'])
+  })
+
+  it('writes a digest per copied session that the target reproduces', async () => {
+    const root = await scratch('dsh-migrate-digest-root-')
+    const databasePath = join(await scratch('dsh-migrate-digest-db-'), 'sessions.db')
+    const digestPath = join(await scratch('dsh-migrate-digest-file-'), 'digests.txt')
+
+    const source = await mount(JsonlSessionPersistence, { root, compression: 'none' })
+    const writer = await source.persistence.create(meta('digest', '/work'))
+    await writer.append(oneTurnLog())
+    await writer.close()
+    await source.dispose()
+
+    const report = await migrateSessionStore(root, databasePath, 'none', digestPath)
+    expect(report.digests).toHaveLength(1)
+    expect(report.digests[0]).toMatch(/^[0-9a-f]{64}  digest$/)
+    const written = await readFile(digestPath, 'utf8')
+    expect(written.trim()).toBe(report.digests[0])
+
+    // A re-run skips the stored session and records no digest for it.
+    const again = await migrateSessionStore(root, databasePath, 'none')
+    expect(again.digests).toEqual([])
   })
 })
