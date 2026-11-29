@@ -21,7 +21,7 @@
  */
 
 import { Context } from '@deepseek-ai/cordis'
-import type { SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
+import type { SessionHandle, SessionPersistence } from '@deepseek-ai/dsh-session-persistence'
 import type { SessionEvent } from '@deepseek-ai/dsh-session'
 import * as JsonlSessionPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import * as TursoSessionPersistence from '@deepseek-ai/dsh-session-persistence-turso'
@@ -71,6 +71,8 @@ export interface MigrationReport {
   readonly skipped: readonly string[]
   /** One `sha256  id` entry per copied Session, over its decoded source stream. */
   readonly digests: readonly string[]
+  /** Sessions whose source log could not be decoded; nothing was copied for them. */
+  readonly unreadable: readonly string[]
 }
 
 /**
@@ -79,7 +81,7 @@ export interface MigrationReport {
  * @param databasePath - Turso database file to write, created when absent.
  * @param compression - the source store's physical file encoding.
  * @param digestPath - optional file receiving one `sha256  id` line per copied Session.
- * @returns the ids copied, skipped, and the source digests of the copied ones.
+ * @returns the ids copied, skipped, undecodable, and the source digests of the copied ones.
  * @throws {Error} when a copied Session does not match its source event count or digest.
  */
 export async function migrateSessionStore(
@@ -93,6 +95,7 @@ export async function migrateSessionStore(
   const imported: string[] = []
   const skipped: string[] = []
   const digests: string[] = []
+  const unreadable: string[] = []
   let found = 0
   try {
     const snapshots = await from.persistence.list()
@@ -103,7 +106,17 @@ export async function migrateSessionStore(
         skipped.push(id)
         continue
       }
-      const reader = await from.persistence.open(id, 'read')
+      let reader: SessionHandle
+      try {
+        reader = await from.persistence.open(id, 'read')
+      } catch (error) {
+        // A source log the shipped reader refuses is not copied: the copy would
+        // silently hold fewer events than the Session emitted, and a re-run
+        // would skip it as already stored.
+        unreadable.push(id)
+        process.stderr.write(`unreadable source log: ${id}: ${String(error)}\n`)
+        continue
+      }
       let copied = 0
       // The digest covers the whole source stream, not the copy, so a later
       // reader recomputes it from the target and compares the two.
@@ -145,7 +158,7 @@ export async function migrateSessionStore(
     await from.dispose()
   }
   if (digestPath !== undefined) await writeFile(digestPath, `${digests.join('\n')}\n`)
-  return { found, imported, skipped, digests }
+  return { found, imported, skipped, digests, unreadable }
 }
 
 /**
@@ -165,7 +178,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     compression,
     digestPath === undefined ? undefined : resolve(digestPath),
   )
-  process.stdout.write(`sessions found: ${report.found}; imported: ${report.imported.length}; already stored: ${report.skipped.length}\n`)
+  process.stdout.write(`sessions found: ${report.found}; imported: ${report.imported.length}; already stored: ${report.skipped.length}; unreadable: ${report.unreadable.length}\n`)
   return 0
 }
 

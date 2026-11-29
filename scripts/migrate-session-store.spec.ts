@@ -1,7 +1,8 @@
 /** Session-store migration copies logical logs without touching the source. */
 
 import { describe, expect, it, onTestFinished } from 'vitest'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { appendFile, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { zstdCompressSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
@@ -26,6 +27,16 @@ async function mount(
   const ctx = new Context()
   const fiber = await ctx.plugin(plugin, config)
   return { persistence: ctx.sessionPersistence, dispose: async () => { await fiber.dispose() } }
+}
+
+/** Path of the one stored v4 log below a JSONL root. */
+async function storedLog(root: string): Promise<string> {
+  for (const entry of await readdir(root, { recursive: true, withFileTypes: true })) {
+    if (entry.isFile() && entry.name.startsWith('session.v4.jsonl')) {
+      return join(entry.parentPath, entry.name)
+    }
+  }
+  throw new Error('no stored log below ' + root)
 }
 
 describe('migrate-session-store', () => {
@@ -79,5 +90,29 @@ describe('migrate-session-store', () => {
     // A re-run skips the stored session and records no digest for it.
     const again = await migrateSessionStore(root, databasePath, 'none')
     expect(again.digests).toEqual([])
+  })
+
+  it('reports a source log the reader refuses instead of copying a partial stream', async () => {
+    const root = await scratch('dsh-migrate-torn-root-')
+    const databasePath = join(await scratch('dsh-migrate-torn-db-'), 'sessions.db')
+
+    const source = await mount(JsonlSessionPersistence, { root, compression: 'zstd' })
+    const writer = await source.persistence.create(meta('torn', '/work'))
+    await writer.append(oneTurnLog())
+    await writer.close()
+    await source.dispose()
+    // A complete frame holding a record without its terminating newline: the
+    // reader refuses this log, so nothing may be copied from it.
+    await appendFile(await storedLog(root), zstdCompressSync(Buffer.from('{"type":"turn/end","seq":9')))
+
+    const report = await migrateSessionStore(root, databasePath, 'zstd')
+    expect(report.unreadable).toEqual(['torn'])
+    expect(report.imported).toEqual([])
+    const target = await mount(TursoSessionPersistence, { path: databasePath })
+    try {
+      expect(await target.persistence.stat(meta('torn').id)).toBeUndefined()
+    } finally {
+      await target.dispose()
+    }
   })
 })
