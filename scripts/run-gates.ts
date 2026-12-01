@@ -14,7 +14,7 @@ import { CLIENT_BUILD_PROFILE_SELECTOR } from './client-build-environment.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './coverage-exempt.ts'
 import { COVERAGE_PARTITIONS_ENV, COVERAGE_SHARD_ENV, parseCoveragePartitionCount, parseCoverageShard } from './coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism, describeDefaultParallelism } from './parallelism.ts'
-import { pnpmInvocation } from './pnpm-invocation.ts'
+import { pmInvocation } from './pm-invocation.ts'
 
 /** A named aggregate exposed by the gate runner. */
 export type Mode =
@@ -287,7 +287,7 @@ function pnpmScript(id: string, script: string, options: Partial<Gate> = {}): Ga
     id,
     label: options.label ?? script,
     displayCommand: `pnpm run ${script}`,
-    ...pnpmInvocation(['run', script]),
+    ...pmInvocation(['run', script]),
     ...options,
   }
 }
@@ -316,7 +316,7 @@ function pnpmExec(id: string, args: string[], options: Partial<Gate> = {}): Gate
     id,
     label: options.label ?? `pnpm exec ${args.join(' ')}`,
     displayCommand: `pnpm exec ${args.join(' ')}`,
-    ...pnpmInvocation(['exec', ...args]),
+    ...pmInvocation(['exec', ...args]),
     ...options,
   }
 }
@@ -633,7 +633,7 @@ function ciPlaywrightInstallGate(): Gate | undefined {
     id: 'playwright-install',
     label: 'Playwright browsers',
     displayCommand: `pnpm ${args.join(' ')}`,
-    ...pnpmInvocation(args),
+    ...pmInvocation(args),
   }
 }
 
@@ -763,7 +763,7 @@ function electronInstallGate(): Gate {
     id: 'electron-install',
     label: 'Electron binary',
     displayCommand: 'pnpm --filter @deepseek-ai/dsh-desktop exec install-electron',
-    ...pnpmInvocation(['--filter', '@deepseek-ai/dsh-desktop', 'exec', 'install-electron']),
+    ...pmInvocation(['--filter', '@deepseek-ai/dsh-desktop', 'exec', 'install-electron']),
     env: { ELECTRON_GET_USE_PROXY: '1' },
     retries: 2,
     retryDelayMs: 15000,

@@ -185,21 +185,6 @@ name = "@deepseek-ai/dsh-client-ui-account-notifications"
 id = "settings-controller"
 name = "@deepseek-ai/dsh-api-settings-controller"
 
-    # Skill-filter config reads and writes over Typert Remote. The owner also
-    # publishes persisted config writes so the preset-plane provider can
-    # invalidate its catalog without crossing fibers through an event.
-[[entry.insert]]
-id = "skill-filter-controller"
-name = "@deepseek-ai/dsh-api-skill-filter-controller"
-
-    # One `agent-configs.yaml` document governs a project's skills and MCP
-    # servers: the skill filter reads its globs, and this service masks the MCP
-    # tools whose server the project's selection omits.
-[[entry.insert]]
-id = "agent-configs"
-name = "@deepseek-ai/dsh-agent-config"
-inject = [ "tools", "typert" ]
-
     # One shared MCP server fleet: Settings-configured servers plus servers
     # that installed plugins register, with status and recovery over Remote.
     # Credential templates and OAuth grants resolve through the credentials
@@ -429,12 +414,6 @@ name = "@deepseek-ai/dsh-client-ui-sidebar-terminal"
 id = "ui-sidebar-files"
 name = "@deepseek-ai/dsh-client-ui-sidebar-files"
 
-    # Skill filtering: the Settings page for the personal rule lists and the
-    # right-Sidebar tab for the merged rules plus the project override.
-[[entry.insert]]
-id = "ui-skill-filter"
-name = "@deepseek-ai/dsh-client-ui-skill-filter"
-
 [[entry.insert]]
 id = "ui-settings"
 name = "@deepseek-ai/dsh-client-ui-settings"
@@ -632,12 +611,6 @@ name = "@deepseek-ai/dsh-client-ui-permission-presets"
 [[entry.insert]]
 id = "ui-agent-preset"
 name = "@deepseek-ai/dsh-client-ui-agent-preset"
-
-    # Project agent-config chip on the new-session screen, beside the preset
-    # chip. Absent a declared roster it renders nothing.
-[[entry.insert]]
-id = "ui-agent-config"
-name = "@deepseek-ai/dsh-client-ui-agent-config"
 
     # Region-local More menus: pin or unpin plugin launchers and start a
     # plugin draft.

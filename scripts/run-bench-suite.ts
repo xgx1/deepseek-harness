@@ -1,7 +1,7 @@
 /** Run the benchmark suite in the two phases its measurements tolerate, re-running a failed phase once. */
 import { resolve } from 'node:path'
 import type { BenchPhase, BenchReportPhase } from './bench-phase.ts'
-import { runPnpmCommand } from './compile-referenced-projects.ts'
+import { runNubCommand } from './compile-referenced-projects.ts'
 
 /**
  * Cases whose wall-clock endpoints cannot absorb a sibling: they drive a
@@ -67,13 +67,13 @@ export function runPhaseWithRetries(phase: BenchPhase, runOnce: () => void): voi
 /** Run the phase's Vitest invocation once. */
 function runPhaseOnce(root: string, phase: BenchPhase): void {
   if (phase === 'first') {
-    runPnpmCommand(root, [
+    runNubCommand(root, [
       'exec', 'vitest', 'run', ...CONFIG,
       ...SERIAL_BENCH_FILES.map(file => `--exclude=${file}`),
     ])
     return
   }
-  runPnpmCommand(root, [
+  runNubCommand(root, [
     'exec', 'vitest', 'run', ...CONFIG,
     '--no-file-parallelism', '--maxWorkers=1',
     ...SERIAL_BENCH_FILES,

@@ -15,7 +15,6 @@ import { z as jsonSchema } from 'zod'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-registry-native'
 import type {} from '@deepseek-ai/dsh-user-questions'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {
@@ -193,7 +192,7 @@ class ManagerRuntime {
     const disposers: (() => void)[] = []
     const add = (definition: ToolDefinition): void => { disposers.push(agent.ctx.tools.register(definition)) }
     if (role === 'manager') {
-      disposers.push(agent.ctx.tools.setExecutor(new NativeToolExecutor(agent.ctx)), agent.ctx.tools.restrict({ allow: [] }))
+      disposers.push(agent.ctx.tools.restrict({ allow: [] }))
       disposers.push(agent.ctx.tools.guard(exec => MANAGER_TOOLS.has(exec.name) ? undefined : 'Manager execution capability denied'))
       disposers.push(agent.ctx.systemPrompt.suppressRuntimeContext())
       disposers.push(agent.ctx.systemPrompt.section({ name: 'manager:system', order: 0, complete: true, interpolate: false, text: managerPrompt }))
