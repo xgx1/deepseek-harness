@@ -1316,7 +1316,7 @@ it('stops a run on request, restores the files, and answers not-running or too-l
 })
 
 it('reads what a spec names before installing it', async () => {
-  const { manager, dir, profile } = await fixture(undefined, false, undefined, { inspectTimeoutMs: 1000, pnpmCommand: 'pnpm-test', fallbackRegistries: [] })
+  const { manager, dir, profile } = await fixture(undefined, false, undefined, { inspectTimeoutMs: 1000, packageManagerCommand: 'pnpm-test', fallbackRegistries: [] })
   const view = vi.spyOn(operations, 'viewProfilePackage')
   onTestFinished(() => { view.mockRestore() })
   const answers = (stdout: string) => view.mockResolvedValueOnce({ exitCode: 0, stdout, stderr: '', timedOut: false })
@@ -1520,7 +1520,7 @@ it('applies watched configuration while pnpm installation is still running', asy
 
 it('installs and removes with the bundled pnpm when PATH contains no pnpm', async () => {
   const pnpm = fileURLToPath(new URL('../../../../apps/desktop/node_modules/pnpm/bin/pnpm.mjs', import.meta.url))
-  const { manager, dir } = await fixture('startup', false, undefined, { pnpmCommand: 'must-not-be-used' }, {
+  const { manager, dir } = await fixture('startup', false, undefined, { packageManagerCommand: 'must-not-be-used' }, {
     command: process.execPath, args: ['--expose-internals', pnpm], env: { PATH: '', ELECTRON_RUN_AS_NODE: '1' },
   })
   const target = join(dir, 'local-bundle')
@@ -2029,7 +2029,7 @@ function viewAnswers(
   answer: (spec: string, fields: readonly string[], registry: string | null | undefined) => operations.PackageViewResult | object | string,
 ) {
   const view = vi.spyOn(operations, 'viewProfilePackage').mockImplementation(async (_dir, spec, options) => {
-    const value = answer(spec, options.fields, options.registry)
+    const value = answer(spec, options.fields ?? [], options.registry)
     if (typeof value === 'object' && 'exitCode' in value) return value
     return { exitCode: 0, stdout: typeof value === 'string' ? value : JSON.stringify(value), stderr: '', timedOut: false }
   })

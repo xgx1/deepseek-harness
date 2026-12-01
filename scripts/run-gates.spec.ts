@@ -499,7 +499,7 @@ describe('gate graph validation', () => {
   it.each(['ci-primary', 'ci-static', 'check-all', 'hygiene'] as const)(
     'rejects theme presenter attributes in feature plugins in %s',
     (mode) => {
-      const gate = withPnpmEntrypoint(() => gatesForMode(mode).find(subject => subject.id === 'theme-attributes'))
+      const gate = withNubEntrypoint(() => gatesForMode(mode).find(subject => subject.id === 'theme-attributes'))
 
       expect(gate?.args).toContain('verify-theme-attributes')
       expect(gate?.allowFailure).not.toBe(true)

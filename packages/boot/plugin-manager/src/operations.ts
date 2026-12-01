@@ -639,6 +639,9 @@ export interface PackageViewOptions {
   timeoutMs: number
   /** The registry asked; null asks the one the package manager's own configuration names. */
   registry?: Registry
+  /** The manifest fields printed, as the package manager's `view` names them; registry-only fields such as
+   * `versions`, `time`, and `dist-tags` included. Omitted prints the command's own default set. */
+  fields?: readonly string[]
 }
 
 /**
@@ -683,6 +686,7 @@ export function registryArguments(registry: Registry): string[] {
 export async function viewProfilePackage(dir: string, spec: string, options: PackageViewOptions): Promise<PackageViewResult> {
   const result = await execa(options.command ?? 'nub', [
     ...options.args ?? [], 'view', spec, '--json',
+    ...options.fields === undefined || options.fields.length === 0 ? [] : [...options.fields],
     ...registryArguments(options.registry ?? null), '--fetch-retries=0',
   ], {
     cwd: dir, env: { ...scrubbedParentEnv(), ...options.env }, extendEnv: false, reject: false, stdin: 'ignore',

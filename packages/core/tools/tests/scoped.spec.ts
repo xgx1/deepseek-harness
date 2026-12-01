@@ -171,10 +171,10 @@ describe('restrict()', () => {
     scope.ctx.tools.register(tool('mcp__unit__scan'))
     scope.ctx.tools.restrict({ allow: ['read'] })
     // Per-agent plugin instances stay visible to an ordinary mask.
-    expect(ctx.tools.schemas(key).map(t => t.name).sort()).toEqual(['mcp__unit__scan', 'read'])
+    expect(ctx.tools.getAll(key).map(t => t.name).sort()).toEqual(['mcp__unit__scan', 'read'])
 
     scope.ctx.tools.restrict({ deny: ['mcp__unit__scan'], includeScoped: true })
-    expect(ctx.tools.schemas(key).map(t => t.name)).toEqual(['read'])
+    expect(ctx.tools.getAll(key).map(t => t.name)).toEqual(['read'])
     expect(await run(ctx, 'mcp__unit__scan', key)).toBe('Error: unknown tool "mcp__unit__scan"')
   })
 
