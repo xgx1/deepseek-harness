@@ -232,11 +232,6 @@ export const VIEWER_ENDPOINT_CLASSES = {
   'mcpManager/probe': 'owner-only', // owner MCP server management
   'mcpManager/restart': 'owner-only', // owner MCP server management
   'mcpManager/watch': 'owner-only', // owner MCP server management
-  'skillFilter/getEffective': 'owner-only', // owner skill filter preferences
-  'skillFilter/getPersonal': 'owner-only', // owner skill filter preferences
-  'skillFilter/getProject': 'owner-only', // owner skill filter preferences
-  'skillFilter/setPersonal': 'owner-only', // owner skill filter preferences
-  'skillFilter/setProject': 'owner-only', // owner skill filter preferences
   'permissionPresets/catalog': 'owner-only', // owner permission presets
   'permissionPresets/set': 'owner-only', // owner switches the sandbox and approval preset; a viewer may not call it at any tier
   'llm/discoverModels': 'owner-only', // owner discovers models

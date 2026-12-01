@@ -66,6 +66,13 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
     configFile: false, root: front, logLevel: 'warn', publicDir: false,
     // Upstream modules use const-enum members before their declarations.
     oxc: { target: 'es2022', typescript: { optimizeConstEnums: true }, decorator: { legacy: true } },
+    // Local build runs on Vite 6 (the app workspaces pin ^6.4), where the `oxc`
+    // option above is ignored; esbuild then needs the legacy decorators the
+    // DevTools front end's Lit components use.
+    esbuild: {
+      target: 'es2022',
+      tsconfigRaw: '{"compilerOptions":{"experimentalDecorators":true,"useDefineForClassFields":false}}',
+    },
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   }
   const injected: Array<{ path: string; bytes: string }> = []
