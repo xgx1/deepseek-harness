@@ -4,7 +4,7 @@
 id = "system-prompt"
 
 [entry.config]
-personaPrefix = "你是一个由 {{model}} 模型驱动的编码 agent。"
+personaPrefix = "You are a coding agent powered by the {{model}} model."
 
 [[entry]]
 id = "session-title-llm"
@@ -25,6 +25,9 @@ inject = [ "sdkAppStartup", "loader" ]
 
 [entry.insert.config]
 maxTokensAsSuccess = "js:process.env.DSH_MAX_TOKENS_AS_SUCCESS === undefined ? true : JSON.parse(process.env.DSH_MAX_TOKENS_AS_SUCCESS)"
+        # Clients prompt right after initialize; MCP servers that connect within
+        # this wait reach the first prompt, and later ones join afterwards.
+startupWaitMs = 5000
 
 [[entry]]
 id = "hmr"
@@ -65,8 +68,8 @@ outputDirectory = "js:dshHomePath('office-kit', 'outputs')"
 
     # The Office tools stay registered without Kit; calls report the service's unavailable error.
 [[entry.insert]]
-id = "tool-office"
-name = "@deepseek-ai/dsh-tool-office"
+id = "tool-document"
+name = "@deepseek-ai/dsh-tool-document"
 
 [[entry.insert]]
 id = "workspace-dependencies"
@@ -88,11 +91,9 @@ pythonEnvironment = "js:process.env.DSH_PRIMARY_RUNTIME ? 'workspace-dependencie
 # path resolves through this package's `@deepseek-ai/dsh-agent-preset`
 # dependency, which no plugin row names.
 [[entry]]
-[[entry.insert]]
 id = "skill-filesystem"
-name = "@deepseek-ai/dsh-skill-filesystem"
 
-[entry.insert.config]
+[entry.config]
 customSkillDirs = [ "js:process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:path').dirname(process.getBuiltinModule('node:module').createRequire(baseUrl).resolve('@deepseek-ai/dsh-agent-preset/package.json')), 'skills')" ]
 
 # Share native desktop tools and model context without starting a Web server.
@@ -137,3 +138,27 @@ name = "@deepseek-ai/dsh-file-reference-local"
 [[entry.insert]]
 id = "deliverable-file-references"
 name = "@deepseek-ai/dsh-deliverable-file-references"
+
+# Runtime inspection, as the Desktop standard and Creator presets expose it.
+# The runner mounts the registry and its Host providers once per process; the
+# directory lists no Client providers because the SDK serves no browser.
+[[entry]]
+[[entry.insert]]
+id = "cordis-host-runner"
+name = "@deepseek-ai/dsh-cordis-host-runner"
+
+[[entry.insert]]
+id = "tool-cordis"
+name = "@deepseek-ai/dsh-tool-cordis"
+
+# The shared MCP server fleet that Desktop mounts on its Host: servers that
+# the `mcp-manager` row's `servers` configures, plus servers that installed
+# plugins register. Credential templates and saved OAuth grants resolve through
+# the credentials provider, so the manager starts after it. Starting an OAuth
+# authorization needs a Web server, so the SDK omits the Plugins page account
+# row `mcp-account` and connects OAuth servers only with a saved grant.
+[[entry]]
+[[entry.insert]]
+id = "mcp-manager"
+name = "@deepseek-ai/dsh-mcp-manager"
+inject = [ "credentials" ]
