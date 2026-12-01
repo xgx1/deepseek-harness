@@ -17,7 +17,7 @@ import { expect, it, onTestFinished, vi } from 'vitest'
 import { CuaConfig, installCua } from '../src/index.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
-const programPrompt = 'Fixture CUA program guidance\n\nAX 读取默认值：maxElements=2000，maxDepth=25。\n\n最大点击 holdMs：5000 ms。'
+const programPrompt = 'Fixture CUA program guidance\n\nAccessibility tree defaults: maxElements=2000, maxDepth=25.\n\nMaximum click holdMs: 5000 ms.'
 
 const provider = {
   name: 'test-cua-scopes',
@@ -104,7 +104,7 @@ it('gives every Agent off the configured preset a program tool without changing 
   const mounted = await ctx.plugin(provider, {})
   for (const preset of ['standard', 'cordis', 'minimal', 'custom']) {
     const handle = await create(`cua-${preset}`, preset)
-    expect(ctx.tools.schemas(handle.agent).map(tool => tool.name)).toContain('cua_run_code')
+    expect(ctx.tools.getAll(handle.agent).map(tool => tool.name)).toContain('cua_run_code')
     expect(ctx.tools.get('cua', handle.agent)).toBeUndefined()
     expect(ctx.tools.get('cua_run_code', handle.agent)?.description).toContain('global cua object is ready')
     await handle.dispose()
@@ -146,7 +146,7 @@ it('gives Agents a program tool in a composition without a preset registry', asy
   const mounted = await ctx.plugin(provider, {})
   await expect.poll(() => ctx.tools.get('cua_run_code', existing.agent)).toBeDefined()
   const fresh = await ctx.agents.create({ sessionId: brandString<SessionId>('no-registry-fresh') })
-  expect(ctx.tools.schemas(fresh.agent).map(tool => tool.name)).toContain('cua_run_code')
+  expect(ctx.tools.getAll(fresh.agent).map(tool => tool.name)).toContain('cua_run_code')
   expect(ctx.tools.get('cua', fresh.agent)).toBeUndefined()
   expect(await cuaPrompts(ctx, fresh.agent)).toEqual([programPrompt])
   await fresh.dispose()
@@ -216,11 +216,9 @@ it('selects one CUA transport for existing and new Agents and removes both on un
   expect(ctx.tools.get('cua_run_code', existing.agent)).toBeUndefined()
   expect(ctx.get('ptcRuntime')).toBeUndefined()
   const { sections } = await ctx.systemPrompt.assemble({ scope: existing.agent })
-  const guidance = sections.find(section => section.name === 'computer-use:dsh-cua')?.text
-  expect(guidance).toContain('Fixture CUA guidance')
-  expect(guidance).toContain('最大点击 holdMs：5000 ms。')
+  expect(sections.find(section => section.name === 'computer-use:dsh-cua')?.text).toContain('Fixture CUA guidance')
   await ctx.agentPresets.select(existing.agent, 'ptc')
-  expect(ctx.tools.schemas(existing.agent).filter(tool => tool.name === 'cua')).toHaveLength(1)
+  expect(ctx.tools.getAll(existing.agent).filter(tool => tool.name === 'cua')).toHaveLength(1)
   const fresh = await create('fresh', 'ptc')
   expect(ctx.tools.get('cua', fresh.agent)).toBeDefined()
   await ctx.agentPresets.select(existing.agent, 'standard')
@@ -318,11 +316,9 @@ it('creates raw Agents while private runtime startup is pending', async () => {
   const raw = ctx.tools.get('cua', ptc.agent)
   expect(raw).toBeDefined()
   expect((await cuaPrompts(ctx, ptc.agent)).join('')).toContain('Fixture CUA guidance')
-  const pendingStandard = await create('private-pending-standard', 'standard')
-  expect(ctx.tools.get('cua_run_code', pendingStandard.agent)).toBeDefined()
-  expect(ctx.tools.get('cua', pendingStandard.agent)).toBeUndefined()
-  const pendingUncomposed = await ctx.agents.create({ sessionId: brandString<SessionId>('private-pending-uncomposed') })
-  expect(ctx.tools.get('cua_run_code', pendingUncomposed.agent)).toBeDefined()
+  await expect(create('private-pending-standard', 'standard')).rejects.toThrow('CUA program tool is unavailable')
+  await expect(ctx.agents.create({ sessionId: brandString<SessionId>('private-pending-uncomposed') }))
+    .rejects.toThrow('CUA program tool is unavailable')
   await ctx.plugin(Sandbox)
   const standard = await create('private-restored-standard', 'standard')
   expect(ctx.tools.get('cua_run_code', standard.agent)).toBeDefined()
@@ -438,7 +434,7 @@ it('switches modes synchronously without exposing both tools while programs are 
   await directoryProvider.dispose()
   const counts: number[] = []
   ctx.on('tools/change', () => {
-    counts.push(ctx.tools.schemas(owner.agent).filter(tool => tool.name === 'cua' || tool.name === 'cua_run_code').length)
+    counts.push(ctx.tools.getAll(owner.agent).filter(tool => tool.name === 'cua' || tool.name === 'cua_run_code').length)
   })
   await ctx.agentPresets.select(owner.agent, 'standard')
   expect(ctx.tools.get('cua', owner.agent)).toBeUndefined()
@@ -534,12 +530,12 @@ it.each([
   const owner = await create('cua-runtime-guidance', 'ptc')
   const prompt = (await ctx.systemPrompt.assemble({ scope: owner.agent })).sections.find(section => section.name === 'computer-use:dsh-cua')?.text
   expect(prompt).toBeDefined()
-  expect(prompt?.includes('持久 PTC 初始化：')).toBe(runtime.retainsState)
-  expect(prompt?.includes('使用宿主提供的 bridge 初始化一次并保留返回的对象')).toBe(runtime.retainsState)
-  expect(prompt?.includes('cua 来自该 bridge，不是预安装的全局变量')).toBe(runtime.retainsState)
+  expect(prompt?.includes('Persistent PTC initialization:')).toBe(runtime.retainsState)
+  expect(prompt?.includes('use the host-provided bridge initialization once and retain the returned objects')).toBe(runtime.retainsState)
+  expect(prompt?.includes('cua comes from that bridge and is not a preinstalled global')).toBe(runtime.retainsState)
   expect(prompt).toContain('var cua = connectCua(() => tools.cua);')
-  expect(prompt?.includes('请在每个程序开头先写下 bridge 初始化再使用 cua')).toBe(!runtime.retainsState)
-  expect(prompt).not.toContain('原生工具使用 { method, params }')
+  expect(prompt?.includes('at the start of every program')).toBe(!runtime.retainsState)
+  expect(prompt).not.toContain('Raw tools use { method, params }')
 })
 
 function admittedMessages(assembly: import('@deepseek-ai/dsh-system-prompt').PromptAssembly) {

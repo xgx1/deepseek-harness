@@ -15,7 +15,7 @@ import { z as jsonSchema } from 'zod'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import type { Domain } from '@deepseek-ai/dsh-storage-domain'
 import { defineTool, type ToolDefinition } from '@deepseek-ai/dsh-tools'
-import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-executor-native'
+import { NativeToolExecutor } from '@deepseek-ai/dsh-tool-registry-native'
 import type {} from '@deepseek-ai/dsh-user-questions'
 import type { WorkspaceId } from '@deepseek-ai/dsh-workspace'
 import {

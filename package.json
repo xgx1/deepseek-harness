@@ -35,8 +35,6 @@
     "@deepseek-ai/dsh-subagent-dsh-sdk": "workspace:*",
     "@deepseek-ai/dsh-terminal-panel": "workspace:*",
     "@deepseek-ai/dsh-timeline": "workspace:*",
-    "@deepseek-ai/dsh-tool-executor-native": "workspace:*",
-    "@deepseek-ai/dsh-tool-executor-ptc": "workspace:*",
     "@deepseek-ai/dsh-tool-ralph": "workspace:*",
     "@deepseek-ai/dsh-tool-session-query": "workspace:*",
     "@deepseek-ai/dsh-tool-terminal": "workspace:*",
@@ -51,8 +49,8 @@
     "@types/mdast": "^4.0.4",
     "@types/node": "^22.20.1",
     "@types/papaparse": "^5.5.2",
-    "@types/react": "~18.3.1",
-    "@types/react-dom": "~18.3.0",
+    "@types/react": "~19.3.2",
+    "@types/react-dom": "~19.3.0",
     "@types/semver": "^7.8.0",
     "@types/spdx-expression-parse": "^4.0.0",
     "@vitest/coverage-v8": "^4.1.11",
@@ -100,13 +98,24 @@
     "@deepseek-ai/dsh-feishu": "workspace:*",
     "@deepseek-ai/dsh-wecom": "workspace:*",
     "@deepseek-ai/dsh-tencent-meeting": "workspace:*",
-    "@deepseek-ai/dsh-tencent-docs": "workspace:*"
+    "@deepseek-ai/dsh-tencent-docs": "workspace:*",
+    "@deepseek-ai/dsh-schedule": "workspace:*",
+    "@deepseek-ai/dsh-tool-registry-native": "workspace:*",
+    "@deepseek-ai/dsh-tool-registry-ptc": "workspace:*",
+    "@deepseek-ai/dsh-environment": "workspace:*",
+    "@deepseek-ai/dsh-environment-local": "workspace:*",
+    "@deepseek-ai/dsh-environment-ssh-config": "workspace:*",
+    "@deepseek-ai/dsh-environment-ssh": "workspace:*",
+    "ws": "^8.18.3",
+    "@types/ws": "^8.18.1",
+    "protobufjs": "^8.0.0"
   },
   "engines": {
     "node": "^24.22.3 || >=26.13.1"
   },
   "workspaces": [
     "vendor/*",
+    "vendor/im/*",
     "packages/*/*",
     "native/system",
     "native/system/packages/*",
@@ -332,7 +341,9 @@
     "check:ci:build": "nub scripts/run-gates.ts ci-build",
     "check:ci:consumers-prebuilt": "nub scripts/run-gates.ts ci-consumers-prebuilt",
     "check:ci:web-snapshot-prebuilt": "nub scripts/run-gates.ts ci-web-snapshot-prebuilt",
-    "verify-css-selectors": "nub scripts/verify-css-selectors.ts"
+    "verify-css-selectors": "nub scripts/verify-css-selectors.ts",
+    "verify-theme-attributes": "nub scripts/verify-theme-attributes.ts",
+    "verify-client-package-consumer-types": "nub scripts/verify-client-package-consumer-types.ts"
   },
   "devEngines": {
     "packageManager": {

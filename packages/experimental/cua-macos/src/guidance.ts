@@ -6,12 +6,16 @@ export const PLATFORM_GUIDANCE = 'macOS：无障碍树操作在 app 或 window �
 
 function operationGuidance(treeAdvice: string): string {
   const mouseGuidance = '普通的 mouseMove、toggleMouse、click、drag、pressKey 与 sendKeyEvent 调用请保持 useSystemInput 不设置，即使已经批准也一样。优先用 selectText 处理受支持的文本区间，用普通的面向窗口的拖动处理可拖动的控件。效果不明确时，先观察窗口再选择下一步动作。只有用户明确要求，或预期效果确实需要时，才请求系统输入。'
-  const catalog = COMMON_GUIDANCE.replace('## 模拟鼠标\n', `## 模拟鼠标\n${mouseGuidance}\n\n`)
+  const catalog = COMMON_GUIDANCE.replace(/^CuaAppInfo = .*$/m,
+    '$& 在 macOS 上，identity 来自应用的规范 bundle 路径。对共享同一个 id 的多个安装，把它们非空的 identity 原样传给 cua.getApp。要选中某个具体的运行实例，传 String(pid)；同一个安装的多个实例可以同时共享 id 与 identity。运行中的记录包含 pid；已停止的记录不含 pid。')
+    .replace('## 模拟鼠标\n', `## 模拟鼠标\n${mouseGuidance}\n\n`)
   const methodDetails = new Map<string, string>([
-    ['cua.listApps', '每一行代表一个正在运行的进程。要在多个同名或同 bundle ID 的实例中选一个，把 String(row.pid) 传给 cua.getApp。'],
-    ['cua.findApps', '运行中的已安装匹配项会带进程 ID；未运行的匹配项没有 pid。'],
+    ['app.show', '窗口已是显示状态时不做任何操作。否则恢复一个最小化的窗口，或请求运行中的应用重新打开一次；返回的新窗口 ID 可能不同。在 Stage Manager 下，show 可以把窗口从条带加入当前分组。仅有缩略图不算已显示。'],
+    ['window.show', '若选中的窗口已关闭，调用 app.show() 并使用它返回的 windowId。要用 app.activate() 保持应用在前台。'],
+    ['cua.listApps', '每一行代表一个正在运行的进程。在 macOS 上用带 pid 的行做实例选择：传入 String(pid) 可选中同 id 下具体的运行实例。'],
+    ['cua.findApps', '每一行代表一个安装。'],
     ['sendKeyEvent', "例如 W down、D down、D up、W up。对一个普通的按住键重复发送 'down' 只会补发一次重复，不会再加一次按住。系统级按下要求目标应用已在前台；显式抬起时请使用同一个 useSystemInput 值。"],
-    ['getAccessibilityTree', `macOS 接受 maxElements 最大 100000、maxDepth 最大 512。若树被截断，下次读取时选更窄的窗口或提高所报告的上限。${treeAdvice} 只在该次观察仍然有效时使用文件里的元素 ID。`],
+    ['getAccessibilityTree', `对带编号的树传 showDiff: true，然后按顺序应用编辑：~ 更新一行，+ 插入一行，> 移动其子树。位置后缀 ^P 表示 P 的第一个子项（^root 表示第一个根项）；>S 表示放在兄弟项 S 之后。未锚定的 + 行按缩进继续插入（首个子女或下一个兄弟）。最后移除列出的 ID。输入时使用当前可操作的 ID；省略 showDiff 或传 false 则返回完整树。macOS 接受 maxElements 最大 100000、maxDepth 最大 512。若树被截断，下次读取时选更窄的窗口或提高所报告的上限。${treeAdvice} 只在该次观察仍然有效时使用文件里的元素 ID。`],
     ['mouseMove', '省略 useSystemInput 或传 false 时，macOS 走无障碍悬停，不请求鼠标控制。这要求启用中的元素或其祖先同时支持 AXShowAlternateUI 与 AXShowDefaultUI。没有这条路径时，会在发送输入之前返回 HOVER_UNAVAILABLE。物理移动要求目标在前台且未被遮挡；说明必要的激活步骤，并重新观察目标。'],
     ['toggleMouse', '在选定的前台窗口上按下。默认由窗口接收事件，即使释放在窗口之外也一样，操作系统层的按钮仍保持未按下。要做系统级按住，请在按下时传 useSystemInput: true。抬起会使用按下时保存的输入路径与窗口。此后物理移动即可产生拖动，包括你自己的鼠标移动。'],
     ['pressKey', '系统输入要求目标应用在前台，并把修饰键与主键经系统键盘队列发送，然后按相反顺序释放。'],

@@ -14,7 +14,7 @@ import { CLIENT_BUILD_PROFILE_SELECTOR } from './client-build-environment.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './coverage-exempt.ts'
 import { COVERAGE_PARTITIONS_ENV, COVERAGE_SHARD_ENV, parseCoveragePartitionCount, parseCoverageShard } from './coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism, describeDefaultParallelism } from './parallelism.ts'
-import { pmInvocation } from './pm-invocation.ts'
+import { pnpmInvocation } from './pnpm-invocation.ts'
 
 /** A named aggregate exposed by the gate runner. */
 export type Mode =
@@ -244,7 +244,7 @@ export function ciWorkerEnvironment(
   // reads the same variables (run-gates.spec.ts builds coverage gates from
   // DSH_COVERAGE_PARTITIONS; the oxlint contract spawns run-oxlint, which
   // reads DSH_OXLINT_THREADS), so the aggregate leaves the environment as
-  // `nub run test` finds it.
+  // `pnpm run test` finds it.
   if (!mode.startsWith('ci-') || mode === 'ci-unit') return {}
   const budget = defaultParallelism(env, cpus)
   const testBudget = defaultParallelism(env, cpus, LOCAL_TEST_PARALLELISM_CAP)
@@ -282,19 +282,19 @@ function concurrencyFromEnv(name: string, fallback: number): number {
   return parsed
 }
 
-function nubScript(id: string, script: string, options: Partial<Gate> = {}): Gate {
+function pnpmScript(id: string, script: string, options: Partial<Gate> = {}): Gate {
   return {
     id,
     label: options.label ?? script,
-    displayCommand: `nub run ${script}`,
-    ...pmInvocation(['run', script]),
+    displayCommand: `pnpm run ${script}`,
+    ...pnpmInvocation(['run', script]),
     ...options,
   }
 }
 
 /** Build official client artifacts inside a CI aggregate without changing sibling gate environments. */
 function ciBuildGate(id = 'build', options: Partial<Gate> = {}): Gate {
-  return nubScript(id, 'build', {
+  return pnpmScript(id, 'build', {
     ...options,
     env: { ...options.env, [CLIENT_BUILD_PROFILE_SELECTOR]: 'official' },
   })
@@ -305,18 +305,18 @@ function ciBuildGate(id = 'build', options: Partial<Gate> = {}): Gate {
  * test and script type checks that the master lanes own.
  */
 function ciArtifactBuildGate(id = 'build', options: Partial<Gate> = {}): Gate {
-  return nubScript(id, 'build:artifacts', {
+  return pnpmScript(id, 'build:artifacts', {
     ...options,
     env: { ...options.env, [CLIENT_BUILD_PROFILE_SELECTOR]: 'official' },
   })
 }
 
-function nubExec(id: string, args: string[], options: Partial<Gate> = {}): Gate {
+function pnpmExec(id: string, args: string[], options: Partial<Gate> = {}): Gate {
   return {
     id,
-    label: options.label ?? `nubx ${args.join(' ')}`,
-    displayCommand: `nubx ${args.join(' ')}`,
-    ...pmInvocation(['exec', ...args]),
+    label: options.label ?? `pnpm exec ${args.join(' ')}`,
+    displayCommand: `pnpm exec ${args.join(' ')}`,
+    ...pnpmInvocation(['exec', ...args]),
     ...options,
   }
 }
@@ -337,7 +337,7 @@ export function gatesForMode(selected: Mode): Gate[] {
     case 'ci-lint-contracts-ready':
       return [
         lintGate(),
-        nubScript('duplication', 'duplication'),
+        pnpmScript('duplication', 'duplication'),
       ]
     case 'ci-coverage':
       return coverageGates()
@@ -346,7 +346,7 @@ export function gatesForMode(selected: Mode): Gate[] {
     case 'ci-unit':
       return ciUnitGates()
     case 'ci-bench':
-      return [nubExec('bench', ['tsx', 'scripts/run-ci-bench.ts'], { label: 'performance benchmarks' })]
+      return [pnpmExec('bench', ['tsx', 'scripts/run-ci-bench.ts'], { label: 'performance benchmarks' })]
     case 'ci-bench-prebuilt':
       return ciBenchPrebuiltGates()
     case 'ci-snapshot':
@@ -378,31 +378,31 @@ export function gatesForMode(selected: Mode): Gate[] {
       return nodeCompatGates()
     case 'check-all':
       return [
-        nubScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
-        nubScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
-        nubScript('client-domain-graph', 'verify-client-domain-graph', { label: 'client domain graph' }),
-        nubScript('test', 'test'),
-        nubScript('approval-policy', 'test:approval-policy', { label: 'Weighted approval policy' }),
-        nubScript('issue-management', 'test:issue-management', { label: 'Issue management policy' }),
-        nubScript('stale-pull-requests', 'test:stale-pull-requests', { label: 'Stale pull-request reminders' }),
-        nubScript('duplication', 'duplication'),
+        pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
+        pnpmScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
+        pnpmScript('client-domain-graph', 'verify-client-domain-graph', { label: 'client domain graph' }),
+        pnpmScript('test', 'test'),
+        pnpmScript('approval-policy', 'test:approval-policy', { label: 'Weighted approval policy' }),
+        pnpmScript('issue-management', 'test:issue-management', { label: 'Issue management policy' }),
+        pnpmScript('stale-pull-requests', 'test:stale-pull-requests', { label: 'Stale pull-request reminders' }),
+        pnpmScript('duplication', 'duplication'),
         snapshotGate(),
         expectedOutputGate(),
-        nubScript('build', 'build'),
-        nubScript('build:web', 'build:web'),
+        pnpmScript('build', 'build'),
+        pnpmScript('build:web', 'build:web'),
         ...hygieneLeafGates({ artifactNeeds: ['build'] }),
         ...docSyncLeafGates({
           docTypecheckNeeds: ['build'],
           docTypecheckEnv: { DSH_DOC_TYPECHECK_USE_BUILD_OUTPUT: '1' },
           docTypecheckScript: 'doc-typecheck:contracts-ready',
         }),
-        nubScript('module-graph', 'verify-module-graph', { label: 'module graph' }),
+        pnpmScript('module-graph', 'verify-module-graph', { label: 'module graph' }),
       ]
     case 'hygiene':
       return [
         ...hygieneLeafGates(),
-        nubScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
-        nubScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
+        pnpmScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
+        pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
       ]
     case 'doc-sync':
       return docSyncLeafGates()
@@ -415,49 +415,50 @@ export function gatesForMode(selected: Mode): Gate[] {
 
 function ciSharedStaticGates(): Gate[] {
   return [
-    nubScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
-    nubScript('default-product-isolation', 'verify-default-product-isolation', { label: 'default product isolation' }),
-    nubScript('product-use', 'verify-product-use', { label: 'product package classification' }),
-    nubScript('official-bundle-catalog', 'verify-official-bundle-catalog', { label: 'Official bundle catalog' }),
-    nubScript('provider-data', 'verify-provider-data', { label: 'pi-ai provider metadata' }),
-    nubScript('application-entrypoints', 'verify-application-entrypoints', { label: 'application entrypoints' }),
-    nubScript('constraints', 'constraints'),
-    nubScript('package-dependencies', 'verify-package-dependencies', { label: 'package dependencies' }),
-    nubScript('dsh-package-licenses', 'verify-dsh-package-licenses', { label: 'DSH package licenses' }),
-    nubScript('package-meta', 'verify-package-meta', { label: 'package metadata' }),
-    nubScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
+    pnpmScript('runtime-closure', 'verify-runtime-closure', { label: 'runtime closure' }),
+    pnpmScript('default-product-isolation', 'verify-default-product-isolation', { label: 'default product isolation' }),
+    pnpmScript('product-use', 'verify-product-use', { label: 'product package classification' }),
+    pnpmScript('official-bundle-catalog', 'verify-official-bundle-catalog', { label: 'Official bundle catalog' }),
+    pnpmScript('provider-data', 'verify-provider-data', { label: 'pi-ai provider metadata' }),
+    pnpmScript('application-entrypoints', 'verify-application-entrypoints', { label: 'application entrypoints' }),
+    pnpmScript('constraints', 'constraints'),
+    pnpmScript('package-dependencies', 'verify-package-dependencies', { label: 'package dependencies' }),
+    pnpmScript('dsh-package-licenses', 'verify-dsh-package-licenses', { label: 'DSH package licenses' }),
+    pnpmScript('package-meta', 'verify-package-meta', { label: 'package metadata' }),
+    pnpmScript('cordis-config', 'verify-cordis-config', { label: 'Cordis config' }),
     ...sharedHygieneGates(),
-    nubScript('approval-policy', 'test:approval-policy', { label: 'Weighted approval policy' }),
-    nubScript('issue-management', 'test:issue-management', { label: 'Issue management policy' }),
-    nubScript('stale-pull-requests', 'test:stale-pull-requests', { label: 'Stale pull-request reminders' }),
+    pnpmScript('approval-policy', 'test:approval-policy', { label: 'Weighted approval policy' }),
+    pnpmScript('issue-management', 'test:issue-management', { label: 'Issue management policy' }),
+    pnpmScript('stale-pull-requests', 'test:stale-pull-requests', { label: 'Stale pull-request reminders' }),
   ]
 }
 
 function i18nGates(includeDictionaries: boolean): Gate[] {
   return [
-    nubScript('installer-locales', 'verify-installer-locales', { label: 'Windows installer locales' }),
-    nubScript('locale-metadata', 'verify-locale-metadata', { label: 'plugin locale metadata' }),
-    ...includeDictionaries ? [nubExec('locale-dictionaries', ['vitest', 'run', 'scripts/locale-dictionary-parity.spec.ts', 'scripts/shipped-locales.spec.ts', 'packages/client/locale/tests/apply.client.spec.ts'], { label: 'locale dictionaries' })] : [],
+    pnpmScript('installer-locales', 'verify-installer-locales', { label: 'Windows installer locales' }),
+    pnpmScript('locale-metadata', 'verify-locale-metadata', { label: 'plugin locale metadata' }),
+    ...includeDictionaries ? [pnpmExec('locale-dictionaries', ['vitest', 'run', 'scripts/locale-dictionary-parity.spec.ts', 'scripts/shipped-locales.spec.ts', 'packages/client/locale/tests/apply.client.spec.ts'], { label: 'locale dictionaries' })] : [],
   ]
 }
 
 function sharedHygieneGates(): Gate[] {
   return [
-    nubScript('optional-dependency-imports', 'verify-optional-dependency-imports', {
+    pnpmScript('optional-dependency-imports', 'verify-optional-dependency-imports', {
       label: 'optional dependency imports',
     }),
-    nubScript('client-packages', 'verify-client-packages', { label: 'client packages' }),
+    pnpmScript('client-packages', 'verify-client-packages', { label: 'client packages' }),
     ...i18nGates(false),
-    nubScript('client-ui-i18n', 'verify-client-ui-i18n', { label: 'client UI i18n' }),
-    nubScript('client-route-resolution', 'verify-client-route-resolution', { label: 'client route resolution' }),
-    nubScript('no-bare-dispatcher', 'verify-no-bare-dispatcher', { label: 'proxy-aware dispatchers' }),
-    nubScript('plugin-record-callers', 'verify-plugin-record-callers', { label: 'plugin record callers' }),
-    nubScript('no-unknown-casts', 'verify-no-unknown-casts', { label: 'no new unknown casts' }),
-    nubScript('empty-catch', 'verify-empty-catch', { label: 'no new silent catches' }),
-    nubScript('css-selectors', 'verify-css-selectors', { label: 'bucketed CSS selectors' }),
-    nubScript('cordis-root', 'verify-cordis-root', { label: 'no new Cordis root reads' }),
-    nubScript('no-top-level-await', 'verify-no-top-level-await', { label: 'no module-scope await' }),
-    nubScript('plugin-entry-exports', 'verify-plugin-entry-exports', { label: 'plugin entry exports' }),
+    pnpmScript('client-ui-i18n', 'verify-client-ui-i18n', { label: 'client UI i18n' }),
+    pnpmScript('client-route-resolution', 'verify-client-route-resolution', { label: 'client route resolution' }),
+    pnpmScript('no-bare-dispatcher', 'verify-no-bare-dispatcher', { label: 'proxy-aware dispatchers' }),
+    pnpmScript('plugin-record-callers', 'verify-plugin-record-callers', { label: 'plugin record callers' }),
+    pnpmScript('no-unknown-casts', 'verify-no-unknown-casts', { label: 'no new unknown casts' }),
+    pnpmScript('empty-catch', 'verify-empty-catch', { label: 'no new silent catches' }),
+    pnpmScript('css-selectors', 'verify-css-selectors', { label: 'bucketed CSS selectors' }),
+    pnpmScript('theme-attributes', 'verify-theme-attributes', { label: 'no theme attributes in feature plugins' }),
+    pnpmScript('cordis-root', 'verify-cordis-root', { label: 'no new Cordis root reads' }),
+    pnpmScript('no-top-level-await', 'verify-no-top-level-await', { label: 'no module-scope await' }),
+    pnpmScript('plugin-entry-exports', 'verify-plugin-entry-exports', { label: 'plugin entry exports' }),
   ]
 }
 
@@ -465,9 +466,9 @@ function ciPrimaryGates(): Gate[] {
   return [
     ...ciSharedStaticGates(),
     typertContractsGate(),
-    nubScript('typecheck', 'typecheck:contracts-ready', { needs: ['typert-contracts'] }),
+    pnpmScript('typecheck', 'typecheck:contracts-ready', { needs: ['typert-contracts'] }),
     lintGate({ needs: ['typert-contracts'] }),
-    nubScript('duplication', 'duplication'),
+    pnpmScript('duplication', 'duplication'),
     ...coverageGates(),
     ...nodeCompatSmokeGates(),
     snapshotGate(),
@@ -475,13 +476,13 @@ function ciPrimaryGates(): Gate[] {
       docTypecheckNeeds: ['typert-contracts'],
       docTypecheckScript: 'doc-typecheck:contracts-ready',
     }),
-    nubScript('module-graph', 'verify-module-graph', { label: 'module graph' }),
+    pnpmScript('module-graph', 'verify-module-graph', { label: 'module graph' }),
     // The prepared typecheck and build both drive Client tsc, while build also
     // repeats the Host contract pass. Wait for all three consumers so build
     // neither races tsbuildinfo nor replaces declarations while they are read.
     ciBuildGate('build', { needs: ['typecheck', 'lint', 'doc-typecheck'] }),
-    nubScript('publint', 'publint', { needs: ['build'] }),
-    nubScript('node-next-types', 'verify-node-next-types', {
+    pnpmScript('publint', 'publint', { needs: ['build'] }),
+    pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
       needs: ['build'],
     }),
@@ -492,7 +493,7 @@ function ciPrimaryGates(): Gate[] {
 function nodeCompatGates(): Gate[] {
   const typecheck = flagEnabled('DSH_NODE_COMPAT_SKIP_TYPECHECK')
     ? []
-    : [nubScript('typecheck', 'typecheck')]
+    : [pnpmScript('typecheck', 'typecheck')]
   if (!flagEnabled('DSH_NODE_COMPAT_BUILD')) {
     return [...typecheck, ...nodeCompatSmokeGates()]
   }
@@ -501,7 +502,7 @@ function nodeCompatGates(): Gate[] {
   }
   return [
     ...typecheck,
-    nubScript('build', 'build:artifacts', {
+    pnpmScript('build', 'build:artifacts', {
       ...typecheck.length === 0 ? {} : { needs: ['typecheck'] },
     }),
     ...nodeCompatSmokeGates({ cliSmoke: true }),
@@ -512,7 +513,7 @@ function nodeCompatSmokeGates(options: { cliSmoke?: boolean } = {}): Gate[] {
   const gates: Gate[] = [
     // Serial files keep CLI and PTC children from overlapping. Vitest's
     // environment worker override takes precedence over its CLI flags.
-    nubExec('source-compat-smokes', [
+    pnpmExec('source-compat-smokes', [
       'vitest',
       'run',
       'packages/workflow/workflow-ptc/tests/source-runtime.compat.spec.ts',
@@ -529,7 +530,7 @@ function nodeCompatSmokeGates(options: { cliSmoke?: boolean } = {}): Gate[] {
   ]
   if (options.cliSmoke) {
     gates.push(
-      nubExec('cli-lazy-search-startup-smoke', [
+      pnpmExec('cli-lazy-search-startup-smoke', [
         'vitest',
         'run',
         'apps/cli/tests/lazy-search-startup.compat.spec.ts',
@@ -558,15 +559,15 @@ function ciStaticGates(options: { ownsBuild: boolean }): Gate[] {
         : {},
       docsBuildScript: 'docs:build:mpa',
     }),
-    nubScript('module-graph', 'verify-module-graph', { label: 'module graph' }),
+    pnpmScript('module-graph', 'verify-module-graph', { label: 'module graph' }),
   ]
 }
 
 function ciArtifactGates(): Gate[] {
   return [
     ciBuildGate(),
-    nubScript('publint', 'publint', { needs: ['build'] }),
-    nubScript('node-next-types', 'verify-node-next-types', {
+    pnpmScript('publint', 'publint', { needs: ['build'] }),
+    pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
       needs: ['build'],
     }),
@@ -592,21 +593,21 @@ function ciConsumerGates(): Gate[] {
   ]
   return [
     ciArtifactBuildGate(),
-    nubScript('node-compat', 'check:node-compat', {
+    pnpmScript('node-compat', 'check:node-compat', {
       label: 'Node compatibility',
       env: { [CLIENT_BUILD_PROFILE_SELECTOR]: 'official' },
     }),
-    nubScript('publint', 'publint', { needs: builtTree }),
+    pnpmScript('publint', 'publint', { needs: builtTree }),
     // test:snapshot includes the built-client apps/web/tests/*.snapshot.ts files, which launch Chromium.
     snapshotGate(browserTree),
     expectedOutputGate(builtTree),
     ...playwrightInstall === undefined ? [] : [playwrightInstall],
     webSnapshotGate(browserTree, buildArtifactReaders),
-    nubScript('doc-typecheck', 'doc-typecheck:contracts-ready', {
+    pnpmScript('doc-typecheck', 'doc-typecheck:contracts-ready', {
       needs: builtTree,
       env: { DSH_DOC_TYPECHECK_USE_BUILD_OUTPUT: '1' },
     }),
-    nubScript('node-next-types', 'verify-node-next-types', {
+    pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
       needs: builtTree,
     }),
@@ -631,8 +632,8 @@ function ciPlaywrightInstallGate(): Gate | undefined {
   return {
     id: 'playwright-install',
     label: 'Playwright browsers',
-    displayCommand: `nub ${args.join(' ')}`,
-    ...pmInvocation(args),
+    displayCommand: `pnpm ${args.join(' ')}`,
+    ...pnpmInvocation(args),
   }
 }
 
@@ -643,8 +644,8 @@ function ciPlaywrightInstallGate(): Gate | undefined {
 function ciBuildOnceGates(): Gate[] {
   return [
     ciArtifactBuildGate(),
-    nubScript('publint', 'publint', { needs: ['build'] }),
-    nubScript('node-next-types', 'verify-node-next-types', {
+    pnpmScript('publint', 'publint', { needs: ['build'] }),
+    pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
       needs: ['build'],
     }),
@@ -658,14 +659,14 @@ function ciBuildOnceGates(): Gate[] {
  */
 function ciPrebuiltConsumerGates(): Gate[] {
   return [
-    nubScript('node-compat', 'check:node-compat', {
+    pnpmScript('node-compat', 'check:node-compat', {
       label: 'Node compatibility',
       env: { [CLIENT_BUILD_PROFILE_SELECTOR]: 'official' },
     }),
     // The web snapshot shards run the apps/web/tests/*.snapshot.ts adapters.
     snapshotGate([], { skipWebAdapters: true }),
     expectedOutputGate([]),
-    nubScript('doc-typecheck', 'doc-typecheck:contracts-ready', {
+    pnpmScript('doc-typecheck', 'doc-typecheck:contracts-ready', {
       env: { DSH_DOC_TYPECHECK_USE_BUILD_OUTPUT: '1' },
     }),
     builtBinSmokeGate([]),
@@ -686,7 +687,7 @@ function ciPrebuiltWebSnapshotGates(): Gate[] {
  */
 function ciBenchPrebuiltGates(): Gate[] {
   const phase = parseBenchPhase(process.env.DSH_BENCH_PHASE)
-  return [nubExec('bench', ['tsx', 'scripts/run-ci-bench.ts', `--phase=${phase}`], {
+  return [pnpmExec('bench', ['tsx', 'scripts/run-ci-bench.ts', `--phase=${phase}`], {
     label: `performance benchmarks (${phase} phase)`,
   })]
 }
@@ -699,17 +700,17 @@ function webSnapshotGate(needs: string[], after?: string[]): Gate {
     if (!Number.isSafeInteger(workers) || workers < 1 || String(workers) !== workerRaw) {
       throw new Error(`run-gates: DSH_WEB_SNAPSHOT_WORKERS must be a positive integer, got ${JSON.stringify(workerRaw)}.`)
     }
-    return nubScript('web-snapshot', 'test:web:ci', {
+    return pnpmScript('web-snapshot', 'test:web:ci', {
       label: 'web browser snapshot',
-      displayCommand: `DSH_SNAPSHOT=replay DSH_WEB_SNAPSHOT_WORKERS=${workers} nub run test:web:ci`,
+      displayCommand: `DSH_SNAPSHOT=replay DSH_WEB_SNAPSHOT_WORKERS=${workers} pnpm run test:web:ci`,
       env: { DSH_SNAPSHOT: 'replay' },
       ...order,
       streamOutput: true,
     })
   }
-  return nubScript('web-snapshot', 'test:web:built', {
+  return pnpmScript('web-snapshot', 'test:web:built', {
     label: 'web browser snapshot',
-    displayCommand: 'DSH_SNAPSHOT=replay nub run test:web:built',
+    displayCommand: 'DSH_SNAPSHOT=replay pnpm run test:web:built',
     env: { DSH_SNAPSHOT: 'replay' },
     ...order,
   })
@@ -718,7 +719,7 @@ function webSnapshotGate(needs: string[], after?: string[]): Gate {
 function ciWindowsBlockingGates(): Gate[] {
   return [
     ciBuildGate('windows-build', { label: 'build' }),
-    nubScript('windows-site', 'docs:build', { label: 'production site' }),
+    pnpmScript('windows-site', 'docs:build', { label: 'production site' }),
   ]
 }
 
@@ -742,7 +743,7 @@ function ciWindowsCompleteGates(): Gate[] {
     }))
   return [
     ciBuildGate(),
-    nubScript('windows-site', 'docs:build', { label: 'production site' }),
+    pnpmScript('windows-site', 'docs:build', { label: 'production site' }),
     ...coverage,
     ...observational,
   ]
@@ -761,8 +762,8 @@ function electronInstallGate(): Gate {
   return {
     id: 'electron-install',
     label: 'Electron binary',
-    displayCommand: 'nub exec -F @deepseek-ai/dsh-desktop install-electron',
-    ...pmInvocation(['--filter', '@deepseek-ai/dsh-desktop', 'exec', 'install-electron']),
+    displayCommand: 'pnpm --filter @deepseek-ai/dsh-desktop exec install-electron',
+    ...pnpmInvocation(['--filter', '@deepseek-ai/dsh-desktop', 'exec', 'install-electron']),
     env: { ELECTRON_GET_USE_PROXY: '1' },
     retries: 2,
     retryDelayMs: 15000,
@@ -774,9 +775,9 @@ function ciWindowsObservationalGates(): Gate[] {
     ...ciStaticGates({ ownsBuild: true }),
     electronInstallGate(),
     // Linux owns required lint and snapshots; Windows omits those duplicates.
-    nubScript('duplication', 'duplication'),
-    nubScript('publint', 'publint', { needs: ['build'] }),
-    nubScript('node-next-types', 'verify-node-next-types', {
+    pnpmScript('duplication', 'duplication'),
+    pnpmScript('publint', 'publint', { needs: ['build'] }),
+    pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
       needs: ['build'],
     }),
@@ -797,7 +798,7 @@ function ciWindowsObservationalGates(): Gate[] {
 // them reads a bundle or the Host aggregate program's noEmit check, which
 // `build` owns.
 function typertContractsGate(): Gate {
-  return nubExec('typert-contracts', ['tsx', 'scripts/compile-referenced-projects.ts', 'host-contracts'], {
+  return pnpmExec('typert-contracts', ['tsx', 'scripts/compile-referenced-projects.ts', 'host-contracts'], {
     label: 'Typert contracts',
   })
 }
@@ -805,10 +806,10 @@ function typertContractsGate(): Gate {
 function lintGate(options: { needs?: string[] } = {}): Gate {
   const raw = process.env.DSH_OXLINT_THREADS
   const script = 'lint:contracts-ready'
-  return nubScript('lint', script, {
+  return pnpmScript('lint', script, {
     ...raw === undefined || raw === ''
       ? {}
-      : { displayCommand: `DSH_OXLINT_THREADS=${raw} nub run ${script}` },
+      : { displayCommand: `DSH_OXLINT_THREADS=${raw} pnpm run ${script}` },
     ...options.needs === undefined ? {} : { needs: options.needs },
   })
 }
@@ -844,7 +845,7 @@ function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
   const workers = coverageWorkerArgs()
   const partitions = parseCoveragePartitionCount(process.env[COVERAGE_PARTITIONS_ENV])
   const instrumented = partitions === undefined
-    ? nubExec('coverage', [
+    ? pnpmExec('coverage', [
       'vitest',
       'run',
       '--coverage',
@@ -855,7 +856,7 @@ function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
     })
     : partitionedCoverageGate(partitions)
   return [
-    nubScript('native-system', 'build:native-system'),
+    pnpmScript('native-system', 'build:native-system'),
     ...electron,
     { ...instrumented, needs: ['native-system', ...electron.map(gate => gate.id)] },
     coverageExemptHeavyGate(workers.exempt),
@@ -863,16 +864,16 @@ function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
 }
 
 function partitionedCoverageGate(partitions: number): Gate {
-  return nubScript('coverage', 'test:coverage:partitioned', {
+  return pnpmScript('coverage', 'test:coverage:partitioned', {
     label: 'test:coverage',
-    displayCommand: `${COVERAGE_PARTITIONS_ENV}=${partitions} nub run test:coverage:partitioned`,
+    displayCommand: `${COVERAGE_PARTITIONS_ENV}=${partitions} pnpm run test:coverage:partitioned`,
     env: { [COVERAGE_EXEMPT_ENV]: '1' },
     streamOutput: true,
   })
 }
 
 function coverageExemptHeavyGate(workerArgs: readonly string[]): Gate {
-  return nubExec('coverage-exempt-heavy', [
+  return pnpmExec('coverage-exempt-heavy', [
     'vitest',
     'run',
     ...coverageExemptHeavySuites.map(suite => suite.filter),
@@ -899,22 +900,22 @@ function coverageShardGates(): Gate[] {
     throw new Error(`run-gates: ci-coverage-shard requires ${COVERAGE_PARTITIONS_ENV} or a coverage worker budget of at least 2.`)
   }
   return [
-    nubScript('native-system', 'build:native-system'),
+    pnpmScript('native-system', 'build:native-system'),
     { ...partitionedCoverageGate(partitions), needs: ['native-system'] },
     ...shard.index === 1 ? [coverageExemptHeavyGate(coverageWorkerArgs().exempt)] : [],
   ]
 }
 
 // The uninstrumented unit inventory for a whole-inventory reference lane
-// (the Sandbox workflow's darwin parity job). It is `nub run test`; the lane
+// (the Sandbox workflow's darwin parity job). It is `pnpm run test`; the lane
 // sets DSH_COVERAGE_TEST_TIMEOUT_MS, which vitest.config.ts reads from the
 // inherited environment, because a shared hosted runner delays cases that
 // inherit Vitest's defaults past them. Output streams so the job log keeps
 // per-file timestamps for a 15–30 minute run.
 function ciUnitGates(): Gate[] {
   return [
-    nubScript('native-system', 'build:native-system'),
-    nubExec('unit', ['vitest', 'run'], {
+    pnpmScript('native-system', 'build:native-system'),
+    pnpmExec('unit', ['vitest', 'run'], {
       label: 'test',
       needs: ['native-system'],
       streamOutput: true,
@@ -927,7 +928,7 @@ function ciUnitGates(): Gate[] {
 // `skipWebAdapters` leaves the browser-backed apps/web/tests adapters to a lane
 // that already runs them (vitest.snapshot.config.ts).
 function snapshotGate(needs: string[] = ['build'], options: { skipWebAdapters?: boolean } = {}): Gate {
-  return nubScript('snapshot', 'test:snapshot', {
+  return pnpmScript('snapshot', 'test:snapshot', {
     env: { DSH_EXAMPLE_MODE: 'lib', ...options.skipWebAdapters === true ? { DSH_SNAPSHOT_SKIP_WEB_ADAPTERS: '1' } : {} },
     needs,
   })
@@ -936,7 +937,7 @@ function snapshotGate(needs: string[] = ['build'], options: { skipWebAdapters?: 
 // Owner-local process expectations consume built package exports without entering
 // the recorded-session corpus or the credentialed provider lane.
 function expectedOutputGate(needs: string[] = ['build']): Gate {
-  return nubScript('expected-output', 'test:expected', {
+  return pnpmScript('expected-output', 'test:expected', {
     env: { DSH_EXAMPLE_MODE: 'lib' },
     needs,
   })
@@ -962,18 +963,22 @@ function flagEnabled(envName: string): boolean {
 function hygieneLeafGates(options: { artifactNeeds?: string[] } = {}): Gate[] {
   const artifactOptions = options.artifactNeeds === undefined ? {} : { needs: options.artifactNeeds }
   return [
-    nubScript('rescope-vendor', 'rescope-vendor:check', { label: 'vendor rescope' }),
-    nubScript('publint', 'publint', artifactOptions),
-    nubScript('constraints', 'constraints'),
-    nubScript('default-product-isolation', 'verify-default-product-isolation', { label: 'default product isolation' }),
-    nubScript('product-use', 'verify-product-use', { label: 'product package classification' }),
-    nubScript('official-bundle-catalog', 'verify-official-bundle-catalog', { label: 'Official bundle catalog' }),
-    nubScript('provider-data', 'verify-provider-data', { label: 'pi-ai provider metadata' }),
-    nubScript('package-dependencies', 'verify-package-dependencies', { label: 'package dependencies' }),
-    nubScript('application-entrypoints', 'verify-application-entrypoints', { label: 'application entrypoints' }),
-    nubScript('dsh-package-licenses', 'verify-dsh-package-licenses', { label: 'DSH package licenses' }),
-    nubScript('node-next-types', 'verify-node-next-types', {
+    pnpmScript('rescope-vendor', 'rescope-vendor:check', { label: 'vendor rescope' }),
+    pnpmScript('publint', 'publint', artifactOptions),
+    pnpmScript('constraints', 'constraints'),
+    pnpmScript('default-product-isolation', 'verify-default-product-isolation', { label: 'default product isolation' }),
+    pnpmScript('product-use', 'verify-product-use', { label: 'product package classification' }),
+    pnpmScript('official-bundle-catalog', 'verify-official-bundle-catalog', { label: 'Official bundle catalog' }),
+    pnpmScript('provider-data', 'verify-provider-data', { label: 'pi-ai provider metadata' }),
+    pnpmScript('package-dependencies', 'verify-package-dependencies', { label: 'package dependencies' }),
+    pnpmScript('application-entrypoints', 'verify-application-entrypoints', { label: 'application entrypoints' }),
+    pnpmScript('dsh-package-licenses', 'verify-dsh-package-licenses', { label: 'DSH package licenses' }),
+    pnpmScript('node-next-types', 'verify-node-next-types', {
       label: 'node-next types',
+      ...artifactOptions,
+    }),
+    pnpmScript('client-package-consumer-types', 'verify-client-package-consumer-types', {
+      label: 'Client package consumer types',
       ...artifactOptions,
     }),
     ...sharedHygieneGates(),
@@ -994,55 +999,55 @@ function docSyncLeafGates(options: {
     // Stable FIFO starts the longest leaves first; only docs-site-build writes website/.generated.
     ...options.includeDocTypecheck === false
       ? []
-      : [nubScript('doc-typecheck', options.docTypecheckScript ?? 'doc-typecheck', docTypecheckOptions)],
-    nubScript('docs-site-build', options.docsBuildScript ?? 'docs:build', { label: 'documentation build' }),
-    nubScript('doc-graphs', 'verify-doc-graphs', { label: 'doc graphs' }),
-    nubScript('cli-help', 'verify-cli-help', {
+      : [pnpmScript('doc-typecheck', options.docTypecheckScript ?? 'doc-typecheck', docTypecheckOptions)],
+    pnpmScript('docs-site-build', options.docsBuildScript ?? 'docs:build', { label: 'documentation build' }),
+    pnpmScript('doc-graphs', 'verify-doc-graphs', { label: 'doc graphs' }),
+    pnpmScript('cli-help', 'verify-cli-help', {
       label: 'CLI help reference',
       // Other gate workers already run beside this leaf; direct help generation keeps its own worker budget.
       env: { DSH_CLI_HELP_CONCURRENCY: process.env.DSH_CLI_HELP_CONCURRENCY || '1' },
     }),
-    nubScript('markdown-links', 'verify-md-links', { label: 'markdown links', quick: true }),
-    nubScript('type-equivalence', 'verify-type-equiv', { label: 'type equivalence', quick: true }),
-    nubScript('cordis-catalog', 'verify-cordis-catalog', { label: 'cordis catalog' }),
-    nubScript('cordis-inspect-catalog', 'verify-cordis-inspect-catalog', { label: 'Cordis inspect catalog' }),
-    nubScript('workflow-guest', 'verify-workflow-guest', { label: 'workflow guest source' }),
-    nubScript('mermaid', 'verify-mermaid'),
-    nubScript('translation-pairing', 'verify-translation-pairing', { label: 'translation pairing', quick: true }),
-    nubScript('markdown-wrap', 'verify-md-wrap', { label: 'markdown wrap', quick: true }),
-    nubScript('client-catalog', 'verify-client-catalog', { label: 'client catalog' }),
-    nubScript('export-jsdoc', 'verify-export-jsdoc', { label: 'export jsdoc' }),
-    nubScript('tool-catalog', 'verify-tool-catalog', { label: 'tool catalog' }),
-    nubScript('config-catalog', 'verify-config-catalog', { label: 'config catalog' }),
-    nubScript('plugin-packages', 'verify-plugin-packages', { label: 'skill plugin package list' }),
-    nubScript('dependency-catalog', 'verify-dependency-catalog', { label: 'npm dependency catalog', quick: true }),
-    nubScript('persistence-catalog', 'verify-persistence-catalog', { label: 'persistence catalog' }),
-    nubScript('persistence-changes', 'verify-persistence-changes', { label: 'persistence type history' }),
-    nubScript('persistence-releases', 'verify-persistence-releases', { label: 'released persistence history' }),
-    nubScript('persistence-formats', 'verify-persistence-formats', { label: 'Session format references', quick: true }),
-    nubScript('session-format-catalog', 'verify-session-format-catalog', { label: 'Session format catalog' }),
-    nubScript('public-repository-links', 'verify-public-repository-links', { label: 'public repository links', quick: true }),
-    nubScript('repository-references', 'verify-repository-references', { label: 'repository references', quick: true }),
-    nubScript('concrete-terms', 'verify-concrete-terms', { label: 'concrete terms', quick: true }),
-    nubScript('doc-refs', 'verify-doc-refs', { label: 'doc refs', quick: true }),
-    nubScript('subsystem-pages', 'verify-subsystem-pages', { label: 'subsystem pages' }),
-    nubScript('package-paths', 'verify-package-paths', { label: 'package paths' }),
-    nubScript('tsconfig-paths', 'verify-tsconfig-paths', { label: 'tsconfig paths' }),
-    nubScript('config-source-ownership', 'verify-config-source-ownership', { label: 'config source ownership' }),
-    nubScript('package-readme-summaries', 'verify-package-readme-summaries', { label: 'package README Summaries', quick: true }),
-    nubScript('package-readme-model-experience', 'verify-package-readme-model-experience', { label: 'package README model experience', quick: true }),
-    nubScript('agent-note-classification', 'verify-agent-note-classification', { label: 'agent note classification', quick: true }),
-    nubScript('agent-note-format', 'verify-agent-note-format', { label: 'agent note format', quick: true }),
-    nubScript('archived-agent-notes', 'verify-archived-agent-notes', { label: 'archived agent notes', quick: true }),
-    nubScript('skill-invocation-metadata', 'verify-skill-invocation-metadata', { label: 'skill invocation metadata', quick: true }),
-    nubScript('translation-prompt', 'verify-translation-prompt', { label: 'translation prompt', quick: true }),
-    nubScript('doc-budgets', 'verify-doc-budgets', { label: 'doc budgets', quick: true }),
-    nubScript('upgrade-guides', 'verify-upgrade-guides', { label: 'upgrade guides', quick: true }),
-    nubExec('doc-standard-tests', ['vitest', 'run', 'scripts/doc-standard.spec.ts'], {
+    pnpmScript('markdown-links', 'verify-md-links', { label: 'markdown links', quick: true }),
+    pnpmScript('type-equivalence', 'verify-type-equiv', { label: 'type equivalence', quick: true }),
+    pnpmScript('cordis-catalog', 'verify-cordis-catalog', { label: 'cordis catalog' }),
+    pnpmScript('cordis-inspect-catalog', 'verify-cordis-inspect-catalog', { label: 'Cordis inspect catalog' }),
+    pnpmScript('workflow-guest', 'verify-workflow-guest', { label: 'workflow guest source' }),
+    pnpmScript('mermaid', 'verify-mermaid'),
+    pnpmScript('translation-pairing', 'verify-translation-pairing', { label: 'translation pairing', quick: true }),
+    pnpmScript('markdown-wrap', 'verify-md-wrap', { label: 'markdown wrap', quick: true }),
+    pnpmScript('client-catalog', 'verify-client-catalog', { label: 'client catalog' }),
+    pnpmScript('export-jsdoc', 'verify-export-jsdoc', { label: 'export jsdoc' }),
+    pnpmScript('tool-catalog', 'verify-tool-catalog', { label: 'tool catalog' }),
+    pnpmScript('config-catalog', 'verify-config-catalog', { label: 'config catalog' }),
+    pnpmScript('plugin-packages', 'verify-plugin-packages', { label: 'skill plugin package list' }),
+    pnpmScript('dependency-catalog', 'verify-dependency-catalog', { label: 'npm dependency catalog', quick: true }),
+    pnpmScript('persistence-catalog', 'verify-persistence-catalog', { label: 'persistence catalog' }),
+    pnpmScript('persistence-changes', 'verify-persistence-changes', { label: 'persistence type history' }),
+    pnpmScript('persistence-releases', 'verify-persistence-releases', { label: 'released persistence history' }),
+    pnpmScript('persistence-formats', 'verify-persistence-formats', { label: 'Session format references', quick: true }),
+    pnpmScript('session-format-catalog', 'verify-session-format-catalog', { label: 'Session format catalog' }),
+    pnpmScript('public-repository-links', 'verify-public-repository-links', { label: 'public repository links', quick: true }),
+    pnpmScript('repository-references', 'verify-repository-references', { label: 'repository references', quick: true }),
+    pnpmScript('concrete-terms', 'verify-concrete-terms', { label: 'concrete terms', quick: true }),
+    pnpmScript('doc-refs', 'verify-doc-refs', { label: 'doc refs', quick: true }),
+    pnpmScript('subsystem-pages', 'verify-subsystem-pages', { label: 'subsystem pages' }),
+    pnpmScript('package-paths', 'verify-package-paths', { label: 'package paths' }),
+    pnpmScript('tsconfig-paths', 'verify-tsconfig-paths', { label: 'tsconfig paths' }),
+    pnpmScript('config-source-ownership', 'verify-config-source-ownership', { label: 'config source ownership' }),
+    pnpmScript('package-readme-summaries', 'verify-package-readme-summaries', { label: 'package README Summaries', quick: true }),
+    pnpmScript('package-readme-model-experience', 'verify-package-readme-model-experience', { label: 'package README model experience', quick: true }),
+    pnpmScript('agent-note-classification', 'verify-agent-note-classification', { label: 'agent note classification', quick: true }),
+    pnpmScript('agent-note-format', 'verify-agent-note-format', { label: 'agent note format', quick: true }),
+    pnpmScript('archived-agent-notes', 'verify-archived-agent-notes', { label: 'archived agent notes', quick: true }),
+    pnpmScript('skill-invocation-metadata', 'verify-skill-invocation-metadata', { label: 'skill invocation metadata', quick: true }),
+    pnpmScript('translation-prompt', 'verify-translation-prompt', { label: 'translation prompt', quick: true }),
+    pnpmScript('doc-budgets', 'verify-doc-budgets', { label: 'doc budgets', quick: true }),
+    pnpmScript('upgrade-guides', 'verify-upgrade-guides', { label: 'upgrade guides', quick: true }),
+    pnpmExec('doc-standard-tests', ['vitest', 'run', 'scripts/doc-standard.spec.ts'], {
       label: 'documentation standard tests',
       quick: true,
     }),
-    nubExec('docs-site-projection', [
+    pnpmExec('docs-site-projection', [
       'vitest', 'run', 'scripts/project-doc-site.spec.ts', 'scripts/verify-doc-site-fragments.spec.ts',
       'website/tests/mermaid-viewer.spec.ts',
       'website/tests/image-viewer.spec.ts',
@@ -1052,7 +1057,7 @@ function docSyncLeafGates(options: {
     ], {
       label: 'documentation site checks',
     }),
-    nubScript('package-readme-limitations', 'verify-package-readme-limitations', { label: 'package README limitations', quick: true }),
+    pnpmScript('package-readme-limitations', 'verify-package-readme-limitations', { label: 'package README limitations', quick: true }),
   ]
 }
 
@@ -1066,7 +1071,7 @@ function docQuickLeafGates(): Gate[] {
 }
 
 function builtBinSmokeGate(needs: string[] = ['build']): Gate {
-  return nubExec('built-bin-smoke', [
+  return pnpmExec('built-bin-smoke', [
     'vitest',
     'run',
     '--config',

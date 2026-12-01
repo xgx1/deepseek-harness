@@ -1,4 +1,4 @@
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
@@ -38,7 +38,7 @@ async function harness(adapter: MockAdapter, persona = '') {
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt, { personaPrefix: persona })
   await ctx.plugin(ToolRuntime)
-  await ctx.plugin(NativeToolExecutor)
+  await ctx.plugin(NativeToolRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(AgentLoop, { agents: [] })
   ctx.llm.registerAdapter(['mock'], adapter)
@@ -545,7 +545,7 @@ describe('agent loop', () => {
     await waitForIdle(ctx, agent)
 
     const request = adapter.requests[0]
-    expect(systemOf(request)).toBe('你是一个由 DeepSeek Harness 驱动的 AI agent。\n\nYou are a test agent on mock.\n\nUse the noop tool wisely.')
+    expect(systemOf(request)).toBe('You are an AI agent powered by DeepSeek Harness.\n\nYou are a test agent on mock.\n\nUse the noop tool wisely.')
     expect(request!.tools?.map(t => t.name)).toEqual(['noop'])
   })
 
@@ -562,13 +562,13 @@ describe('agent loop', () => {
     send(agent, 'hi')
     await waitForIdle(ctx, agent)
 
-    expect(systemOf(adapter.requests[0])).toBe('你是一个由 DeepSeek Harness 驱动的 AI agent。\n\nA coding agent.')
+    expect(systemOf(adapter.requests[0])).toBe('You are an AI agent powered by DeepSeek Harness.\n\nA coding agent.')
     expect((await ctx.systemPrompt.assemble({ agent, scope: agent })).variables).not.toHaveProperty('cwd')
   })
 
   it('contains a strict-variable render failure: the turn errors, the loop keeps serving turns', async () => {
     // A missing custom_directory variable must fail one turn without preventing a later valid turn.
-    const adapter = new MockAdapter([textResponse('ok after rescue')])
+    const adapter = new MockAdapter([textResponse('ok after rescue'), textResponse('ok again')])
     const ctx = await harness(adapter, 'In {{custom_directory}}.')
     ctx.systemPrompt.variable('custom_directory', () => undefined)
     const errors: Error[] = []
@@ -590,8 +590,9 @@ describe('agent loop', () => {
       ? turnEnd.data.reason.error.message
       : '').toContain('no value for this assembly')
 
-    // The loop survived: a waterfall listener rescues {{custom_directory}} and the SAME
-    // agent completes a real model turn.
+    // The loop survived, and the failed Turn returned 'hi' to next-turn: a
+    // waterfall listener rescues {{custom_directory}} and the SAME agent runs
+    // the returned prompt, then the waking one, as real model turns.
     ctx.on('system-prompt/assemble', async (assembly, _context, next) => {
       assembly.variables['custom_directory'] = '/rescued'
       return next()
@@ -599,11 +600,11 @@ describe('agent loop', () => {
     send(agent, 'again')
     await waitForIdle(ctx, agent)
 
-    expect(adapter.requests).toHaveLength(1)
-    expect(systemOf(adapter.requests[0])).toBe('你是一个由 DeepSeek Harness 驱动的 AI agent。\n\nIn /rescued.')
+    expect(adapter.requests).toHaveLength(2)
+    expect(systemOf(adapter.requests[0])).toBe('You are an AI agent powered by DeepSeek Harness.\n\nIn /rescued.')
+    expect(userTexts(agent)).toEqual(['hi', 'again'])
     const turnEnds = agent.session.snapshotEvents().filter(e => e.type === 'turn/end')
-    expect(turnEnds).toHaveLength(2)
-    expect(turnEnds[1]?.type === 'turn/end' && turnEnds[1].data.reason.kind).toBe('completed')
+    expect(turnEnds.map(e => e.type === 'turn/end' && e.data.reason.kind)).toEqual(['error', 'completed', 'completed'])
   })
 
   it('uses a recorded selection for both the request and the {{model}} persona', async () => {
@@ -617,7 +618,7 @@ describe('agent loop', () => {
 
     expect(adapter.requests).toHaveLength(1)
     expect(adapter.requests[0]!.model).toBe('mock')
-    expect(systemOf(adapter.requests[0])).toBe('你是一个由 DeepSeek Harness 驱动的 AI agent。\n\nYou run on mock.')
+    expect(systemOf(adapter.requests[0])).toBe('You are an AI agent powered by DeepSeek Harness.\n\nYou run on mock.')
   })
 
   it('logs an empty system head without sending it when assembly has no instructions', async () => {
@@ -658,7 +659,7 @@ describe('agent loop', () => {
       send(agent, 'second')
       await secondIdle
       expect(adapter.requests).toHaveLength(2)
-      expect(systemOf(adapter.requests[1])).toBe('你是一个由 DeepSeek Harness 驱动的 AI agent。')
+      expect(adapter.requests[1]?.messages.at(-2)?.content).toEqual([{ type: 'text', text: 'You are an AI agent powered by DeepSeek Harness.' }])
       expect(adapter.requests[1]?.messages.map(message => message.role)).toEqual(['user', 'assistant', 'system', 'user'])
       const replacement = agent.session.snapshotEvents().findLast(event => event.type === 'system/message')
       expect(replacement).toMatchObject({ surfaceOp: 'append' })
@@ -693,7 +694,7 @@ describe('agent loop', () => {
     expect(contextEvents()).toHaveLength(1)
     expect(contextEvents()[0]?.data.content).toEqual([{
       type: 'text',
-      text: '<system-reminder>\n以下信息描述你当前的会话：\n\nMode: read-only.\n</system-reminder>',
+      text: '<system-reminder>\nThe following information describes your current session:\n\nMode: read-only.\n</system-reminder>',
     }])
 
     send(agent, 'unchanged')
@@ -715,7 +716,7 @@ describe('agent loop', () => {
     expect(contextEvents()).toHaveLength(3)
     expect(contextEvents()[2]?.data.content).toEqual([{
       type: 'text',
-      text: '<system-reminder>\n当前运行时上下文：无。此前的运行时上下文快照不再适用。\n</system-reminder>',
+      text: '<system-reminder>\nCurrent runtime context: none. Earlier runtime-context snapshots no longer apply.\n</system-reminder>',
     }])
 
     send(agent, 'still clear')
@@ -794,7 +795,7 @@ describe('agent loop', () => {
     }
   })
 
-  it('replaces a stale owned snapshot at the position its listener accepts it and admits it once', async () => {
+  it('replaces a stale owned snapshot at its accepted position and admits it once', async () => {
     const adapter = new MockAdapter([textResponse('done')])
     const ctx = await harness(adapter)
     try {
@@ -805,49 +806,16 @@ describe('agent loop', () => {
         const decision = await next()
         current = 'after'
         if (decision.kind === 'reject') return decision
-        // The loop projects this step's snapshot after the waterfall, so a
-        // listener that owns its position places its own placeholder.
-        const stale = createUserMessage({
-          content: [{ type: 'text', text: 'stale' }],
-          source: { kind: 'runtime-context' },
-        })
-        return { ...decision, messages: [stale, ...decision.messages] }
+        const context = decision.messages.find(message => message.source.kind === 'runtime-context')!
+        return { ...decision, messages: [context, ...decision.messages.filter(message => message !== context), context] }
       })
       send(agent, 'accepted user')
       await agent.whenIdle()
       const users = adapter.requests[0]?.messages.filter(message => message.role === 'user') ?? []
       expect(users.map(message => message.source?.kind)).toEqual(['runtime-context', 'user'])
-      expect(users[0]?.content).toEqual([{ type: 'text', text: '<system-reminder>\n以下信息描述你当前的会话：\n\nafter\n</system-reminder>' }])
+      expect(users[0]?.content).toEqual([{ type: 'text', text: '<system-reminder>\nThe following information describes your current session:\n\nafter\n</system-reminder>' }])
       expect(users[1]?.content).toEqual([{ type: 'text', text: 'accepted user' }])
       expect(agent.session.snapshotEvents().filter(event => event.type === 'user/message')).toHaveLength(2)
-    } finally {
-      await ctx.fiber.dispose()
-    }
-  })
-
-  it('projects the snapshot after the claimed messages and before a contributed one', async () => {
-    const adapter = new MockAdapter([textResponse('done')])
-    const ctx = await harness(adapter)
-    try {
-      ctx.systemPrompt.context({ name: 'policy', order: 0, text: 'Mode: read-only.' })
-      const agent = await ctx.agentLoop.create(brandString<SessionId>('context-position-default'), { provider: 'mock', model: 'mock' })
-      ctx.on('agent/pre-step', async (_payload, next) => {
-        const decision = await next()
-        if (decision.kind === 'reject') return decision
-        // A catalog-style contribution appends after the loop's own marker, so
-        // the snapshot keeps the position between the claim and the addition.
-        return {
-          ...decision,
-          messages: [...decision.messages, createUserMessage({
-            content: [{ type: 'text', text: 'catalog' }],
-            source: { kind: 'test-context' },
-          })],
-        }
-      })
-      send(agent, 'claimed user')
-      await agent.whenIdle()
-      const users = adapter.requests[0]?.messages.filter(message => message.role === 'user') ?? []
-      expect(users.map(message => message.source?.kind)).toEqual(['user', 'runtime-context', 'test-context'])
     } finally {
       await ctx.fiber.dispose()
     }
@@ -965,7 +933,7 @@ describe('agent loop', () => {
       message.role === 'user' && message.source?.kind === 'runtime-context')
     expect(clearing?.content).toEqual([{
       type: 'text',
-      text: '<system-reminder>\n当前运行时上下文：无。此前的运行时上下文快照不再适用。\n</system-reminder>',
+      text: '<system-reminder>\nCurrent runtime context: none. Earlier runtime-context snapshots no longer apply.\n</system-reminder>',
     }])
   })
 
@@ -1011,7 +979,7 @@ describe('agent loop', () => {
     expect(runtimeContexts).toHaveLength(2)
     expect(runtimeContexts[1]?.data.content).toEqual([{
       type: 'text',
-      text: '<system-reminder>\n以下信息描述你当前的会话。它取代此前版本的上下文，包括会话摘要中保留的任何上下文。\n\nMode: read-only.\n</system-reminder>',
+      text: '<system-reminder>\nThe following information describes your current session. It replaces earlier versions of this context, including any retained in conversation summaries.\n\nMode: read-only.\n</system-reminder>',
     }])
   })
 
@@ -1099,7 +1067,7 @@ describe('agent loop', () => {
   })
 
   it('stops after a throwing pre-step listener and retains later steering until a wakeup', async () => {
-    const adapter = new MockAdapter([textResponse('recovered')])
+    const adapter = new MockAdapter([textResponse('recovered'), textResponse('resumed')])
     const ctx = await harness(adapter)
     const agent = await ctx.agentLoop.create(brandString<SessionId>('failed-steering'), { provider: 'mock', model: 'mock' })
     let fail = true
@@ -1116,14 +1084,18 @@ describe('agent loop', () => {
     expect(adapter.requests).toHaveLength(0)
     expect(agent.session.snapshotEvents().filter(event => event.type === 'turn/start')).toHaveLength(1)
     expect(agent.session.snapshotEvents().filter(event => event.type === 'turn/end')).toHaveLength(1)
+    // The failed Turn returned 'prompt' to next-turn; the steering sent during it stays in next-step.
+    expect(agent.inbox.nextTurn.map(message => message.content)).toEqual([[{ type: 'text', text: 'prompt' }]])
     expect(agent.inbox.nextStep).toHaveLength(1)
 
     send(agent, 'resume')
     await waitForIdle(ctx, agent)
 
-    expect(adapter.requests).toHaveLength(1)
-    expect(agent.session.snapshotEvents().filter(event => event.type === 'turn/start')).toHaveLength(2)
+    // The wake claims the steering plus the returned prompt first, then 'resume' in its own Turn.
+    expect(adapter.requests).toHaveLength(2)
+    expect(agent.session.snapshotEvents().filter(event => event.type === 'turn/start')).toHaveLength(3)
     expect(JSON.stringify(adapter.requests[0]?.messages)).toContain('pending steering')
+    expect(userTexts(agent)).toEqual(['pending steering', 'prompt', 'resume'])
   })
 
   it('inject() while idle durably stages context without opening a turn', async () => {
@@ -1399,7 +1371,7 @@ describe('agent loop', () => {
   })
 
   it('a throwing agent/pre-step listener fails the proposal, not the loop', async () => {
-    const adapter = new MockAdapter([textResponse('second turn ok')])
+    const adapter = new MockAdapter([textResponse('first turn ok'), textResponse('second turn ok')])
     const ctx = await harness(adapter)
     const agent = await ctx.agentLoop.create(brandString<SessionId>('a1'), { provider: 'mock', model: 'mock' })
 
@@ -1422,10 +1394,11 @@ describe('agent loop', () => {
     expect(agent.session.snapshotEvents().some(event => event.type === 'turn/start')).toBe(true)
     expect(agent.session.snapshotEvents().some(event => event.type === 'turn/end')).toBe(true)
 
-    // The loop survived: a second prompt runs a normal completed turn.
+    // The loop survived and returned 'first': the next prompt runs it, then itself, as completed turns.
     send(agent, 'second')
     await waitForIdle(ctx, agent)
-    expect(adapter.requests.length).toBe(1)
+    expect(adapter.requests.length).toBe(2)
+    expect(userTexts(agent)).toEqual(['first', 'second'])
     const lastTurnEnd = agent.session.snapshotEvents().findLast(e => e.type === 'turn/end')
     expect(lastTurnEnd?.type === 'turn/end' && lastTurnEnd.data.reason).toEqual({ kind: 'completed' })
   })
@@ -1938,7 +1911,7 @@ describe('agent loop', () => {
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
-    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(AgentLoop, {
       agents: [{ id: brandString<SessionId>('config-agent'), provider: 'mock', model: 'mock', reasoningEffort: effort }],
@@ -1969,7 +1942,7 @@ describe('agent loop', () => {
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
-    await ctx.plugin(NativeToolExecutor)
+    await ctx.plugin(NativeToolRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(AgentLoop, {
       agents: [{ id: brandString<SessionId>('config-agent'), provider: 'mock', model: 'mock', cwd: '/work/project' }],

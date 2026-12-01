@@ -39,7 +39,7 @@ export const Config: z<Config> = z.object({
  */
 export function apply(ctx: Context, config: Config = {}): void {
   const interrupt = config.interrupt !== false
-  const listAgents = registerListAgents(ctx)
+  registerListAgents(ctx)
   registerWaitAgent(ctx)
   const sendMessage = defineTool({
     name: 'send_message',
@@ -88,7 +88,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     order: ctx.systemPrompt.getContextOrder('SUBAGENT_DELEGATION'),
     required: true,
     interpolate: false,
-    text: ({ agent, scope, toolSet }) => {
+    text: ({ agent }) => {
       if (agent === undefined) return ''
       try {
         const names = ctx.subagents.namesOf(agent)
@@ -97,19 +97,14 @@ export function apply(ctx: Context, config: Config = {}): void {
           : `你是由 agent ${JSON.stringify(names.parent)} 委派的 subagent。\n`
             + `你的名字是 ${JSON.stringify(names.self)}。\n`
             + `你所在协作树的 root agent 是 ${JSON.stringify(ROOT_AGENT_NAME)}。`
-        const guidance: string[] = []
-        if (ctx.tools.get(sendMessage.name, scope, toolSet) === sendMessage) {
-          guidance.push('要给其它 agent 发消息，请使用 send_message({ agent: "<agent-name>", message: "..." })。')
-          // Team mode coordinates results through shared tasks, so only plain delegation asks for a report.
-          if (names.parent !== undefined && ctx.get('agentTeams')?.isEnabled(agent) !== true) {
-            guidance.push('完成时，用 send_message 把一份自包含的结果发给委派你的 agent。'
-              + '一旦某个发现会改变任何 agent 接下来该做的事，就立刻给它发消息；发消息不会结束你这一轮。')
-          }
+        const guidance = ['要给其它 agent 发消息，请使用 send_message({ agent: "<agent-name>", message: "..." })。']
+        // Team mode coordinates results through shared tasks, so only plain delegation asks for a report.
+        if (names.parent !== undefined && ctx.get('agentTeams')?.isEnabled(agent) !== true) {
+          guidance.push('完成时，用 send_message 把一份自包含的结果发给委派你的 agent。'
+            + '一旦某个发现会改变任何 agent 接下来该做的事，就立刻给它发消息；发消息不会结束你这一轮。')
         }
-        if (ctx.tools.get(listAgents.name, scope, toolSet) === listAgents) {
-          guidance.push('要找到你的协作 agent 及其名字，请使用 list_agents({})。')
-        }
-        if (guidance.length > 0) identity += '\n\n' + guidance.join('\n')
+        guidance.push('要找到你的协作 agent 及其名字，请使用 list_agents({})。')
+        identity += '\n\n' + guidance.join('\n')
         return identity
       } catch (error: unknown) {
         const rootUnavailable = typeof error === 'object' && error !== null

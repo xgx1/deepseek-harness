@@ -21,6 +21,7 @@ const DEFAULT_JITTER_RATIO = 0.1
 // with the same wording as a permanent one, and the bounded budget decides.
 const DEFAULT_RETRYABLE_CODES: readonly BuiltinLlmFailureCode[] = Object.freeze([
   EMPTY_RESPONSE_CODE,
+  'INVALID_TOOL_ARGUMENTS',
   'RATE_LIMIT',
   'SERVER',
   'TIMEOUT',
