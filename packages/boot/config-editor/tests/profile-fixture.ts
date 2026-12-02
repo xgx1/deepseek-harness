@@ -7,7 +7,10 @@ import { pathToFileURL } from 'node:url'
 import { onTestFinished } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import Loader, { type Entry, type EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
-import { initProfile, mountRootInclude, PROFILE_PATCH_FILENAME, readProfilePatches, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
+import {
+  initProfile, mountRootInclude, PROFILE_PATCH_FILENAME, TOML_PROFILE_PATCH_FILENAME,
+  readProfilePatches, type ProfileContext,
+} from '@deepseek-ai/dsh-app-boot'
 import ConfigEditor from '../src/index.ts'
 
 /** Module name of the probe row plugin: its `Config` rejects a config that sets `invalid`, and its start throws a config's `fail` text. */
@@ -35,7 +38,7 @@ type ProbeConfig = Record<string, unknown>
  * @returns The booted context, the profile, the configs the probe plugin started with in start order, and readers
  * for one row, for the warnings logged so far, and for the profile patch.
  */
-export async function editorProfile(options: { bundle?: EntryOptions[]; patch?: string; home?: string } = {}) {
+export async function editorProfile(options: { bundle?: EntryOptions[]; patch?: string; home?: string; toml?: string } = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-config-editor-')))
   const ctx = new Context()
   onTestFinished(async () => {
@@ -51,10 +54,12 @@ export async function editorProfile(options: { bundle?: EntryOptions[]; patch?: 
   writeFileSync(join(bundle, PROFILE_PATCH_FILENAME), JSON.stringify([{ insert: options.bundle ?? [] }]))
   writeFileSync(join(dir, 'cordis.yml'), '[]\n')
   const profile: ProfileContext = {
-    name: 'test', startedBundles: ['test-bundle'], dir, patchPath: join(dir, PROFILE_PATCH_FILENAME),
+    name: 'test', startedBundles: ['test-bundle'], dir,
+    patchPath: join(dir, options.toml === undefined ? PROFILE_PATCH_FILENAME : TOML_PROFILE_PATCH_FILENAME),
     installAnchor: join(home, 'package.json'), cwd: home, home, overlayPaths: [], telemetryDisabledEnv: undefined,
   }
-  writeFileSync(profile.patchPath, options.patch ?? TEMPLATE)
+  if (options.toml !== undefined) writeFileSync(profile.patchPath, options.toml)
+  else writeFileSync(profile.patchPath, options.patch ?? TEMPLATE)
   if (options.home !== undefined) writeFileSync(join(home, PROFILE_PATCH_FILENAME), options.home)
   const starts: ProbeConfig[] = []
   ctx.baseUrl = pathToFileURL(home).href + '/'

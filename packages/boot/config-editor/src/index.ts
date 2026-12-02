@@ -1,14 +1,15 @@
 /** Profile-owned configuration edits, serialized with Loader hot reload. */
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { Context, FiberState, Service } from '@deepseek-ai/cordis'
-import { parseEntryYaml, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryToml, parseEntryYaml, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import type { Entry, EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-hmr'
 import { composeEntries, loadProfileDirectory, readProfilePatches, reconcileProfilePatches } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock, writeFileAtomic } from '@deepseek-ai/dsh-atomic-write'
 import { isMap, isNode, isSeq, parseDocument, Scalar, visit, type Document, type YAMLSeq } from 'yaml'
+import { editPatchRow } from './toml-edit.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -31,6 +32,32 @@ function deleteItem(document: Document, items: YAMLSeq, index: number): void {
   if (isNode(next)) next.commentBefore = next.commentBefore ? `${comment}\n${next.commentBefore}` : comment
   else if (items.items.length === 0) items.commentBefore = comment
   else document.comment = document.comment ? `${comment}\n${document.comment}` : comment
+}
+
+/** One profile patch layer's rewrite in each dialect a profile may store it as. */
+interface PatchEdit {
+  /** Rewrite the parsed YAML document in place. */
+  yaml: (document: Document, items: YAMLSeq) => void
+  /** Rewrite a TOML layer's source; absent when this write cannot target a TOML layer. */
+  toml?: (before: string) => string
+}
+
+/** Rewrite a YAML patch layer, keeping its comments and `!!js` expressions outside replaced values. */
+function yamlPatch(before: string, rewrite: PatchEdit['yaml']): string {
+  const document = parseDocument(before, {
+    customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
+  })
+  if (document.errors[0] !== undefined) throw document.errors[0]
+  if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
+  document.contents.flow = false
+  rewrite(document, document.contents)
+  visit(document, { Map(_key, node) {
+    if (node.items.length !== 1 || typeof node.get('__jsExpr') !== 'string') return
+    const expression = new Scalar(node.get('__jsExpr'))
+    expression.tag = 'tag:yaml.org,2002:js'
+    return expression
+  } })
+  return String(document)
 }
 
 /** Persist complete raw configs and profile rows, and apply them through the normal Loader path. */
@@ -137,12 +164,14 @@ export class ConfigEditor extends Service {
       if (flatten(composeEntries([beforePatches])).some(existing => existing.id === row.id)) {
         throw new Error(`Configuration entry "${row.id}" already exists`)
       }
-      await this.commit(beforePatches, new Map([[row.id, row.config]]), (document, items) => {
-        const node = { id: row.id, name: row.name, config: row.config }
-        const last = items.items.at(-1)
-        const list = isMap(last) && !last.has('id') && last.get('insert')
-        if (isSeq(list)) list.add(document.createNode(node))
-        else document.add(document.createNode({ insert: [node] }))
+      await this.commit(beforePatches, new Map([[row.id, row.config]]), {
+        yaml: (document, items) => {
+          const node = { id: row.id, name: row.name, config: row.config }
+          const last = items.items.at(-1)
+          const list = isMap(last) && !last.has('id') && last.get('insert')
+          if (isSeq(list)) list.add(document.createNode(node))
+          else document.add(document.createNode({ insert: [node] }))
+        },
       })
     })
   }
@@ -159,20 +188,22 @@ export class ConfigEditor extends Service {
     await this.exclusive(async () => {
       const beforePatches = await this.synchronize(entry)
       const id = entry.options.id
-      await this.commit(beforePatches, new Map(), (document, items) => {
-        let inserted = false
-        for (let index = items.items.length - 1; index >= 0; index--) {
-          const item = items.items[index]
-          const list = isMap(item) && item.get('insert')
-          if (isSeq(list)) {
-            const position = list.items.findIndex(row => isMap(row) && row.get('id') === id)
-            if (position < 0) continue
-            inserted = true
-            list.items.splice(position, 1)
-            if (list.items.length === 0) deleteItem(document, items, index)
-          } else if (isMap(item) && item.get('id') === id) deleteItem(document, items, index)
-        }
-        if (!inserted) throw new Error(`Configuration entry "${id}" is not a row this profile adds`)
+      await this.commit(beforePatches, new Map(), {
+        yaml: (document, items) => {
+          let inserted = false
+          for (let index = items.items.length - 1; index >= 0; index--) {
+            const item = items.items[index]
+            const list = isMap(item) && item.get('insert')
+            if (isSeq(list)) {
+              const position = list.items.findIndex(row => isMap(row) && row.get('id') === id)
+              if (position < 0) continue
+              inserted = true
+              list.items.splice(position, 1)
+              if (list.items.length === 0) deleteItem(document, items, index)
+            } else if (isMap(item) && item.get('id') === id) deleteItem(document, items, index)
+          }
+          if (!inserted) throw new Error(`Configuration entry "${id}" is not a row this profile adds`)
+        },
       })
     })
   }
@@ -189,19 +220,23 @@ export class ConfigEditor extends Service {
       const fiber = entry.fiber
       if (fiber?.state === FiberState.ACTIVE) fiber.resolveConfig(next)
       else if (requireActive) throw new Error('Configuration plugin is no longer active')
-      await this.commit(beforePatches, new Map([[id, next]]), (document, items) => {
-        const index = items.items.findLastIndex((item, index) => isMap(item)
-          && document.getIn([index, 'id']) === id && !item.has('insert')
-          && (!item.has('name') || document.getIn([index, 'name']) === entry.options.name))
-        if (isDeepStrictEqual(next, inherited)) {
-          for (let index = items.items.length - 1; index >= 0; index--) {
-            const row = items.items[index]
-            if (!isMap(row) || document.getIn([index, 'id']) !== id || row.has('insert')) continue
-            row.delete('config')
-            if (row.items.length === Number(row.has('id')) + Number(row.has('name'))) deleteItem(document, items, index)
-          }
-        } else if (index < 0) document.add(document.createNode({ id, name: entry.options.name, config: next }))
-        else document.setIn([index, 'config'], document.createNode(next))
+      const override = isDeepStrictEqual(next, inherited) ? undefined : next
+      await this.commit(beforePatches, new Map([[id, next]]), {
+        yaml: (document, items) => {
+          const index = items.items.findLastIndex((item, index) => isMap(item)
+            && document.getIn([index, 'id']) === id && !item.has('insert')
+            && (!item.has('name') || document.getIn([index, 'name']) === entry.options.name))
+          if (override === undefined) {
+            for (let index = items.items.length - 1; index >= 0; index--) {
+              const row = items.items[index]
+              if (!isMap(row) || document.getIn([index, 'id']) !== id || row.has('insert')) continue
+              row.delete('config')
+              if (row.items.length === Number(row.has('id')) + Number(row.has('name'))) deleteItem(document, items, index)
+            }
+          } else if (index < 0) document.add(document.createNode({ id, name: entry.options.name, config: override }))
+          else document.setIn([index, 'config'], document.createNode(override))
+        },
+        toml: before => editPatchRow(before, entry.options, override),
       })
     })
   }
@@ -238,43 +273,37 @@ export class ConfigEditor extends Service {
    * back, the caller receives that failure and the file keeps the rejected content.
    * @param beforePatches Composed patches to restore after a rejected reconciliation.
    * @param expected Config each written row must have in the composed profile; these rows are required to start.
-   * @param rewrite Edit the parsed profile patch in place.
+   * @param edit Rewrite the profile patch in the dialect the layer is stored as.
+   * @throws {Error} when the layer is TOML and the edit carries no TOML rewrite.
    */
   private async commit(
     beforePatches: PatchOptions[],
     expected: ReadonlyMap<string, Record<string, unknown>>,
-    rewrite: (document: Document, items: YAMLSeq) => void,
+    edit: PatchEdit,
   ): Promise<void> {
     const path = this.documentPath
+    const toml = extname(path) === '.toml'
+    if (toml && edit.toml === undefined) throw new Error(`${path}: this write only edits YAML patch layers`)
     let before: string
     try { before = await readFile(path, 'utf8') }
     catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      before = '[]\n'
+      before = toml ? '' : '[]\n'
     }
-    const document = parseDocument(before, {
-      customTags: [{ tag: 'tag:yaml.org,2002:js', resolve: (value: string) => value }],
-    })
-    if (document.errors[0] !== undefined) throw document.errors[0]
-    if (!isSeq(document.contents)) throw new Error('Profile patch must be a YAML sequence')
-    document.contents.flow = false
-    rewrite(document, document.contents)
-    visit(document, { Map(_key, node) {
-      if (node.items.length !== 1 || typeof node.get('__jsExpr') !== 'string') return
-      const expression = new Scalar(node.get('__jsExpr'))
-      expression.tag = 'tag:yaml.org,2002:js'
-      return expression
-    } })
+    const serialized = toml && edit.toml !== undefined ? edit.toml(before) : yamlPatch(before, edit.yaml)
     const profile = this.ownerContext.profileContext
     const loaded = loadProfileDirectory('dsh', profile.dir, profile.installAnchor)
-    const patches = readProfilePatches('dsh', profile, { ...loaded, patches: parseEntryYaml(String(document)) as PatchOptions[] })
+    const patches = readProfilePatches('dsh', profile, {
+      ...loaded,
+      patches: (toml ? parseEntryToml(serialized) : parseEntryYaml(serialized)) as PatchOptions[],
+    })
     const effective = flatten(composeEntries([patches]))
     for (const [id, config] of expected) {
       if (!isDeepStrictEqual(effective.find(row => row.id === id)?.config ?? {}, config)) {
         throw new Error(`Configuration for "${id}" is overridden by a home patch or command-line overlay`)
       }
     }
-    await writeFileAtomic(path, String(document), { mode: 0o600 })
+    await writeFileAtomic(path, serialized, { mode: 0o600 })
     try {
       await this.reconcile(patches, [...expected.keys()])
     } catch (error) {

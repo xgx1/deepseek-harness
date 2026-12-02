@@ -2,6 +2,7 @@
 import { rmSync, writeFileSync } from 'node:fs'
 import { expect, it } from 'vitest'
 import { FiberState } from '@deepseek-ai/cordis'
+import { parseEntryToml } from '@deepseek-ai/cordis-plugin-include'
 import { editorProfile, HEADER, PROBE, TEMPLATE, WAITING } from './profile-fixture.ts'
 
 const RESTORE_WARNING = 'Prior profile patches did not reconcile after a rejected write'
@@ -192,6 +193,34 @@ it('refuses the next config of a row that still waits for a service', async () =
     .rejects.toThrow('waiting (cordis:waiting): pending (waiting for service: absentService)')
   expect(read()).toBe(TEMPLATE)
   expect(row('waiting').options.config).toEqual({})
+})
+
+it('edits a TOML patch layer in place, keeping its comments and other rows', async () => {
+  const { ctx, row, read } = await editorProfile({
+    bundle: [{ id: 'base', name: PROBE, config: { label: 'bundle' } }, { id: 'other', name: PROBE, config: {} }],
+    toml: '# hand-maintained layer\n[[entry]]\nid = "base"\nname = "cordis:probe"\n\n[entry.config]\nlabel = "profile"\n\n# the probe row is unrelated\n[[entry]]\nid = "other"\nname = "cordis:probe"\n',
+  })
+  await ctx.configEditor.edit(row('base'), () => ({ label: 'edited' }))
+  const saved = read()
+  expect(saved).toContain('# hand-maintained layer')
+  expect(saved).toContain('# the probe row is unrelated')
+  expect(parseEntryToml(saved)).toContainEqual({ id: 'base', name: 'cordis:probe', config: { label: 'edited' } })
+  // A reset drops the row that existed only for its override; the unrelated row survives.
+  await ctx.configEditor.edit(row('base'), (_current, inherited) => inherited)
+  expect(parseEntryToml(read())).toEqual([{ id: 'other', name: 'cordis:probe' }])
+})
+
+it('refuses to add or remove rows in a TOML patch layer', async () => {
+  const { ctx, row, read } = await editorProfile({
+    bundle: [{ id: 'base', name: PROBE, config: {} }],
+    toml: '[[entry]]\nid = "base"\nname = "cordis:probe"\n',
+  })
+  const before = read()
+  await expect(ctx.configEditor.insert({ id: 'added', name: PROBE, config: {} }))
+    .rejects.toThrow('only edits YAML patch layers')
+  expect(read()).toBe(before)
+  await expect(ctx.configEditor.remove(row('base'))).rejects.toThrow('only edits YAML patch layers')
+  expect(read()).toBe(before)
 })
 
 it('keeps the file header when an edit resets the first override to the inherited config', async () => {

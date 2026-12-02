@@ -42,7 +42,7 @@ A row that `insert()` or `editRow()` writes must be active afterwards unless it 
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-The [editor](src/index.ts) reconciles external changes before deriving a candidate, locks the profile manifest alongside other profile operations, and atomically replaces the profile patch. A config edit replaces the row’s config override. An insertion goes to the end of the file: into the last patch item when that item inserts top-level rows, and into a new insert item otherwise, so that no existing profile patch item applies to the new row. The editor preserves YAML comments and `!!js` expressions outside replaced values; the comment above a deleted top-level patch item, which for the first item is the file header, stays in the file. A failed reconciliation restores the prior document and reloads the prior patches, and the caller receives the rejection of its own write.
+The [editor](src/index.ts) reconciles external changes before deriving a candidate, locks the profile manifest alongside other profile operations, and atomically replaces the profile patch. A config edit replaces the row’s config override. An insertion goes to the end of the file: into the last patch item when that item inserts top-level rows, and into a new insert item otherwise, so that no existing profile patch item applies to the new row. The editor preserves comments and expressions outside replaced values in both dialects: YAML's `!!js` and TOML's `js:`, the latter through the [TOML rewriter](src/toml-edit.ts). The comment above a deleted top-level YAML patch item, which for the first item is the file header, stays in the file. A failed reconciliation restores the prior document and reloads the prior patches, and the caller receives the rejection of its own write.
 
 Configuration reads share one composition for entries without profile config overrides. Overridden entries are composed separately with only their own override removed; profile inserts and other entries' overrides remain effective. Returned configs are detached, and compositions are not cached between reads.
 
@@ -73,6 +73,7 @@ Consumers that change request prefixes determine cache effects.
 - Only uniquely addressed entries owned by the profile’s root Include are editable.
 - `remove()` accepts only a row that an `insert` item of the profile patch lists directly. A row inside an inserted group, and a row that a bundle or a higher layer adds, cannot be removed. Removing an inserted group leaves the profile patch items that target its nested rows or insert rows into it; those items no longer apply.
 - `insert()` and `editRow()` cannot store a config for a row that waits for a service, because a written row that is switched on must be active afterwards.
+- `insert()` and `remove()` edit YAML patch layers only; a TOML layer rejects them, and `edit()`/`editRow()` rewrite it in place.
 - After a rejected write, the editor reconciles the prior patches. When that reconciliation is rejected too, the editor logs its rejection as a warning, the rows it names stay inactive, and the caller receives only the rejection of its own write.
 
 <a id="dev-note"></a>
