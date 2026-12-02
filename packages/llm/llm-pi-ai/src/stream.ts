@@ -9,7 +9,7 @@
  */
 
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, isContextWindowExceededError, isQuotaExceededError, LlmError, QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, isConcurrencyLimitError, isContextWindowExceededError, isQuotaExceededError, LlmError, QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
 import type { BuiltinLlmFailureCode, FinishReason, StreamChunk, TokenUsage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { isContextOverflow } from '@earendil-works/pi-ai/utils/overflow'
 import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
@@ -58,6 +58,10 @@ function classifyPiAiError(text: string, message: AssistantMessage): BuiltinLlmF
   // A rejected request body (gateway or provider size cap): resending the
   // same request cannot succeed, so it is invalid, not transient.
   if (/\b413\b/.test(statusSource) || /failed to buffer the request body:\s*length limit exceeded|payload too large|request body too large/i.test(text)) return 'INVALID_REQUEST'
+  // Gateways that cap a plan's parallel requests reject the extra request with
+  // a 400 even while they name the wait (`Retry after an in-flight request
+  // finishes`), so the concurrency wording outranks the 400 status below.
+  if (isConcurrencyLimitError(text)) return 'RATE_LIMIT'
   if (/\b400\b/.test(statusSource) || /invalid.?request/i.test(text)) return 'INVALID_REQUEST'
   if (/\b5\d\d\b/.test(statusSource)) return 'SERVER'
   if (/\btime(?:d)?\s*out\b|timeout/i.test(text)) return 'TIMEOUT'

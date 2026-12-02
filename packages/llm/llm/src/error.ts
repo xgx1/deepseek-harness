@@ -182,6 +182,29 @@ export function isQuotaExceededError(detail: string): boolean {
     || /\bout[\s_-]+of[\s_-]+(?:credits?|budget)\b/i.test(detail)
 }
 
+/** Wording that ties a limit or cap to parallel requests instead of to the request itself. */
+const CONCURRENCY_LIMIT = new RegExp(
+  String.raw`\bconcurrency[\s_-]+(?:limit|cap)\b`
+  + String.raw`|\bconcurrent[\s_-]+(?:requests?|sessions?|streams?|calls?|connections?)\b`
+  + String.raw`|\bmax(?:imum)?[\s_-]+(?:number[\s_-]+of[\s_-]+)?concurrent\b`
+  + String.raw`|\bin[\s_-]?flight[\s_-]+(?:requests?|calls?)\b`
+  + String.raw`|\b(?:requests?|calls?)[\s_-]+(?:is|are)[\s_-]+(?:already[\s_-]+)?in[\s_-]?flight\b`
+  + String.raw`|\bsimultaneous[\s_-]+(?:requests?|sessions?|streams?)\b`,
+  'i',
+)
+
+/**
+ * Recognize provider wording that identifies its concurrent-request allowance
+ * — a plan slot cap — rather than an invalid request. Providers report it with
+ * a `400` instead of a `429` and say to retry once an in-flight request
+ * finishes, so it is transient throttling, not a request the provider rejected.
+ * @param detail - provider error code/type/message text joined into one string.
+ * @returns true only for concurrency, simultaneous-request, and in-flight caps.
+ */
+export function isConcurrencyLimitError(detail: string): boolean {
+  return CONCURRENCY_LIMIT.test(detail)
+}
+
 /**
  * Render a thrown value with its full `cause` chain and AggregateError
  * members, so transport wrappers like undici's `TypeError: fetch failed`

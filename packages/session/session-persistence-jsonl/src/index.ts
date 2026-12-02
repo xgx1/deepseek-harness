@@ -1155,7 +1155,10 @@ export class JsonlSessionPersistence extends SessionPersistence {
       signal?.throwIfAborted()
       const complete = scanner.checkpoint()
       if (complete.committedBytes !== complete.inputBytes) {
-        throw new Error('corrupt Zstandard session log: complete frame contains a torn JSONL record')
+        // A refused committed row leaves the same byte gap as a torn record; the
+        // recorded row issue is the actual cause and reads as such to operators.
+        throw scanner.refusedRow
+          ?? new Error('corrupt Zstandard session log: complete frame contains a torn JSONL record')
       }
       if (tornStart === undefined) {
         const prefix = scanner.finish()

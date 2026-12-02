@@ -461,6 +461,19 @@ export class SessionLogScanner {
   }
 
   /**
+   * The first committed row this scanner refused, when recovery held it back.
+   *
+   * A recoverable scan skips an undecodable committed row instead of throwing;
+   * the recorded issue explains why the committed prefix stopped advancing, so
+   * a caller that must reject the log can report that cause instead of the
+   * misleading leftover-bytes symptom of a torn record.
+   * @returns the first recorded row issue, or `undefined` when every committed row decoded.
+   */
+  get refusedRow(): Error | undefined {
+    return this.issue
+  }
+
+  /**
    * Finish scanning, ignoring a final record without a newline as a torn tail.
    * @returns the header, contiguous event prefix, and safe truncation offset.
    */

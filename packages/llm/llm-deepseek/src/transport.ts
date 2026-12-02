@@ -4,6 +4,7 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import {
   codeForHttpStatus,
   CONTEXT_WINDOW_EXCEEDED_CODE,
+  isConcurrencyLimitError,
   isContextWindowExceededError,
   isQuotaExceededError,
   LlmError,
@@ -59,6 +60,9 @@ export function providerError(raw: unknown, status: number | undefined, headers?
   // nothing further to say, or an explicit rate-limit type, stays RATE_LIMIT.
   else if (isQuotaExceededError(detail) || status === 402) code = QUOTA_EXCEEDED_CODE
   else if (status === 429 || type === 'rate_limit_error') code = 'RATE_LIMIT'
+  // A relayed gateway caps a plan's parallel requests and rejects the extra one
+  // with a 400 while naming the wait, so the concurrency wording outranks it.
+  else if (isConcurrencyLimitError(detail)) code = 'RATE_LIMIT'
   else if (isContextWindowExceededError(detail)) code = CONTEXT_WINDOW_EXCEEDED_CODE
   else if (status === 400 || status === 413 || type === 'invalid_request_error') code = 'INVALID_REQUEST'
   else if (['api_error', 'overloaded_error'].includes(type)) code = 'SERVER'

@@ -6,6 +6,7 @@ import LlmRuntime, {
   errorChain,
   GenerateOptions,
   HarnessError,
+  isConcurrencyLimitError,
   isContextWindowExceededError,
   isQuotaExceededError,
   LlmAdapter,
@@ -168,6 +169,19 @@ describe('LlmRuntime', () => {
     ]) expect(isQuotaExceededError(detail)).toBe(true)
     expect(isQuotaExceededError('HTTP 429: rate limit reached')).toBe(false)
     expect(isQuotaExceededError('quota resets in one minute')).toBe(false)
+  })
+
+  it('recognizes a plan concurrency limit as transient throttling, not an invalid request', () => {
+    for (const detail of [
+      'tier_limit_exceeded tier_limit_exceeded [code=tier_limit_exceeded] Plan concurrency limit exceeded (10). Retry after an in-flight request finishes.',
+      'Too many concurrent requests for this account',
+      'maximum number of concurrent sessions reached',
+      'simultaneous streams limit reached',
+      'another request is already in flight for this conversation',
+    ]) expect(isConcurrencyLimitError(detail)).toBe(true)
+    expect(isConcurrencyLimitError('invalid request: malformed tool arguments')).toBe(false)
+    expect(isConcurrencyLimitError('context length limit exceeded')).toBe(false)
+    expect(isConcurrencyLimitError('request body too large')).toBe(false)
   })
 
   it('errorChain renders the full cause chain of a wrapped transport failure', () => {

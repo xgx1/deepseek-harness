@@ -781,6 +781,22 @@ describe('JsonlSessionPersistence: default Zstandard encoding', () => {
     await expect(readAll(ctx.sessionPersistence, header.id)).rejects.toThrow(/complete frame contains a torn JSONL record/)
   })
 
+  it('reports the refused committed row rather than a torn-record symptom', async () => {
+    const root = await freshRoot()
+    const ctx = await mount(root)
+    const header = meta('complete-bad-row')
+    await writeLog(ctx.sessionPersistence, header, oneTurnLog())
+    // A complete row the release decoder refuses (here its seq skips ahead of
+    // the committed prefix) commits no bytes, so the torn-record byte check
+    // must not mask the row's own cause.
+    await appendFile(
+      logPath(root, header.cwd, header.id, 'zstd'),
+      await compressZstdFrame(`${JSON.stringify({ type: 'turn/start', seq: 99, time: 9, data: { turn: 9 } })}\n`),
+    )
+    await expect(readAll(ctx.sessionPersistence, header.id)).rejects.toThrow(/invalid committed event at line 7: .*seq gap/)
+    await expect(readAll(ctx.sessionPersistence, header.id)).rejects.not.toThrow(/torn JSONL record/)
+  })
+
   it('rolls back a checksummed append frame when fsync fails', async () => {
     const root = await freshRoot()
     const ctx = await mount(root)

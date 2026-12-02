@@ -983,6 +983,8 @@ describe('mapStopReason / mapUsage', () => {
     ['a 404 quoting a 403', '404 {"error":{"message":"upstream status 403"}}', 'PI_AI_ERROR'],
     ['a leading 401', '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', 'AUTH'],
     ['a leading 429', '429 Too Many Requests: slow down', 'RATE_LIMIT'],
+    // A plan's parallel-request cap arrives as a 400 that names the wait.
+    ['a 400 naming an exhausted plan concurrency limit', '400 {"code":"tier_limit_exceeded","message":"[code=tier_limit_exceeded] Plan concurrency limit exceeded (10). Retry after an in-flight request finishes.","type":"tier_limit_exceeded"}', 'RATE_LIMIT'],
   ] as const)('classifies %s by its leading response status', (_label, errorMessage, code) => {
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage })))
       .toEqual({ kind: 'error', failure: { message: errorMessage, code } })

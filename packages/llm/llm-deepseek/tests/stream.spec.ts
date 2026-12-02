@@ -143,6 +143,8 @@ describe('SSE framing and provider failures', () => {
     [500, { type: 'overloaded_error' }, 'SERVER'],
     [400, { message: 'maximum context length exceeded' }, 'CONTEXT_WINDOW_EXCEEDED'],
     [400, { message: 'insufficient balance' }, 'QUOTA'],
+    [400, { code: 'tier_limit_exceeded', type: 'tier_limit_exceeded', message: 'Plan concurrency limit exceeded (10). Retry after an in-flight request finishes.' }, 'RATE_LIMIT'],
+    [undefined, { message: 'another request is already in flight' }, 'RATE_LIMIT'],
   ])('classifies status %s and error %j', (status, error, code) => {
     expect(providerError({ error }, status)).toMatchObject({ code })
   })
