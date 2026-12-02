@@ -35,8 +35,8 @@ describe('delegation depth context', () => {
     expect(assembly.sections).toEqual(baseline.sections)
     expect(assembly.tools).toEqual(baseline.tools)
     expect(await depthContext(ctx, agent)).toEqual(remaining === 0 ? [
-      `\`subagent\` 的委派深度：当前 ${depth}，上限 ${maxDepth}，剩余层数 0。`
-        + '不要在此深度调用 `subagent`；请直接完成工作。',
+      `Delegation depth for \`subagent\`: current ${depth}, maximum ${maxDepth}, remaining levels 0.`
+        + ' Do not call `subagent` at this depth; carry out the work directly.',
     ] : [])
     const restore = agent.ctx.systemPrompt.suppressRuntimeContext()
     try {
@@ -56,7 +56,7 @@ describe('delegation depth context', () => {
       agentOptions: { subagentDepth: 2 },
     })
     expect(await depthContext(ctx, agent)).toEqual([
-      '`subagent` 的委派深度：当前 2，上限 2，剩余层数 0。不要在此深度调用 `subagent`；请直接完成工作。',
+      'Delegation depth for `subagent`: current 2, maximum 2, remaining levels 0. Do not call `subagent` at this depth; carry out the work directly.',
     ])
   })
 
@@ -66,11 +66,11 @@ describe('delegation depth context', () => {
     await ctx.plugin(tool, { provider: 'mock', toolName: 'bounded', maxDepth: 0 })
     expect(await depthContext(ctx)).toEqual([])
     expect(await depthContext(ctx, modelSelectionSetupAgent(ctx))).toEqual([
-      '`bounded` 的委派深度：当前 0，上限 0，剩余层数 0。不要在此深度调用 `bounded`；请直接完成工作。',
+      'Delegation depth for `bounded`: current 0, maximum 0, remaining levels 0. Do not call `bounded` at this depth; carry out the work directly.',
     ])
   })
 
-  it('follows the visible definition and removes context with the provider', async () => {
+  it('follows each mounted tool plugin and removes context with the provider', async () => {
     const ctx = await setup({ provider: 'mock', maxDepth: 0 })
     const root = modelSelectionSetupAgent(ctx)
     const { agent } = await ctx.agents.create({
@@ -81,22 +81,21 @@ describe('delegation depth context', () => {
         await agentCtx.plugin(tool, { provider: 'mock', toolName: 'scoped_subagent', maxDepth: 1 })
       },
     })
-    expect(await depthContext(ctx, agent)).toEqual([
-      '`scoped_subagent` 的委派深度：当前 1，上限 1，剩余层数 0。不要在此深度调用 `scoped_subagent`；请直接完成工作。',
-    ])
+    const rootContext = 'Delegation depth for `subagent`: current 0, maximum 0, remaining levels 0. Do not call `subagent` at this depth; carry out the work directly.'
+    // A restriction hides the deployment tool, not the context registered with it.
+    expect(await depthContext(ctx, agent)).toEqual(expect.arrayContaining([
+      'Delegation depth for `scoped_subagent`: current 1, maximum 1, remaining levels 0. Do not call `scoped_subagent` at this depth; carry out the work directly.',
+      'Delegation depth for `subagent`: current 1, maximum 0, remaining levels 0. Do not call `subagent` at this depth; carry out the work directly.',
+    ]))
+    expect(await depthContext(ctx, agent)).toHaveLength(2)
     const restore = root.ctx.tools.restrict({ deny: ['subagent'] })
-    expect(await depthContext(ctx, root)).toEqual([])
+    expect(await depthContext(ctx, root)).toEqual([rootContext])
     restore()
-    expect(await depthContext(ctx, root)).toEqual([
-      '`subagent` 的委派深度：当前 0，上限 0，剩余层数 0。不要在此深度调用 `subagent`；请直接完成工作。',
-    ])
-    const removeOverride = root.ctx.tools.register({ ...ctx.tools.get('subagent')!, description: 'Scoped replacement' })
-    expect(await depthContext(ctx, root)).toEqual([])
-    removeOverride()
+    expect(await depthContext(ctx, root)).toEqual([rootContext])
     await disposeSetupProvider(ctx)
     expect(await depthContext(ctx, agent)).toEqual([])
     await mountScriptedProvider(ctx, { name: 'mock' })
-    expect(await depthContext(ctx, agent)).toHaveLength(1)
+    expect(await depthContext(ctx, agent)).toHaveLength(2)
   })
 
   it('disposes its depth contribution with the tool plugin', async () => {

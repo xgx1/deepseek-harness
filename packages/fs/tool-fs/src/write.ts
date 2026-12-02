@@ -55,24 +55,19 @@ interface WriteToolArgs {
 }
 
 /**
- * Register the `write` tool and its scope-aware system-prompt guidance.
+ * Register the `write` tool and its system-prompt guidance with the same lifetime.
  * @param ctx - the plugin context; registrations are effects scoped to it, and execution uses its `fs` service.
  * @param sandbox - the shared sandbox-escalation API (advertisement, mode stamping, denial mapping).
+ * @param withEdit - whether this plugin also registers `edit`, which the guidance then recommends for targeted changes.
  */
-export function applyWriteTool(ctx: Context, sandbox: FsSandboxController): void {
-  ctx.systemPrompt.section({
-    name: 'tool:write',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_WRITE'),
-    text: ({ scope }) => ctx.tools.get('write', scope) === undefined
-      ? ''
-      : '用 write 覆盖已有文件前先读它'
-        + (ctx.tools.get('edit', scope) === undefined ? '' : '；局部修改优先用 edit')
-        + '。',
-    retirement: 'write 工具已不再可用，它的指引不再适用。',
-  })
-
+export function applyWriteTool(ctx: Context, sandbox: FsSandboxController, withEdit: boolean): void {
   ctx.tools.register(defineTool({
     name: 'write',
+    guidance: {
+      order: 'TOOL_WRITE',
+      text: `用 write 覆盖已有文件前先读它${withEdit ? '；局部修改优先用 edit' : ''}。`,
+      retirement: 'write 工具已不再可用，它的指引不再适用。',
+    },
     description: 'Create or fully replace a UTF-8 text file.',
     parameters: {
       file_path: {

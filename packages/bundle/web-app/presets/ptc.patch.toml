@@ -187,8 +187,8 @@ fetch = true
 searchTimeoutMs = 60000
 
 [[entry.insert.config.plugins]]
-id = "tool-executor-ptc"
-name = "@deepseek-ai/dsh-tool-executor-ptc"
+id = "tool-registry-ptc"
+name = "@deepseek-ai/dsh-tool-registry-ptc"
 
 [[entry.insert.config.plugins]]
 id = "present"

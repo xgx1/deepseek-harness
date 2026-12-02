@@ -69,7 +69,7 @@ describe('native management composition', () => {
     const host = await world()
     const { ctx, manager, home } = host
     const ordinary = await host.create('same-workspace', home)
-    const before = ctx.tools.schemas(ordinary).map(tool => tool.name)
+    const before = ctx.tools.getAll(ordinary).map(tool => tool.name)
     await host.turn(manager, 'List my capabilities.')
     const managerRequest = requests(host, manager).at(-1)
     expect(managerRequest?.tools?.map(tool => tool.name).sort()).toEqual([
@@ -87,7 +87,7 @@ describe('native management composition', () => {
     for (const name of ['bash', 'skill', 'mcp__fixture__read', 'ordinary_only']) {
       expect(await host.execute(ordinary, name)).toMatchObject({ isError: false, value: name })
     }
-    expect(ctx.tools.schemas(ordinary).map(tool => tool.name)).toEqual(before)
+    expect(ctx.tools.getAll(ordinary).map(tool => tool.name)).toEqual(before)
     expect(await host.execute(manager, 'manager_list')).toMatchObject({ isError: false, value: { conversations: [], questions: [] } })
     expect(await host.execute(manager, 'manager_send', {
       workerSessionId: ordinary.id, message: 'Must not be adopted.', idempotencyKey: 'not-owned',
@@ -115,7 +115,7 @@ describe('native management composition', () => {
     // 上游契约：scoped executor 卸载后该 scope 的选择保持 unavailable，绝不回落到另一个 executor。
     await expect(host.execute(manager, 'bash')).rejects.toThrow(/tool executor is unavailable/i)
     expect(await host.execute(ordinary, 'bash')).toMatchObject({ isError: false, value: 'bash' })
-    expect(ctx.tools.schemas(ordinary).map(tool => tool.name)).toEqual(before)
+    expect(ctx.tools.getAll(ordinary).map(tool => tool.name)).toEqual(before)
     // 管理器 scope 的 executor 已随之卸载，该 Agent 再也走不到模型；普通 Agent 的提示词与能力原样存活。
     await host.turn(ordinary, 'Use the surviving ordinary prompt after extension unload.')
     expect(JSON.stringify(requests(host, ordinary).at(-1)?.messages[0])).toContain('ORDINARY PERSONA')
@@ -168,8 +168,8 @@ describe('native management composition', () => {
     expect(worker.session.header.origin).not.toBe('subagent')
     expect(ctx.agents.list()).toContain(worker)
     expect(work.sessionIds).toContain(worker.id)
-    expect(ctx.tools.schemas(worker).map(tool => tool.name)).toContain('independent_only')
-    expect(ctx.tools.schemas(worker).map(tool => tool.name)).not.toContain('ordinary_only')
+    expect(ctx.tools.getAll(worker).map(tool => tool.name)).toContain('independent_only')
+    expect(ctx.tools.getAll(worker).map(tool => tool.name)).not.toContain('ordinary_only')
     expect(await createWorker(host, manager, work.id, 'first-task')).toBe(worker)
     expect(inputs(worker.session)).toHaveLength(1)
     expect(await host.execute(manager, 'manager_create', {

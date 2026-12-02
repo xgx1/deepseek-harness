@@ -17,7 +17,7 @@
 id = "system-prompt"
 
 [entry.config]
-personaPrefix = "你是一个由 {{model}} 模型驱动的编码 agent。"
+personaPrefix = "You are a coding agent powered by the {{model}} model."
 
 # Full-text session search is opt-in (the base row's `openAt: never`). This
 # restatement keeps the Web values on one ephemeral in-memory index; a
@@ -57,8 +57,9 @@ disabled = "js:ctx.get('profileContext')?.name !== 'desktop'"
 enabled = true
 appVersion = "js:process.env.DSH_CLIENT_VERSION"
 
-    # Host-owned authorization sampled at Agent creation. The Plugins page
-    # edits this settings namespace independently of the selected preset.
+    # Host-owned default child route and route authorization, read at each
+    # delegation. The Plugins page edits this settings namespace independently
+    # of the selected preset.
 [[entry.insert]]
 id = "subagent-model-selection-settings"
 name = "@deepseek-ai/dsh-tool-subagent/model-selection-settings"
@@ -98,6 +99,12 @@ name = "@deepseek-ai/dsh-client-ui-context-menu"
 [[entry.insert]]
 id = "ui-open-in-app"
 name = "@deepseek-ai/dsh-client-ui-open-in-app"
+
+    # Renderer shared-texture bridge: the Client half provides ctx.sharedTexture where
+    # Desktop's product preload exposes textures; other documents get no service.
+[[entry.insert]]
+id = "shared-texture"
+name = "@deepseek-ai/dsh-shared-texture"
 
 [[entry.insert]]
 id = "workspace"
@@ -185,21 +192,6 @@ name = "@deepseek-ai/dsh-client-ui-account-notifications"
 id = "settings-controller"
 name = "@deepseek-ai/dsh-api-settings-controller"
 
-    # Skill-filter config reads and writes over Typert Remote. The owner also
-    # publishes persisted config writes so the preset-plane provider can
-    # invalidate its catalog without crossing fibers through an event.
-[[entry.insert]]
-id = "skill-filter-controller"
-name = "@deepseek-ai/dsh-api-skill-filter-controller"
-
-    # One `agent-configs.yaml` document governs a project's skills and MCP
-    # servers: the skill filter reads its globs, and this service masks the MCP
-    # tools whose server the project's selection omits.
-[[entry.insert]]
-id = "agent-configs"
-name = "@deepseek-ai/dsh-agent-config"
-inject = [ "tools", "typert" ]
-
     # One shared MCP server fleet: Settings-configured servers plus servers
     # that installed plugins register, with status and recovery over Remote.
     # Credential templates and OAuth grants resolve through the credentials
@@ -220,16 +212,11 @@ name = "@deepseek-ai/dsh-mcp-account"
 id = "workspace-controller"
 name = "@deepseek-ai/dsh-api-workspace-controller"
 
+    # Inspection registry plus the process-global Host inspect providers that
+    # every preset's `tool-cordis` row reads.
 [[entry.insert]]
 id = "cordis-host-runner"
 name = "@deepseek-ai/dsh-cordis-host-runner"
-
-    # The Host inspect providers are process-global: the registry rejects a
-    # duplicate id, so they register here once and every preset's `tool-cordis`
-    # row reads them.
-[[entry.insert]]
-id = "cordis-inspect-providers"
-name = "@deepseek-ai/dsh-tool-cordis/host"
 
     # Ordinary provider for the parsed Web flags. Its plugin-level injection
     # waits for cmdlineArgs; no launcher metadata or special row kind is needed.
@@ -299,6 +286,16 @@ name = "@deepseek-ai/dsh-client-hmr"
 id = "modules"
 name = "@deepseek-ai/dsh-client-modules"
 
+    # Script Realm registry and its iframe provider. Neither creates a Realm
+    # until a package is script-isolated; only then does startup wait for them.
+[[entry.insert]]
+id = "script-realm"
+name = "@deepseek-ai/dsh-client-script-realm"
+
+[[entry.insert]]
+id = "script-realm-iframe"
+name = "@deepseek-ai/dsh-client-script-realm-iframe"
+
     # Owns both ends of the web transport: node half binds the gateway to the
     # webserver under /api; browser half is the fetch/SSE client. Every API
     # request and upgrade passes the loopback, listener-bind, or trustedHosts
@@ -351,6 +348,23 @@ name = "@deepseek-ai/dsh-client-ui-shortcuts"
 [[entry.insert]]
 id = "ui-layout"
 name = "@deepseek-ai/dsh-client-ui-layout"
+
+    # Page media queries and the device class behind useMediaQuery and useMobile.
+[[entry.insert]]
+id = "ui-responsive"
+name = "@deepseek-ai/dsh-client-ui-responsive"
+
+[[entry.insert]]
+id = "ui-slots"
+name = "@deepseek-ai/dsh-client-ui-slots"
+
+[[entry.insert]]
+id = "ui-primitives"
+name = "@deepseek-ai/dsh-client-ui-primitives"
+
+[[entry.insert]]
+id = "ui-dockkit"
+name = "@deepseek-ai/dsh-client-ui-dockkit"
 
 [[entry.insert]]
 id = "ui-renderer"
@@ -428,12 +442,6 @@ name = "@deepseek-ai/dsh-client-ui-sidebar-terminal"
 [[entry.insert]]
 id = "ui-sidebar-files"
 name = "@deepseek-ai/dsh-client-ui-sidebar-files"
-
-    # Skill filtering: the Settings page for the personal rule lists and the
-    # right-Sidebar tab for the merged rules plus the project override.
-[[entry.insert]]
-id = "ui-skill-filter"
-name = "@deepseek-ai/dsh-client-ui-skill-filter"
 
 [[entry.insert]]
 id = "ui-settings"
@@ -633,12 +641,6 @@ name = "@deepseek-ai/dsh-client-ui-permission-presets"
 id = "ui-agent-preset"
 name = "@deepseek-ai/dsh-client-ui-agent-preset"
 
-    # Project agent-config chip on the new-session screen, beside the preset
-    # chip. Absent a declared roster it renders nothing.
-[[entry.insert]]
-id = "ui-agent-config"
-name = "@deepseek-ai/dsh-client-ui-agent-config"
-
     # Region-local More menus: pin or unpin plugin launchers and start a
     # plugin draft.
 [[entry.insert]]
@@ -806,9 +808,8 @@ disabled = true
 # separate patch files under `presets/`, listed after this file in
 # `package.json` `dsh.bundle.patch`.
 [[entry]]
-[[entry.insert]]
 id = "agent-preset-registry"
-name = "@deepseek-ai/dsh-agent-preset-registry"
+disabled = false
 
-[entry.insert.config]
+[entry.config]
 default = "standard"

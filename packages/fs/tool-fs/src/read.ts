@@ -61,22 +61,18 @@ export function parseReadArgs(args: { file_path: string; offset?: number; limit?
 }
 
 /**
- * Register the `read` tool and its scope-aware system-prompt guidance.
+ * Register the `read` tool and its system-prompt guidance with the same lifetime.
  * @param ctx - the plugin context; registrations are effects scoped to it, and execution uses its `fs` service.
  * @param caps - the deployment's resolved read caps (plugin config after defaulting).
  */
 export function applyReadTool(ctx: Context, caps: ReadToolCaps): void {
-  ctx.systemPrompt.section({
-    name: 'tool:read',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_READ'),
-    text: ({ scope }) => ctx.tools.get('read', scope) === undefined
-      ? ''
-      : '用 read 工具查看文本文件，不要用 cat、sed、head、tail 之类的 shell 命令。要读某段行范围或继续读大文件时用 offset 和 limit。',
-    retirement: 'read 工具已不再可用，它的指引不再适用。',
-  })
-
   ctx.tools.register(defineTool({
     name: 'read',
+    guidance: {
+      order: 'TOOL_READ',
+      text: '用 read 工具查看文本文件，不要用 cat、sed、head、tail 之类的 shell 命令。要读某段行范围或继续读大文件时用 offset 和 limit。',
+      retirement: 'read 工具已不再可用，它的指引不再适用。',
+    },
     description: 'Read a UTF-8 text file and return line-numbered content.',
     parameters: {
       file_path: { type: 'string', required: true, description: 'Path to read, resolved by the filesystem backend.' },

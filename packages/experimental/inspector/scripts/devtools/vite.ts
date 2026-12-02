@@ -64,14 +64,20 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
   })
   const base: InlineConfig = {
     configFile: false, root: front, logLevel: 'warn', publicDir: false,
-    // Upstream modules use const-enum members before their declarations.
-    oxc: { target: 'es2022', typescript: { optimizeConstEnums: true }, decorator: { legacy: true } },
+    // Local build runs on Vite 6 (the app workspaces pin ^6.4), which has no `oxc`
+    // option: esbuild carries both jobs — const-enum optimization happens at the
+    // TypeScript emit, and the DevTools front end's Lit components need legacy
+    // decorators plus define-for-class-fields semantics.
+    esbuild: {
+      target: 'es2022',
+      tsconfigRaw: '{"compilerOptions":{"experimentalDecorators":true,"useDefineForClassFields":false}}',
+    },
     define: { 'process.env.NODE_ENV': JSON.stringify('production') },
   }
   const injected: Array<{ path: string; bytes: string }> = []
   for (const directory of ['panels/recorder/injected/injected', 'models/live-metrics/web-vitals-injected/web-vitals-injected']) {
     const result = await build({ ...base, plugins: [sourcePlugin()], build: {
-      write: false, minify: 'oxc', target: 'es2022', sourcemap: false,
+      write: false, minify: 'esbuild', target: 'es2022', sourcemap: false,
       lib: { entry: join(front, `${directory}.ts`), name: 'DevToolsInjected', formats: ['iife'] },
     } })
     const outputs = Array.isArray(result) ? result : [result]
@@ -108,9 +114,9 @@ export const LOCAL_FETCH_PATTERN = "data:application/json,{}", REMOTE_FETCH_PATT
       }
     },
   }], build: {
-    outDir: output, emptyOutDir: true, minify: 'oxc', sourcemap: false, target: 'es2022', modulePreload: false,
+    outDir: output, emptyOutDir: true, minify: 'esbuild', sourcemap: false, target: 'es2022', modulePreload: false,
     lib: { entry: input, formats: ['es'] },
-    rolldownOptions: { output: {
+    rollupOptions: { output: {
       entryFileNames: chunk => chunk.name === 'connect' ? 'connect.js' : entryFiles[chunk.name]!,
       chunkFileNames: 'chunks/[name]-[hash].js',
     } },

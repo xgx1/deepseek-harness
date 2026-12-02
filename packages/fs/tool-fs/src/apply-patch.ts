@@ -10,21 +10,20 @@ import type { FsEscalationArgs, FsSandboxController } from './sandbox.ts'
 interface ApplyPatchArgs extends FsEscalationArgs { input: string }
 
 /**
- * Register the patch tool and scope-aware guidance using the shared mutation controller.
+ * Register the patch tool and its guidance with the same lifetime, using the shared mutation controller.
  * @param ctx - plugin effect scope and filesystem services.
  * @param sandbox - per-call policy resolver and denial mapper.
  */
 export function applyApplyPatchTool(ctx: Context, sandbox: FsSandboxController): void {
-  ctx.systemPrompt.section({
-    name: 'tool:apply_patch', order: ctx.systemPrompt.getSectionOrder('TOOL_APPLY_PATCH'),
-    text: ({ scope }) => ctx.tools.get('apply_patch', scope) === undefined ? ''
-      : '跨文件或被拆开的多个区域有改动时，优先用 apply_patch，而不是多次单独的 edit 调用。'
+  ctx.tools.register(defineTool({
+    name: 'apply_patch',
+    guidance: {
+      order: 'TOOL_APPLY_PATCH',
+      text: '跨文件或被拆开的多个区域有改动时，优先用 apply_patch，而不是多次单独的 edit 调用。'
         + '给每个 hunk 足够的上下文行，让它在当前文件里只匹配到一处。'
         + '整块补丁先整体检查（语法、hunk 匹配、缺失文件），被拒绝的补丁不产生任何改动；'
         + '一旦开始应用，操作按顺序执行，遇到第一个失败即停止，且不回滚，所以必要时先重新读取受影响的文件再重试。',
-  })
-  ctx.tools.register(defineTool({
-    name: 'apply_patch',
+    },
     description: 'Create, update, delete, or move UTF-8 text files with one patch; '
       + 'prefer it over multiple edit calls when a change spans several files or separated regions.',
     parameters: {

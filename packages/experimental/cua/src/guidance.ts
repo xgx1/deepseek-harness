@@ -9,19 +9,20 @@ export const COMMON_GUIDANCE = `用 cua 观察并操作原生应用。始终先�
 
 调用 inspect(...values) 展示选定的观察结果。
 
-签名展示的是 await 之后解析出的返回值。ActionResult = { dispatched: boolean, foregroundChanged?: boolean | null }；未采样时省略 foregroundChanged，采样不可用时为 null。JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }；数字必须是有限值。App 是应用对象，含只读的 app.appHandle: string（不透明），以及下面列出的 app 层级方法。Window 是窗口对象，含只读的 window.windowId: string，以及下面列出的 window 层级方法。窗口 ID 是提供方发放的不透明字符串，必须原样保留。
+签名展示的是 await 之后解析出的返回值。ActionResult = { dispatched: boolean, foregroundChanged?: boolean | null }；未采样时省略 foregroundChanged，采样不可用时为 null。JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue }；数字必须是有限值。CuaAppInfo = { id: string, displayName: string, identity: string | null, isRunning: boolean, pid?: number }。把 id 原样传给 cua.getApp。对共享同一个 id 的条目，把 identity 原样传入，或在可用时传 String(pid)，以选中预期的那个条目。App 是应用对象，含只读的 app.appHandle: string（不透明），以及下面列出的 app 层级方法。Window 是窗口对象，含只读的 window.windowId: string，以及下面列出的 window 层级方法。窗口 ID 是提供方发放的不透明字符串，必须原样保留。
 
 支持的修饰键名称取决于平台与操作，见平台指南。
 
 准备与发现：
 - cua.getCapabilities() -> { platform: string, permissions: { accessibility: boolean, screenRecording: boolean }, appLevelAccessibility: boolean, systemInput: boolean, keyboard: ('app' | 'window')[], sessionLocked: boolean | null, methods: string[], coordinateSpace: 'screenshot-pixels', browser: false } — 在不请求任何权限的前提下检查它报告的 permissions、sessionLocked、methods 与 keyboard 作用域。
-- cua.listApps() -> { id: string, displayName: string, isRunning: boolean, pid?: number }[] — 列出提供方可选的应用及其当前运行状态；把返回的 id 原样传给 cua.getApp。
-- cua.findApps(query: string) -> { id: string, displayName: string, path: string, isRunning: boolean, pid?: number }[] — 搜索已安装应用，包含未运行的匹配项。
-- cua.getState() -> { apps: { id: string, displayName: string, isRunning: boolean, pid?: number }[], browsers: [] } — 概述同一份提供方发现结果；这不是无障碍观察。
+- cua.listApps() -> CuaAppInfo[] — 列出提供方暴露的运行中应用。
+- cua.findApps(query: string | null) -> CuaAppInfo[] — query 是对可发现应用（含已停止的应用）做部分匹配的搜索字符串；发现不会启动应用。传空字符串或 null 可列出全部可发现应用，不设匹配数上限。非空 query 匹配过多时会直接拒绝，而不是截断。仅含空白的 query 会被拒绝；字符串不做 trim。响应大小与操作时长限制仍然生效。
+- cua.getState() -> { apps: CuaAppInfo[], browsers: [] } — 返回 listApps() 的运行中应用列表，并附带一个空的浏览器列表。
 - cua.getApp(selector: string) -> App — 用提供方发放的发现 ID、名称、bundle ID 或（支持的平台上）绝对路径选择应用，取得用户同意，仅在提供方支持启动时于后台启动已停止的应用；返回时不读取 AX，也不激活该应用。
 - app.getWindows() -> { windowId: string, appName: string, title: string, bounds: { x: number, y: number, width: number, height: number }, isOnScreen: boolean, onCurrentSpace: boolean | null }[] — 枚举窗口及其全局原生边界；onCurrentSpace 为 null 表示所属 Space 未知。
 - app.getWindow(windowId: string) -> Window — 用 getWindows 返回的 ID 选择窗口，不读取 AX。对已关闭或不属于该应用的窗口执行操作时，提供方会拒绝。
 - app.activate() -> ActionResult — 请求显式把应用切到前台；只在确实需要前台访问时使用。
+- app.launch() -> ActionResult — 请求启动一个新的应用实例。
 - app.show() -> { dispatched: boolean, windowId: string | null, foregroundChanged: boolean | null } — 取消隐藏该应用，并恢复它被选中、聚焦、主用或唯一的窗口，不激活应用。
 - window.show() -> { dispatched: boolean, windowId: string | null, foregroundChanged: boolean | null } — 取消隐藏并恢复指定的这个窗口，不激活它。
 
@@ -29,7 +30,7 @@ export const COMMON_GUIDANCE = `用 cua 观察并操作原生应用。始终先�
 按平台不同，在 app 或 window 层级可用。
 
 使用元素 ID 之前必须先显式读取 getAccessibilityTree。选择与截图不会读取或替换当前的 AX 快照。元素 ID 是取自最近一次成功树的不透明字符串；对象门面在同一应用的多次 app 与 window 对象之间只保留一份当前快照，新的读取会替换它，读取失败会让上一份失效。不同元素可能出现重复的字符串，所以不要盲目复用旧 ID；元素操作也不会退化为指针输入或键盘输入。
-- getAccessibilityTree(options?: { includeMenus?: boolean, details?: boolean, maxElements?: number, maxDepth?: number }) -> string — 为这一次读取设定节点数或深度上限。省略时使用提供方设置。includeMenus 展开菜单内容，details 附加标识符、原生边界与完整动作名。
+- getAccessibilityTree(options?: { includeMenus?: boolean, details?: boolean, showDiff?: boolean, maxElements?: number, maxDepth?: number }) -> string — 为这一次读取设定节点数或深度上限。省略时使用提供方设置。includeMenus 展开菜单内容，details 附加标识符、原生边界与完整动作名，showDiff 只返回与上一份快照不同的部分。
 - listActions(elementId: string) -> string[] — 列出元素声明的动作。
 - getActionSchema(action: string) -> JSON Schema — 查询某个动作的参数 schema。
 - invoke(elementId: string) -> ActionResult — 调用元素的默认动作；元素没有默认动作时 dispatched 为 false。

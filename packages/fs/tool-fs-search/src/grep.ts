@@ -267,25 +267,21 @@ export function presentGrepResult(
 }
 
 /**
- * Register the `grep` tool and its scope-aware system-prompt guidance.
+ * Register the `grep` tool and its system-prompt guidance with the same lifetime.
  *
  * @param ctx - the plugin context; registrations are effects scoped to it, and
  *   execution uses its `subprocess` service.
  * @param caps - the deployment's resolved grep caps (plugin config after defaulting).
  */
 export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
-  ctx.systemPrompt.section({
-    name: 'tool:grep',
-    order: ctx.systemPrompt.getSectionOrder('TOOL_GREP'),
-    text: ({ scope }) => ctx.tools.get('grep', scope) === undefined
-      ? ''
-      : '用 grep 工具（而不是 shell grep 或 rg）搜索文件内容。'
-        + (ctx.tools.get('read', scope) === undefined ? '' : '需要看匹配处的上下文时，对匹配到的文件用 read。'),
-    retirement: 'grep 工具已不再可用，它的指引不再适用。',
-  })
-
   const tool = defineTool({
     name: 'grep',
+    guidance: {
+      order: 'TOOL_GREP',
+      text: '用 grep 工具（而不是 shell grep 或 rg）搜索文件内容。'
+        + '需要看匹配处的上下文时，对匹配到的文件用 read。',
+      retirement: 'grep 工具已不再可用，它的指引不再适用。',
+    },
     description: 'Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. '
       + `Returns up to ${caps.maxMatches} matches; a larger result reports where the complete match list was saved.`,
     parameters: {
@@ -346,7 +342,7 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
 
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()
-    const value = acceptedDirectCallValue(ctx, tool, exec, result, decision) as { matches: GrepMatch[] } | undefined
+    const value = acceptedDirectCallValue(tool, exec, result, decision) as { matches: GrepMatch[] } | undefined
     if (value === undefined) return decision
     const matches = value.matches
     if (matches.length <= caps.maxMatches) return decision
