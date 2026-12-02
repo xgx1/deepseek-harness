@@ -193,8 +193,8 @@ id = "present"
 name = "@deepseek-ai/dsh-tool-present"
 
 [[entry.insert.config.plugins]]
-id = "tool-office"
-name = "@deepseek-ai/dsh-tool-office"
+id = "tool-document"
+name = "@deepseek-ai/dsh-tool-document"
 
 [[entry.insert.config.plugins]]
 id = "tool-plugin-manager"
