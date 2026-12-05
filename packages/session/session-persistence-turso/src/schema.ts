@@ -72,6 +72,12 @@ async function configureDatabase(db: Database, path: string, journalMode: Journa
   await db.exec('PRAGMA foreign_keys = ON')
   // The validated union is safe to interpolate into a non-bindable PRAGMA.
   await db.exec(`PRAGMA journal_mode = ${journalMode.toUpperCase()}`)
+  if (journalMode === 'wal') await db.exec('PRAGMA synchronous = NORMAL')
+  await db.exec('PRAGMA cache_size = -65536')
+  if (path !== ':memory:') await db.exec('PRAGMA mmap_size = 268435456')
+  await db.exec('PRAGMA temp_store = MEMORY')
+  await db.exec('PRAGMA busy_timeout = 5000')
+  await db.exec('PRAGMA wal_autocheckpoint = 2000')
   const version = await db.prepare('PRAGMA user_version')
   const row = await version.get() as { user_version?: number } | undefined
   const onDisk = row?.user_version ?? 0

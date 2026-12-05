@@ -1,12 +1,14 @@
 /** Independent Session snapshots and passive event subscriptions. */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { SessionLogOffset, SessionSeq, isAppendSurfaceEvent } from '@deepseek-ai/dsh-session'
-import type { SessionId, SessionEvent } from '@deepseek-ai/dsh-session'
+import { SessionLogOffset, SessionSeq, interruptedTurnClosers, isAppendSurfaceEvent } from '@deepseek-ai/dsh-session'
+import type { SessionId, SessionEvent, SessionHeader, SessionLogOffset as SessionLogOffsetType, SessionSeqCursor } from '@deepseek-ai/dsh-session'
+import type { SessionPersistence, SessionPersistenceRevision } from '@deepseek-ai/dsh-session-persistence'
+import type { ProjectionSnapshot } from '@deepseek-ai/dsh-session-projection'
 import type { SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { RemoteError, remoteErrorOf } from '@deepseek-ai/dsh-typert-protocol'
 import {
-  DEFAULT_MAX_MESSAGES, paginate, pageRecords, entryFor, addressId,
+  DEFAULT_MAX_MESSAGES, paginate, paginateSlice, pageRecords, entryFor, addressId,
   validateHistoryWindow, validateAddress, rejectNotFound,
 } from '../history.ts'
 import { EventListener, ProjectionListener } from './listener.ts'
@@ -18,11 +20,54 @@ import type {
 } from '../types.ts'
 
 
+/** Minimum stored event count before tail-only cold reads bypass full-log restoration. */
+const COLD_TAIL_MIN_EVENTS = 400
+/** Initial tail slice size read from persistence on a cold tail open or page read. */
+const INITIAL_TAIL_READ_EVENTS = 256
+/** Maximum projection-cache lag (in events) served via tail-only restore before falling back to full load. */
+const MAX_TAIL_PROJECTION_GAP = 2000
+/** Bounded LRU capacity of cold tail snapshots retained across passive follow/warmup reads. */
+const COLD_TAIL_CACHE_CAPACITY = 64
+
+interface ColdTailEntry {
+  readonly persistenceIdentity: symbol
+  readonly revision: SessionPersistenceRevision
+  readonly header: SessionHeader
+  readonly inheritedEventCount: SessionLogOffsetType
+  readonly baseSeq: SessionLogOffsetType
+  readonly events: readonly SessionEvent[]
+  readonly cursor: SessionSeqCursor
+  projections?: ProjectionSnapshot
+}
+
+/** Fast-path opening snapshot produced without restoring seq 0..baseSeq-1. */
+export interface ColdFollowSnapshot {
+  readonly header: SessionHeader
+  readonly projections: SessionProjectionBaseline
+  readonly page: SessionEventsPage
+}
+
+type TailTurnStatus =
+  | { readonly balanced: true }
+  | { readonly balanced: false; readonly openTurnStartIndex: number }
+  | { readonly balanced: 'unknown' }
+
+function tailTurnStatus(events: readonly SessionEvent[]): TailTurnStatus {
+  for (let index = events.length - 1; index >= 0; index--) {
+    const type = events[index]?.type
+    if (type === 'turn/end') return { balanced: true }
+    if (type === 'turn/start') return { balanced: false, openTurnStartIndex: index }
+  }
+  return { balanced: 'unknown' }
+}
+
 /** Session snapshots do not share lifetime with passive subscriptions. */
 export class HistoryController {
 
   /** Reconnect state for this controller's assistant subscriptions. */
   readonly streamsListener: SessionAssistantStreamsListener
+  /** Bounded LRU of cold tail reads keyed by SessionId and validated by persistence revision. */
+  private readonly tailCache = new Map<SessionId, ColdTailEntry>()
 
   /** @param ctx - Host context carrying Session reads and projections. */
   constructor(private readonly ctx: Context) {
@@ -38,6 +83,8 @@ export class HistoryController {
   async events(request: SessionPageRequest, signal: AbortSignal): Promise<SessionEventsPage> {
     const spec = resolveHistoryRequest(request)
     try {
+      const coldPage = await this.readColdPage(spec, signal)
+      if (coldPage !== undefined) return coldPage
       return await this.usingObservation({ sessionId: addressId(request.address), projection: request.address.kind === 'subagent' }, signal, (observation) => {
         validateObservationAddress(request.address, observation)
         return history(observation, spec)
@@ -45,6 +92,273 @@ export class HistoryController {
     } catch (error: unknown) {
       if (remoteErrorOf(error)?.code === 'session/not-found') rejectNotFound(request.address)
       throw error
+    }
+  }
+
+  /**
+   * Attempt a tail-only cold opening snapshot (header + exact projections + tail page)
+   * without loading seq 0..baseSeq-1. Returns undefined when live, small, uncached, or
+   * migration-required so callers fall back to full observation.
+   */
+  async readColdFollow(
+    spec: SessionPageRequest & { readonly maxMessages: number },
+    signal: AbortSignal,
+  ): Promise<ColdFollowSnapshot | undefined> {
+    const sessionId = addressId(spec.address)
+    if (this.ctx.sessions.get(sessionId) !== undefined) {
+      this.tailCache.delete(sessionId)
+      return undefined
+    }
+    const persistence = this.ctx.get('sessionPersistence')
+    const registry = this.ctx.get('sessionProjections')
+    const projCache = this.ctx.get('sessionProjectionCache')
+    if (persistence === undefined || registry === undefined || projCache === undefined) return undefined
+    const snapshot = await this.statCold(persistence, sessionId, spec.address, signal)
+    if (snapshot === undefined) return undefined
+    const cached = this.getCachedTail(sessionId, persistence.identity, snapshot.revision)
+    if (cached !== undefined && cached.projections !== undefined) {
+      const sliced = paginateSlice(
+        cached.events, cached.baseSeq, undefined, spec.maxMessages, cached.cursor, spec.turnWindow, spec.maxEvents,
+      )
+      if (sliced.satisfied) {
+        if (cached.header.cwd === undefined) rejectNotFound(spec.address)
+        validateAddress(spec.address, cached.header, cached.inheritedEventCount, cached.projections)
+        return {
+          header: cached.header,
+          projections: { asOfSeq: cached.projections.asOfSeq, values: cached.projections.values as SessionProjectionValues },
+          page: { cursor: cached.cursor, records: pageRecords(sliced.events), hasMore: sliced.hasMore },
+        }
+      }
+    }
+    const total = snapshot.eventCount
+    let handle: Awaited<ReturnType<typeof persistence.open>>
+    try {
+      handle = await persistence.open(sessionId, 'read', { signal })
+    } catch (error: unknown) {
+      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Session read was cancelled', {}, { cause: error })
+      if (error instanceof Error && error.name === 'SessionPersistenceNotFoundError') rejectNotFound(spec.address)
+      return undefined
+    }
+    try {
+      if (this.ctx.sessions.get(sessionId) !== undefined || handle.header.id !== sessionId) return undefined
+      const cp = projCache.checkpointFor(handle.header, handle.inheritedEventCount)
+      if (cp === undefined || cp.floor === 0 || cp.floor >= total || (total - cp.floor) > MAX_TAIL_PROJECTION_GAP) return undefined
+      let chunk = INITIAL_TAIL_READ_EVENTS
+      let loaded: SessionEvent[] = []
+      let loadedStart = total
+      let start = Math.max(0, Math.min(total - chunk, cp.floor))
+      for (;;) {
+        const expected = loadedStart - start
+        const part = (await handle.read(start, loaded.length === 0 ? undefined : expected, { signal })).events
+        if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Session read was cancelled', {})
+        if (part.length !== expected || (part.length > 0 && part[0]?.seq !== start)) return undefined
+        loaded = loaded.length === 0 ? [...part] : [...part, ...loaded]
+        loadedStart = start
+        const status = tailTurnStatus(loaded)
+        if (status.balanced === 'unknown' && loadedStart > 0) {
+          start = Math.max(0, loadedStart - chunk)
+          chunk *= 2
+          continue
+        }
+        const logical = status.balanced === false
+          ? [...loaded, ...interruptedTurnClosers(loaded.slice(status.openTurnStartIndex))]
+          : loaded
+        const logicalCursor: SessionSeqCursor = logical.at(-1)?.seq ?? -1
+        const sliced = paginateSlice(
+          logical, SessionLogOffset(loadedStart), undefined, spec.maxMessages, logicalCursor, spec.turnWindow, spec.maxEvents,
+        )
+        if (!sliced.satisfied && loadedStart > 0) {
+          start = Math.max(0, loadedStart - chunk)
+          chunk *= 2
+          continue
+        }
+        const projStart = cp.floor - loadedStart
+        if (projStart < 0) return undefined
+        let restored: ReturnType<typeof registry.restore>
+        try {
+          restored = registry.restore(cp.rows, logical.slice(projStart), cp.floor, handle.header, handle.inheritedEventCount)
+        } catch {
+          return undefined
+        }
+        if (this.ctx.sessions.get(sessionId) !== undefined) return undefined
+        const projSnapshot = restored.snapshot
+        const projBaseline: SessionProjectionBaseline = {
+          asOfSeq: projSnapshot.asOfSeq,
+          values: projSnapshot.values as SessionProjectionValues,
+        }
+        if (handle.header.cwd === undefined) rejectNotFound(spec.address)
+        validateAddress(spec.address, handle.header, handle.inheritedEventCount, projSnapshot)
+        this.storeCachedTail(sessionId, {
+          persistenceIdentity: persistence.identity,
+          revision: snapshot.revision,
+          header: handle.header,
+          inheritedEventCount: handle.inheritedEventCount,
+          baseSeq: SessionLogOffset(loadedStart),
+          events: Object.freeze(logical),
+          cursor: logicalCursor,
+          projections: projSnapshot,
+        })
+        return {
+          header: handle.header,
+          projections: projBaseline,
+          page: { cursor: logicalCursor, records: pageRecords(sliced.events), hasMore: sliced.hasMore },
+        }
+      }
+    } catch (error: unknown) {
+      if (remoteErrorOf(error) !== undefined) throw error
+      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Session read was cancelled', {}, { cause: error })
+      return undefined
+    } finally {
+      await handle.close().catch(() => {})
+    }
+  }
+
+  /**
+   * Warm a cold Session's tail snapshot in the controller cache without activating an Agent.
+   * @returns true when the Session is live or warmed in the tail cache.
+   */
+  async warmColdTail(sessionId: SessionId, signal: AbortSignal): Promise<boolean> {
+    if (this.ctx.sessions.get(sessionId) !== undefined) return true
+    const spec = resolveHistoryRequest({
+      address: { kind: 'session', sessionId },
+      maxMessages: 30,
+      maxEvents: 150,
+      turnWindow: { minMessages: 10, minTurns: 1 },
+    })
+    const fast = await this.readColdFollow(spec, signal).catch(() => undefined)
+    if (fast !== undefined) return true
+    try {
+      await this.usingObservation({ sessionId, projection: true }, signal, () => true)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  private async readColdPage(
+    spec: SessionPageRequest & { readonly maxMessages: number },
+    signal: AbortSignal,
+  ): Promise<SessionEventsPage | undefined> {
+    if (spec.address.kind === 'subagent') return undefined
+    const sessionId = addressId(spec.address)
+    if (this.ctx.sessions.get(sessionId) !== undefined) {
+      this.tailCache.delete(sessionId)
+      return undefined
+    }
+    const persistence = this.ctx.get('sessionPersistence')
+    if (persistence === undefined) return undefined
+    const snapshot = await this.statCold(persistence, sessionId, spec.address, signal)
+    if (snapshot === undefined) return undefined
+    const cached = this.getCachedTail(sessionId, persistence.identity, snapshot.revision)
+    if (cached !== undefined) {
+      const cursor = spec.throughSeq === undefined ? cached.cursor
+        : spec.throughSeq === -1 ? -1 : SessionSeq(spec.throughSeq)
+      if (cursor > cached.cursor) {
+        throw new RemoteError('gateway/bad-request', `session history cut ${String(cursor)} exceeds ${String(cached.cursor)}`, {})
+      }
+      if (cursor === -1 || spec.beforeSeq === undefined || spec.beforeSeq > cached.baseSeq) {
+        const sliced = paginateSlice(
+          cached.events, cached.baseSeq,
+          spec.beforeSeq === undefined ? undefined : SessionLogOffset(spec.beforeSeq),
+          spec.maxMessages, cursor, spec.turnWindow, spec.maxEvents,
+        )
+        if (sliced.satisfied) {
+          if (cached.header.cwd === undefined) rejectNotFound(spec.address)
+          validateAddress(spec.address, cached.header, cached.inheritedEventCount, cached.projections)
+          return { cursor, records: pageRecords(sliced.events), hasMore: sliced.hasMore }
+        }
+      }
+    }
+    // Only slice historical pages strictly inside stored persisted events; synthetic closers fall back.
+    if (spec.beforeSeq === undefined || spec.throughSeq === undefined || spec.throughSeq < 0 || spec.throughSeq >= snapshot.eventCount) {
+      return undefined
+    }
+    let handle: Awaited<ReturnType<typeof persistence.open>>
+    try {
+      handle = await persistence.open(sessionId, 'read', { signal })
+    } catch {
+      return undefined
+    }
+    try {
+      if (this.ctx.sessions.get(sessionId) !== undefined || handle.header.id !== sessionId) return undefined
+      if (handle.header.cwd === undefined) rejectNotFound(spec.address)
+      validateAddress(spec.address, handle.header, handle.inheritedEventCount, undefined)
+      const endOffset = Math.min(spec.throughSeq + 1, spec.beforeSeq)
+      if (endOffset <= 0) return { cursor: SessionSeq(spec.throughSeq), records: [], hasMore: false }
+      let chunk = INITIAL_TAIL_READ_EVENTS
+      let loaded: SessionEvent[] = []
+      let loadedStart = endOffset
+      let start = Math.max(0, endOffset - chunk)
+      for (;;) {
+        const part = (await handle.read(start, loadedStart - start, { signal })).events
+        if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Session read was cancelled', {})
+        if (part.length === 0 && loadedStart > start) return undefined
+        loaded = loaded.length === 0 ? [...part] : [...part, ...loaded]
+        loadedStart = start
+        const sliced = paginateSlice(
+          loaded, SessionLogOffset(loadedStart), SessionLogOffset(spec.beforeSeq),
+          spec.maxMessages, SessionSeq(spec.throughSeq), spec.turnWindow, spec.maxEvents,
+        )
+        if (sliced.satisfied || loadedStart === 0) {
+          return { cursor: SessionSeq(spec.throughSeq), records: pageRecords(sliced.events), hasMore: sliced.hasMore }
+        }
+        start = Math.max(0, loadedStart - chunk)
+        chunk *= 2
+      }
+    } catch (error: unknown) {
+      if (remoteErrorOf(error) !== undefined) throw error
+      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Session read was cancelled', {}, { cause: error })
+      return undefined
+    } finally {
+      await handle.close().catch(() => {})
+    }
+  }
+
+  private async statCold(
+    persistence: SessionPersistence,
+    sessionId: SessionId,
+    address: SessionAddress,
+    signal: AbortSignal,
+  ): Promise<{ readonly revision: SessionPersistenceRevision; readonly eventCount: number } | undefined> {
+    let snapshot: Awaited<ReturnType<typeof persistence.stat>>
+    try {
+      snapshot = await persistence.stat(sessionId, { signal })
+    } catch (error: unknown) {
+      if (signal.aborted) throw new RemoteError('gateway/cancelled', 'Session read was cancelled', {}, { cause: error })
+      return undefined
+    }
+    if (snapshot === undefined) rejectNotFound(address)
+    if (this.ctx.sessions.get(sessionId) !== undefined) {
+      this.tailCache.delete(sessionId)
+      return undefined
+    }
+    if (snapshot.formatStatus === 'migration-required' || snapshot.eventCount === undefined || snapshot.eventCount <= COLD_TAIL_MIN_EVENTS) {
+      return undefined
+    }
+    return { revision: snapshot.revision, eventCount: snapshot.eventCount }
+  }
+
+  private getCachedTail(
+    sessionId: SessionId,
+    persistenceIdentity: symbol,
+    revision: SessionPersistenceRevision,
+  ): ColdTailEntry | undefined {
+    const cached = this.tailCache.get(sessionId)
+    if (cached === undefined || cached.persistenceIdentity !== persistenceIdentity || cached.revision !== revision) {
+      return undefined
+    }
+    this.tailCache.delete(sessionId)
+    this.tailCache.set(sessionId, cached)
+    return cached
+  }
+
+  private storeCachedTail(sessionId: SessionId, entry: ColdTailEntry): void {
+    this.tailCache.delete(sessionId)
+    this.tailCache.set(sessionId, entry)
+    while (this.tailCache.size > COLD_TAIL_CACHE_CAPACITY) {
+      const oldest = this.tailCache.keys().next().value
+      if (oldest === undefined) break
+      this.tailCache.delete(oldest)
     }
   }
 
@@ -222,6 +536,7 @@ export function history(observation: SessionObservation, request: Omit<SessionPa
     request.maxMessages,
     cursor,
     request.turnWindow,
+    request.maxEvents,
   )
   return { cursor, records: pageRecords(page.events), hasMore: page.hasMore }
 }

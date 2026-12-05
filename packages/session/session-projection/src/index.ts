@@ -247,9 +247,18 @@ interface UnitCell {
  * registrant would own the disposer, and its session ending would strip the
  * projection from every other live session.
  */
+/** Cached Zod-validated state and wire view for one in-memory checkpoint row object. */
+interface ParsedCheckpointRow {
+  readonly ver: number
+  readonly val: unknown
+  readonly state: unknown
+  view?: { readonly value: unknown }
+}
+
 interface Registration {
   readonly def: ErasedDefinition
   readonly cells: WeakMap<Session, UnitCell>
+  readonly parsedRows: WeakMap<ProjectionCheckpointRow, ParsedCheckpointRow>
   /**
    * Live registrants sharing this unit. `0` marks a released predecessor: only
    * `checkpoint()` reads its cells through the registry, while a retained handle
@@ -407,7 +416,7 @@ export class SessionProjectionRegistry extends Service {
       const key = erased.key
       const existing = this.registrations.get(key)
       if (existing === undefined || existing.refs === 0) {
-        registration = { def: erased, cells: new WeakMap(), refs: 1 }
+        registration = { def: erased, cells: new WeakMap(), parsedRows: new WeakMap(), refs: 1 }
         this.registrations.set(key, registration)
         this.summaryKeySet = undefined
       } else {
@@ -671,13 +680,24 @@ export class SessionProjectionRegistry extends Service {
       if (selected !== undefined && !selected.has(def.key)) continue
       const row = checkpoint[def.key]
       if (row === undefined || row.ver !== def.stateVersion) continue
-      let state: unknown
-      try {
-        state = def.stateSchema.parse(row.val)
-      } catch {
+      const cached = registration.parsedRows.get(row)
+      if (cached !== undefined && cached.ver === def.stateVersion && cached.val === row.val && cached.view !== undefined) {
+        values[def.key] = cached.view.value
         continue
       }
-      values[def.key] = def.wire.viewSchema.parse(def.wire.view(state))
+      let state: unknown
+      if (cached !== undefined && cached.ver === def.stateVersion && cached.val === row.val) {
+        state = cached.state
+      } else {
+        try {
+          state = def.stateSchema.parse(row.val)
+        } catch {
+          continue
+        }
+      }
+      const view = def.wire.viewSchema.parse(def.wire.view(state))
+      registration.parsedRows.set(row, { ver: def.stateVersion, val: row.val, state, view: { value: view } })
+      values[def.key] = view
     }
     return values
   }
@@ -734,11 +754,24 @@ export class SessionProjectionRegistry extends Service {
           + 'its checkpoint row is missing, version-mismatched, or beyond the supplied log end; re-read from seq 0',
         )
       }
-      let state = usable
-        ? def.stateSchema.parse(row.val)
-        : def.init(header, inheritedEventCount)
+      const cachedRow = usable ? registration.parsedRows.get(row) : undefined
+      const cacheHit = usable && cachedRow !== undefined && cachedRow.ver === def.stateVersion && cachedRow.val === row.val
+      let parsedEntry: ParsedCheckpointRow | undefined = cacheHit ? cachedRow : undefined
+      let state: unknown
+      if (usable) {
+        if (parsedEntry !== undefined) {
+          state = parsedEntry.state
+        } else {
+          state = def.stateSchema.parse(row.val)
+          parsedEntry = { ver: def.stateVersion, val: row.val, state }
+          registration.parsedRows.set(row, parsedEntry)
+        }
+      } else {
+        state = def.init(header, inheritedEventCount)
+      }
       const from = usable ? row.seq : beforeBase
       const startIndex = from - baseSeq + 1
+      const seedState = state
       for (let index = startIndex; index < events.length; index++) {
         const event = events[index]
         const expectedSeq = SessionSeq(baseSeq + index)
@@ -747,7 +780,16 @@ export class SessionProjectionRegistry extends Service {
         }
         state = def.apply(state, event)
       }
-      if (def.wire !== undefined) values[def.key] = def.wire.viewSchema.parse(def.wire.view(state))
+      if (def.wire !== undefined) {
+        if (parsedEntry !== undefined && Object.is(state, seedState)) {
+          if (parsedEntry.view === undefined) {
+            parsedEntry.view = { value: def.wire.viewSchema.parse(def.wire.view(state)) }
+          }
+          values[def.key] = parsedEntry.view.value
+        } else {
+          values[def.key] = def.wire.viewSchema.parse(def.wire.view(state))
+        }
+      }
       refreshed[def.key] = { ver: def.stateVersion, seq: endSeq, val: state }
     }
     return {

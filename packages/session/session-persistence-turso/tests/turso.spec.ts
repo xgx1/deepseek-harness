@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { connect } from '@tursodatabase/database'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -230,6 +230,36 @@ describe('turso physical layout', () => {
       await db.exec(`PRAGMA user_version = ${SESSION_TURSO_SCHEMA_VERSION + 1}`)
       await db.close()
       await expect(instance(dbPath)).rejects.toThrow(/incompatible with this build/)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('primes the write handle on open so immediate read(0) avoids a second DB scan', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-prime-'))
+    try {
+      const backend = await instance(join(dir, 'sessions.db'))
+      try {
+        const writer1 = await backend.persistence.create(meta('primed'))
+        await writer1.append(oneTurnLog())
+        await writer1.close()
+        const spy = vi.spyOn(backend.persistence as unknown as { readEvents: (...a: unknown[]) => Promise<unknown> }, 'readEvents')
+        const writer2 = await backend.persistence.open(SessionId('primed'), 'write')
+        try {
+          expect(spy).toHaveBeenCalledTimes(1)
+          const first = await writer2.read(0, undefined)
+          expect(first.events).toEqual(oneTurnLog())
+          expect(spy).toHaveBeenCalledTimes(1)
+          const second = await writer2.read(0, undefined)
+          expect(second.events).toEqual(oneTurnLog())
+          expect(spy).toHaveBeenCalledTimes(2)
+        } finally {
+          await writer2.close()
+          spy.mockRestore()
+        }
+      } finally {
+        await backend.dispose()
+      }
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

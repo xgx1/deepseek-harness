@@ -212,6 +212,24 @@ export class SessionProjectionCache extends Service {
   }
 
   /**
+   * Return the identity-matching checkpoint rows and their restore floor for a
+   * cold Session, or `undefined` when no usable checkpoint exists.
+   * @param header - stored Session header.
+   * @param inheritedEventCount - exact fork-inherited prefix length.
+   * @returns persisted rows paired with their lowest valid restore floor.
+   */
+  checkpointFor(
+    header: SessionHeader,
+    inheritedEventCount: SessionLogOffset,
+  ): { readonly rows: ProjectionCheckpoint; readonly floor: SessionLogOffset } | undefined {
+    const record = this.recordFor(header.id, identityOf(header, inheritedEventCount))
+    if (record === undefined) return undefined
+    const floor = this.ctx.sessionProjections.restoreFloor(record.rows)
+    if (floor === undefined) return undefined
+    return { rows: record.rows, floor }
+  }
+
+  /**
    * Hydrate projection cells for an already-prepared Session without another
    * persistence read. The cache seeds matching rows; the supplied exact log
    * advances every unit to the observation cut. No checkpoint is written

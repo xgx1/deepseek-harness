@@ -49,17 +49,30 @@ function projectionsBaseline(value: SessionProjectionBaseline): ProjectionsBasel
   }
 }
 
-/** Minimum message count for ordinary history windows. */
-export const PAGE_MESSAGES = 50
+/** Minimum message count for the initial history window. */
+export const INITIAL_PAGE_MESSAGES = 10
 
-const HISTORY_PAGE_OPTIONS = { maxMessages: 500, turnWindow: { minMessages: PAGE_MESSAGES, minTurns: 2 } }
+/** Minimum message count for ordinary older history pages. */
+export const PAGE_MESSAGES = 30
+
+const INITIAL_PAGE_OPTIONS = {
+  maxMessages: 30,
+  maxEvents: 150,
+  turnWindow: { minMessages: INITIAL_PAGE_MESSAGES, minTurns: 1 },
+}
+
+const OLDER_PAGE_OPTIONS = {
+  maxMessages: 120,
+  maxEvents: 400,
+  turnWindow: { minMessages: PAGE_MESSAGES, minTurns: 2 },
+}
 
 /** Minimum messages per page while a turn jump loops backwards. */
 export const JUMP_PAGE_MESSAGES = 200
 
 const JUMP_PAGE_OPTIONS = {
-  ...HISTORY_PAGE_OPTIONS,
-  turnWindow: { ...HISTORY_PAGE_OPTIONS.turnWindow, minMessages: JUMP_PAGE_MESSAGES },
+  maxMessages: 500,
+  turnWindow: { minMessages: JUMP_PAGE_MESSAGES, minTurns: 2 },
 }
 
 interface PendingHistory {
@@ -454,7 +467,7 @@ export class Session implements SessionFace {
     this.notifier.markDirty()
     request.promise = (async () => {
       try {
-        await events.prepend({ beforeSeq: request.beforeSeq, ...HISTORY_PAGE_OPTIONS })
+        await events.prepend({ beforeSeq: request.beforeSeq, ...OLDER_PAGE_OPTIONS })
         if (this.olderRequest !== request) return
         if (request.invalidated || request.generation !== this.openGeneration || request.beforeSeq !== this.baseSeq) return
         const page = request.page
@@ -693,7 +706,7 @@ export class Session implements SessionFace {
     const events = this.events
     if (this.openState !== 'open' || events === undefined || this.olderRequest !== null || this.pendingHistory !== null) return
     const { entries } = this.eventSource.getSnapshot()
-    const start = tailPageStart(entries, HISTORY_PAGE_OPTIONS.turnWindow)
+    const start = tailPageStart(entries, OLDER_PAGE_OPTIONS.turnWindow)
     const first = entries[start]
     const older = entries.slice(0, start)
     if (first === undefined || older.length === 0 || !older.every(isDurableEntry)) return
@@ -763,7 +776,7 @@ export class Session implements SessionFace {
     })
     this.events = events
     try {
-      await events.open(HISTORY_PAGE_OPTIONS)
+      await events.open(INITIAL_PAGE_OPTIONS)
       if (generation !== this.openGeneration || this.events !== events) return
       this.openState = 'open'
     } catch (error) {

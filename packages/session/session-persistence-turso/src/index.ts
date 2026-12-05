@@ -132,6 +132,8 @@ export class TursoSessionPersistence extends SessionPersistence {
   /** Tail of the write queue: statements of concurrent writers never interleave. */
   private writes: Promise<void> = Promise.resolve()
   private closing: Promise<void> | undefined
+  /** Cached prepared statements bound to the active Database handle. */
+  private prepared: { readonly db: Database; readonly statements: Promise<TursoStatements> } | undefined
 
   /**
    * @param ctx - the owning plugin context.
@@ -223,15 +225,17 @@ export class TursoSessionPersistence extends SessionPersistence {
       return this.adopt(read)
     }
     this.claim(id)
+    let primed: SessionEvent[]
     try {
       // A write open over a log this build cannot interpret refuses and leaves
-      // no ownership behind, so a retry sees the same refusal.
-      await this.readEvents(db, id, header, 0, undefined)
+      // no ownership behind, so a retry sees the same refusal. Keep the validated
+      // events to satisfy the immediate resume read(0, undefined) without re-reading.
+      primed = await this.readEvents(db, id, header, 0, undefined)
     } catch (error: unknown) {
       this.owned.delete(id)
       throw error
     }
-    return this.adopt(new TursoSessionHandle(this, id, header, SessionLogOffset(row.inherited_event_count), 'write', row.event_count, true))
+    return this.adopt(new TursoSessionHandle(this, id, header, SessionLogOffset(row.inherited_event_count), 'write', row.event_count, true, primed))
   }
 
   /**
@@ -279,8 +283,8 @@ export class TursoSessionPersistence extends SessionPersistence {
     options?.signal?.throwIfAborted()
     const db = await this.ready
     options?.signal?.throwIfAborted()
-    const statement = await db.prepare(`${SESSION_SELECT} ORDER BY id`)
-    const rows = (await statement.all()).map(storedRow)
+    const { listSessions } = await this.statementsFor(db)
+    const rows = (await listSessions.all()).map(storedRow)
     const snapshots = rows.map(row => snapshotOf(decodeHeader(row.header).id, row))
     for (const [id, stored] of this.pending) {
       snapshots.push({ header: stored.meta, revision: pendingRevision(id) })
@@ -313,6 +317,7 @@ export class TursoSessionPersistence extends SessionPersistence {
       return
     }
     await this.writes
+    this.prepared = undefined
     await db.close()
     if (failures.length > 0) throw new AggregateError(failures, `${this.name} dispose failed`)
   }
@@ -418,12 +423,24 @@ export class TursoSessionPersistence extends SessionPersistence {
     return run
   }
 
+  private statementsFor(db: Database): Promise<TursoStatements> {
+    if (this.prepared?.db === db) return this.prepared.statements
+    const statements = (async (): Promise<TursoStatements> => ({
+      selectSession: await db.prepare(`${SESSION_SELECT} WHERE id = ?`),
+      listSessions: await db.prepare(`${SESSION_SELECT} ORDER BY id`),
+      readEvents: await db.prepare('SELECT event FROM events WHERE session_id = ? AND seq >= ? ORDER BY seq LIMIT ?'),
+      insertSession: await db.prepare('INSERT OR IGNORE INTO sessions (id, header, inherited_event_count, revision) VALUES (?, ?, ?, 0)'),
+      insertEvent: await db.prepare('INSERT INTO events (session_id, seq, event) VALUES (?, ?, ?)'),
+      bumpRevision: await db.prepare('UPDATE sessions SET revision = revision + 1 WHERE id = ?'),
+    }))()
+    statements.catch(() => { if (this.prepared?.statements === statements) this.prepared = undefined })
+    this.prepared = { db, statements }
+    return statements
+  }
+
   private async selectSession(db: Database, id: SessionId): Promise<SessionRow | undefined> {
-    const statement = await db.prepare(`SELECT header, inherited_event_count, revision,
-      (SELECT COUNT(*) FROM events WHERE session_id = sessions.id) AS event_count
-      FROM sessions WHERE id = ?`)
-    // oxlint-disable-next-line typescript/no-unsafe-assignment -- the driver types every row as any.
-    const row = await statement.get(id)
+    const { selectSession } = await this.statementsFor(db)
+    const row = await selectSession.get(id)
     return row === undefined ? undefined : storedRow(row)
   }
 
@@ -463,8 +480,8 @@ export class TursoSessionPersistence extends SessionPersistence {
   /** Write the header row of a created Session and retire its pending entry. */
   private async materializeSession(db: Database, id: SessionId, stored: SessionStorageMetadata): Promise<void> {
     await this.serialize(async () => {
-      const statement = await db.prepare('INSERT OR IGNORE INTO sessions (id, header, inherited_event_count, revision) VALUES (?, ?, ?, 0)')
-      await statement.run(id, JSON.stringify(stored.meta), stored.inheritedEventCount)
+      const { insertSession } = await this.statementsFor(db)
+      await insertSession.run(id, JSON.stringify(stored.meta), stored.inheritedEventCount)
     })
     this.pending.delete(id)
   }
@@ -486,8 +503,8 @@ export class TursoSessionPersistence extends SessionPersistence {
     offset: number,
     length: number | undefined,
   ): Promise<SessionEvent[]> {
-    const statement = await db.prepare('SELECT event FROM events WHERE session_id = ? AND seq >= ? ORDER BY seq LIMIT ?')
-    const rows = await statement.all(id, offset, length ?? -1)
+    const { readEvents } = await this.statementsFor(db)
+    const rows = await readEvents.all(id, offset, length ?? -1)
     const events = rows.map(row => JSON.parse(storedEventText(row)) as SessionEvent)
     return validateStoredEvents(header, events)
   }
@@ -501,14 +518,12 @@ export class TursoSessionPersistence extends SessionPersistence {
    */
   async appendEvents(db: Database, id: SessionId, stored: SessionStorageMetadata, batch: readonly SessionEvent[]): Promise<void> {
     await this.serialize(async () => {
+      const { insertSession, insertEvent, bumpRevision } = await this.statementsFor(db)
       await db.exec('BEGIN IMMEDIATE')
       try {
-        const header = await db.prepare('INSERT OR IGNORE INTO sessions (id, header, inherited_event_count, revision) VALUES (?, ?, ?, 0)')
-        await header.run(id, JSON.stringify(stored.meta), stored.inheritedEventCount)
-        const insert = await db.prepare('INSERT INTO events (session_id, seq, event) VALUES (?, ?, ?)')
-        for (const event of batch) await insert.run(id, event.seq, JSON.stringify(event))
-        const bump = await db.prepare('UPDATE sessions SET revision = revision + 1 WHERE id = ?')
-        await bump.run(id)
+        await insertSession.run(id, JSON.stringify(stored.meta), stored.inheritedEventCount)
+        for (const event of batch) await insertEvent.run(id, event.seq, JSON.stringify(event))
+        await bumpRevision.run(id)
         await db.exec('COMMIT')
       } catch (error: unknown) {
         await db.exec('ROLLBACK')
@@ -519,8 +534,21 @@ export class TursoSessionPersistence extends SessionPersistence {
   }
 }
 
+type PreparedStatement = Awaited<ReturnType<Database['prepare']>>
+
+interface TursoStatements {
+  readonly selectSession: PreparedStatement
+  readonly listSessions: PreparedStatement
+  readonly readEvents: PreparedStatement
+  readonly insertSession: PreparedStatement
+  readonly insertEvent: PreparedStatement
+  readonly bumpRevision: PreparedStatement
+}
+
+// seq is contiguous from 0 (enforced by assertContiguous), so MAX(seq)+1
+// uses a single covering-index seek instead of scanning every event row.
 const SESSION_SELECT = `SELECT header, inherited_event_count, revision,
-  (SELECT COUNT(*) FROM events WHERE session_id = sessions.id) AS event_count
+  COALESCE((SELECT MAX(seq) + 1 FROM events WHERE session_id = sessions.id), 0) AS event_count
   FROM sessions`
 
 /** Refuse a header/cut pair that cannot be stored faithfully. */
@@ -562,6 +590,8 @@ class TursoSessionHandle implements SessionHandle {
   private closed = false
   private materialized: boolean
   private cursor: number
+  /** One-shot validated full log captured during write open; consumed by the first read(0, undefined). */
+  private primed: SessionEvent[] | undefined
   /** Routed live events awaiting their commit; read handles never admit any. */
   private readonly live: LiveBatch
   /** Serialized mutation order, so a live batch and an explicit append never interleave. */
@@ -579,6 +609,7 @@ class TursoSessionHandle implements SessionHandle {
    * @param access - whether this handle may mutate the log.
    * @param cursor - next logical seq to be appended.
    * @param materialized - whether the header row exists on the medium.
+   * @param primed - optional validated full log from write-open verification.
    */
   constructor(
     private readonly backend: TursoSessionPersistence,
@@ -588,9 +619,11 @@ class TursoSessionHandle implements SessionHandle {
     readonly access: SessionAccess,
     cursor: number,
     materialized: boolean,
+    primed?: SessionEvent[],
   ) {
     this.cursor = cursor
     this.materialized = materialized
+    this.primed = primed
     this.live = new LiveBatch({
       delayMs: LIVE_BATCH_MAX_DELAY_MS,
       maxEvents: LIVE_BATCH_MAX_EVENTS,
@@ -611,6 +644,12 @@ class TursoSessionHandle implements SessionHandle {
     this.assertOpen('read')
     const from = requireCount(offset, 'offset')
     const take = length === undefined ? undefined : requireCount(length, 'length')
+    options?.signal?.throwIfAborted()
+    if (this.primed !== undefined) {
+      const events = this.primed
+      this.primed = undefined
+      if (from === 0 && take === undefined) return { eventState: 'detached', events }
+    }
     const db = await this.backend.database()
     options?.signal?.throwIfAborted()
     // Every read parses its own rows, so the returned values are caller-owned.
@@ -627,6 +666,7 @@ class TursoSessionHandle implements SessionHandle {
     this.assertWritable('append')
     options?.signal?.throwIfAborted()
     if (events.length === 0) return
+    this.primed = undefined
     const batch = materializeAppendBatch(events)
     // Routed live events and explicit appends share one order: drain first so
     // an aborted append never takes admitted live events with it.
@@ -642,6 +682,7 @@ class TursoSessionHandle implements SessionHandle {
    * @param event - the announced event; it must continue the stored log.
    */
   receive(event: SessionEvent): void {
+    this.primed = undefined
     // Unserializable data refuses here; the session store contains and logs it.
     this.live.admit(materializeAppendBatch([event]))
   }
@@ -718,6 +759,7 @@ class TursoSessionHandle implements SessionHandle {
       failures.push(error)
     }
     await this.mutations
+    this.primed = undefined
     this.closed = true
     if (this.access === 'write') {
       if (!this.materialized) this.backend.discardPending(this.id)
@@ -735,7 +777,7 @@ class TursoSessionHandle implements SessionHandle {
   }
 
   private assertOpen(operation: string): void {
-    if (this.closed) throw new SessionHandleClosedError(this.id, operation)
+    if (this.closed || this.closing !== undefined) throw new SessionHandleClosedError(this.id, operation)
   }
 
   private assertWritable(operation: string): void {

@@ -255,6 +255,15 @@ export class SessionController extends TypertRemoteService {
   }
 
   /**
+   * Warm a cold Session's tail page and projections in memory without activating an Agent.
+   * @param sessionId - Session identity to pre-warm.
+   * @param signal - optional cancellation.
+   */
+  warmSessionTail(sessionId: SessionId, signal?: AbortSignal): Promise<boolean> {
+    return this.historyController.warmColdTail(sessionId, signal ?? new AbortController().signal)
+  }
+
+  /**
    * Read all visible Session rows without resuming an Agent.
    * @param _request - reserved empty list request.
    * @param signal - cancellation for persistence reads and summary generation.
