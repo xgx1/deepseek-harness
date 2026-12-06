@@ -24,8 +24,8 @@ import {
   reportSkippedBundles,
   reportBundlePluginWarnings,
   PluginPackages,
-  PROFILE_PATCH_FILENAME,
   resolveProfileDir,
+  resolveProfilePatchPath,
   resolveProfileRootPath,
   type ProfileContext,
   type Profile,
@@ -65,13 +65,17 @@ function createAppReady(): { service: AppReady; commit(): void } {
 }
 
 /**
- * The home-level user patch layer (`$DSH_HOME/cordis.patch.yml`), applied
- * over every profile's own layer. Resolved per call, not at module load:
- * `$DSH_HOME` may be set by the test or launcher after import.
- * @returns the absolute patch-file path.
+ * The home-level user patch layer ($DSH_HOME), applied over every profile's
+ * own layer. Resolved through the same TOML-first resolver the boot path uses
+ * (`resolveProfilePatchPath`), so `--dump-config` and the running profile read
+ * one identical file: a $DSH_HOME/cordis.patch.toml silently outranks a
+ * side-by-side cordis.patch.yml, and a dump pinned to the YAML name would
+ * otherwise show a home layer the profile never loaded. Resolved per call, not
+ * at module load: `$DSH_HOME` may be set by the test or launcher after import.
+ * @returns the absolute home-layer patch-file path.
  */
 export function homePatchPath(): string {
-  return join(resolveDshHome(), PROFILE_PATCH_FILENAME)
+  return resolveProfilePatchPath(resolveDshHome())
 }
 
 /** Absolute path of this dsh installation's package.json (both anchors: src/ and lib/ sit one level under apps/cli). */
