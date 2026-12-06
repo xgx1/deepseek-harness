@@ -1,8 +1,8 @@
 /** Platform setup guidance prefixed to the shared application and window instructions. */
-import { COMMON_GUIDANCE } from '@deepseek-ai/dsh-cua/guidance'
+import { COMMON_GUIDANCE, PLATFORM_INPUT_NOTES } from '@deepseek-ai/dsh-cua/guidance'
 
 /** Windows operation levels, application selectors, and input availability. */
-export const PLATFORM_GUIDANCE = 'Windows：无障碍树操作只在 window 层级可用。模拟鼠标与模拟键盘输入都在 window 层级可用。支持的修饰键：ctrl、alt、shift、win。control 是 ctrl 的别名。按键与鼠标的按住都用桌面输入；按住期间让目标保持在前台，并通过同一个窗口释放。焦点变化之后，一次抬起会释放桌面输入而不会恢复焦点；原来的窗口可能收不到这个事件。'
+export const PLATFORM_GUIDANCE = 'Windows：无障碍树操作只在 window 层级可用。模拟鼠标与模拟键盘输入都在 window 层级可用。支持的修饰键：ctrl、alt、shift、win。control 是 ctrl 的别名。'
 
 const methodDetails = new Map<string, string>([
   ['cua.listApps', 'Windows 汇总当前 Windows 会话中符合条件的可见顶层窗口所对应的应用。'],
@@ -16,14 +16,34 @@ const methodDetails = new Map<string, string>([
   ['performAction', '使用精确的 Pattern.Action 名称。无参数操作省略 argument 或传 null。单个参数按其直接 JSON 值传入；多个参数用它们的原生名字作为对象的键传入。枚举值用其精确名称字符串。例如：await win.performAction(id, "Value.SetValue", "hello"); await win.performAction(id, "Window.SetWindowVisualState", "Normal"); await win.performAction(id, "Transform.Resize", { width: 800, height: 600 })。'],
 ])
 
-/** Native operation instructions; the shared Host adds guidance for declared capabilities. */
-export const GUIDANCE = `${PLATFORM_GUIDANCE}
+const backgroundInputNotes = `Windows 通过 PostMessage 发送后台键盘与鼠标输入。已知限制：
+- 由于无法使用 AttachThreadInput，模拟键盘不支持 UWP 应用。
+- 受 PostMessage 限制，修饰键与组合键可能不可靠。
+- 模拟鼠标不支持启用了 EnableMouseInPointer 的 UI 框架（包括 UWP、WPF 与 WinUI）；基于 Chromium 的应用已知可用。`
+const systemInputNotes = `传 useSystemInput: true 时，Windows 通过 SendInput 发送系统输入。已知限制：
+- 操作中途用户切换焦点时，目标可能收不到输入。
+- 启用了原始输入（Raw Input）的游戏不会处理 SendInput。`
+
+const catalog = `${PLATFORM_GUIDANCE}
 
 ${COMMON_GUIDANCE.replace(/^CuaAppInfo = .*$/m,
   '$& Windows 的应用 ID 是不透明选择符。把返回的 id 原样复制；不要用应用名或可执行文件名构造 ID。一个可执行文件承载多个应用时，必须使用返回的具体 id。Windows 记录中 identity 为 null。')
   .replace(/^- ([\w.]+)\(.*$/gm, (entry, method: string) => {
-  const detail = methodDetails.get(method)
-  if (!detail) return entry
-  if (method === 'getAccessibilityTree' || method === 'paste') return `${entry.replace(/ — .*$/, '')} — ${detail}`
-  return `${entry} ${detail}`
-})}`
+    const detail = methodDetails.get(method)
+    if (!detail) return entry
+    if (method === 'getAccessibilityTree' || method === 'paste') return `${entry.replace(/ — .*$/, '')} — ${detail}`
+    return `${entry} ${detail}`
+  })}`
+
+/**
+ * Describes the Windows input routes available to the model.
+ * @param systemInput Whether the profile allows explicit system input.
+ * @returns Windows operation instructions for the available input routes.
+ */
+export function windowsGuidance(systemInput: boolean): string {
+  const notes = systemInput ? `${backgroundInputNotes}\n${systemInputNotes}` : backgroundInputNotes
+  return catalog.replace(PLATFORM_INPUT_NOTES, `${notes}\n\n`)
+}
+
+/** Windows instructions for the default profile. */
+export const GUIDANCE = windowsGuidance(false)

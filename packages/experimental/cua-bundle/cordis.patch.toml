@@ -6,6 +6,7 @@ name = "@deepseek-ai/dsh-computer-use"
 [[entry.insert]]
 id = "cua-macos"
 name = "@deepseek-ai/dsh-cua-macos"
+inject = [ "cuaInputPreference" ]
 disabled = "js:process.platform !== 'darwin'"
 
 [entry.insert.config]
@@ -14,6 +15,7 @@ agentPreset = "ptc"
 [[entry.insert]]
 id = "cua-windows"
 name = "@deepseek-ai/dsh-cua-windows"
+inject = [ "cuaInputPreference" ]
 disabled = "js:process.platform !== 'win32'"
 
 [entry.insert.config]

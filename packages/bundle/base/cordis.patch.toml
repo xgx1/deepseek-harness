@@ -46,7 +46,7 @@ name = "@deepseek-ai/dsh-deepseek-llm-api-extensions"
 
 [[entry.insert]]
 id = "session"
-name = "@deepseek-ai/dsh-session"
+name = "@deepseek-ai/dsh-session-store"
 
 [[entry.insert]]
 id = "session-log-deepseek"
@@ -176,6 +176,12 @@ name = "@deepseek-ai/dsh-session-persistence-jsonl"
 [entry.insert.config]
 root = "js:dshHomePath('sessions')"
 
+    # Session data for the Agent factory: in-memory Session logs stored through
+    # the persistence backend above.
+[[entry.insert]]
+id = "session-data-persisted"
+name = "@deepseek-ai/dsh-session-data-persisted"
+
     # Durable image bytes live outside the append-only session log. Messages
     # keep content-addressed references that this shared backend resolves for
     # provider requests and authorized history reads.
@@ -274,6 +280,7 @@ name = "@deepseek-ai/dsh-session-telemetry-otel"
 mode = "js:process.env.DSH_TELEMETRY_MODE || 'FEEDBACK_ONLY'"
 shutdownTimeoutMillis = 3000
 maxRequestBytes = 4000000
+recordFormat = "per-batch"
 
 [entry.insert.config.exporter]
 url = "js:process.env.DSH_TELEMETRY_OTLP_URL ?? 'https://dsh-otel-collector.deepseeksvc.com/v1/logs'"

@@ -186,6 +186,7 @@ describe('list_agents', () => {
     expect(parameters.required ?? []).toEqual([])
     expect(schemas[0]?.description).toContain('你可以给树中任何其他 agent 发消息')
     expect(ctx.tools.get('list_agents')?.isConcurrencySafe?.({})).toBe(true)
+    expect(ctx.tools.get('list_agents')?.environment).toBe('independent')
   })
 
   it('renders the Lead when the tree has no children', async () => {

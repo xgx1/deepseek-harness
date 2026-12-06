@@ -44,6 +44,7 @@ function project(
 export function registerListAgents(ctx: Context): ToolDefinition {
   const definition = defineTool({
     name: 'list_agents',
+    environment: 'independent',
     description:
       '列出你整棵 subagent 树：root agent 以及所有可达、可续接的后代，包括你自己。'
       + '共享容量以 running/limit 报告；容量受限时不要再 spawn 更多 agent。'

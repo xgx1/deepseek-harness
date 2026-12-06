@@ -14,7 +14,7 @@
     # Agent registry derive from it.
 [[entry.insert]]
 id = "session"
-name = "@deepseek-ai/dsh-session"
+name = "@deepseek-ai/dsh-session-store"
 
 [[entry.insert]]
 id = "session-persistence-jsonl"
@@ -22,6 +22,12 @@ name = "@deepseek-ai/dsh-session-persistence-jsonl"
 
 [entry.insert.config]
 root = "js:dshHomePath('sessions')"
+
+    # Session data for the Agent factory: in-memory Session logs stored through
+    # the persistence backend above.
+[[entry.insert]]
+id = "session-data-persisted"
+name = "@deepseek-ai/dsh-session-data-persisted"
 
 [[entry.insert]]
 id = "session-projection"

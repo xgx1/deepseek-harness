@@ -53,7 +53,8 @@ import type { CommandDefinitionId, CommandId, CommandDescriptor, CommandExecutio
 import type { CredentialInfo } from '@deepseek-ai/dsh-credentials/types'
 import type { DirectoryListing as FixtureDirectoryListing } from '@deepseek-ai/dsh-host-directory-picker/types'
 import type { SettingsDescribeValue, SettingsNamespaceView } from '@deepseek-ai/dsh-settings/types'
-import { deriveEventMessage, foldSurface } from '@deepseek-ai/dsh-session/surface'
+import { deriveEventMessage } from '@deepseek-ai/dsh-session/types'
+import { foldSurface } from '@deepseek-ai/dsh-session-store'
 import type {
   ClientConnectionRpc, ConnectionRpcFailure, ConnectionRpcResult, RpcResult,
 } from '@deepseek-ai/dsh-client-connection/client'
@@ -440,7 +441,7 @@ const FIXTURE_GLOBAL_READS = [
   'commands/list', 'llm/listConfigurableProviders', 'llm/listProviders',
   'productAnalytics/enabled', 'productAnalytics/report', 'productAnalytics/watchPolicy',
   'speech/cancelPreparation', 'speech/catalog', 'speech/follow', 'speech/prepare', 'speech/transcribe',
-  'session/canOpenWorkspacePath', 'session/control', 'session/list', 'session/modelCatalog', 'pluginEvents/follow',
+  'desktopFiles/canOpen', 'session/control', 'session/list', 'models/catalog', 'pluginEvents/follow',
   'workspace/follow',
 ] as const
 
@@ -800,7 +801,7 @@ const OPENAI_REASONING = {
   defaultEffort: 'medium',
 }
 
-/** Catalog served by `session/modelCatalog` (fresh copies per call). */
+/** Catalog served by `models/catalog` (fresh copies per call). */
 function fixtureModelGroups(): ModelProviderGroup[] {
   return [
     {
@@ -4106,13 +4107,13 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
             ],
           })
         }
-        case 'session/openWorkspacePath': {
-          // Owner-only 写端点（endpoint-classification.ts:102）：reader 调用会被 remote access
+        case 'desktopFiles/open': {
+          // Owner-only 写端点（endpoint-classification.ts）：reader 调用会被 remote access
           // 拒绝，客户端据此回落到产品内 Sidebar 的文件标签。夹具按生产分级应答，不应越权放行。
-          return Promise.resolve({ ok: false, error: { code: 'access-denied', message: 'remote access: session/openWorkspacePath: access denied (liveshare/read-only)', details: { endpoint: 'session/openWorkspacePath' } } })
+          return Promise.resolve({ ok: false, error: { code: 'access-denied', message: 'remote access: desktopFiles/open: access denied (liveshare/read-only)', details: { endpoint: 'desktopFiles/open' } } })
         }
-        case 'session/canOpenWorkspacePath': return Promise.resolve({ ok: true, value: true })
-        case 'session/modelCatalog': return Promise.resolve({
+        case 'desktopFiles/canOpen': return Promise.resolve({ ok: true, value: true })
+        case 'models/catalog': return Promise.resolve({
           ok: true,
           value: {
             default: { provider: 'deepseek-official', model: 'deepseek-v4-flash' },

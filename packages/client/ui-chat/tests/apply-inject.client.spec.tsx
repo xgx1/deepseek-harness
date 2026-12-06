@@ -87,7 +87,7 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
   }
   if (withBrowserRegistry) runtime.ctx.provide('sidebarRightTabs', sidebarRightTabs as never)
   runtime.ctx.provide('resources', { register: vi.fn(() => () => {}) } as never)
-  const openWorkspacePath = vi.fn<ClientRemote['session']['openWorkspacePath']>(
+  const open = vi.fn<ClientRemote['desktopFiles']['open']>(
     () => Promise.resolve({ ok: true, value: { opened: true } }),
   )
   const events = vi.fn<ClientRemote['session']['events']>(async ({ throughSeq }) => ({
@@ -95,7 +95,7 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
       type: 'compaction/summary', seq: throughSeq ?? 42, time: 0, data: { summary: [{ type: 'text', text: '# Summary' }] },
     } }] },
   }))
-  runtime.remote.provideNamespaces({ session: { openWorkspacePath, events } })
+  runtime.remote.provideNamespaces({ desktopFiles: { open }, session: { events } })
   const openSession = vi.fn<(id: SessionId) => void>()
   runtime.ctx.provide('uiWorkspace', {
     openWorkspace: vi.fn(async (_workspaceId: WorkspaceId, beforeOpen: (id: SessionId) => void) => {
@@ -159,7 +159,7 @@ async function bench(initialSettings?: ChatSettings, withBrowserRegistry = true,
       return preference as LinkOpeningRowInjected
     },
     events, runtime, chat, chatSettings, browserAvailable,
-    layout, openWorkspacePath, sidebarRight, sidebarRightTabs, session, chatViewApi, chatFlowApi, rootReference, openSession,
+    layout, open, sidebarRight, sidebarRightTabs, session, chatViewApi, chatFlowApi, rootReference, openSession,
   }
 }
 
@@ -321,20 +321,20 @@ describe('Chat inject API', () => {
     await injected.openFile('src/a.ts')
     // The path gesture asks the desktop first: the file belongs to the machine
     // the workspace lives on, so the Session's directory resolves it.
-    expect(b.openWorkspacePath).toHaveBeenCalledWith({ path: '/proj/src/a.ts' })
+    expect(b.open).toHaveBeenCalledWith({ path: '/proj/src/a.ts' })
     expect(b.sidebarRight.openResource).not.toHaveBeenCalled()
 
     // An absolute path inside the session's workspace is the same Host path.
     await injected.openFile('/proj/src/a.ts')
-    expect(b.openWorkspacePath).toHaveBeenLastCalledWith({ path: '/proj/src/a.ts' })
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/proj/src/a.ts' })
 
     // A name a URL would otherwise mangle survives the round trip.
     await injected.openFile('src/a b#c.ts')
-    expect(b.openWorkspacePath).toHaveBeenLastCalledWith({ path: '/proj/src/a b#c.ts' })
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/proj/src/a b#c.ts' })
 
     // A Host without a desktop or a refused path stays in the product, and a
     // line still travels as the `file` type's navigation parameter.
-    b.openWorkspacePath.mockResolvedValue({ ok: false } as never)
+    b.open.mockResolvedValue({ ok: false } as never)
     await injected.openFile('src/a.ts', { line: 7 })
     expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { params: { line: 7 } })
     await b.runtime.dispose()
@@ -343,7 +343,7 @@ describe('Chat inject API', () => {
   it('resolves relative file paths against the Session\'s current working directory', async () => {
     const b = await bench()
     // 桌面优先的 openFile 在 Host 接受时不会走 Sidebar；本测试断言的是产品内地址解析，先让 Host 拒绝。
-    b.openWorkspacePath.mockResolvedValue({ ok: false } as never)
+    b.open.mockResolvedValue({ ok: false } as never)
     const { injected } = b.chatViewApi(b.rootReference)
     vi.spyOn(b.runtime.ctx.contextMenus, 'open')
     await b.runtime.sessions.setProjection(ROOT, 'workingDirectory', '/proj/.agents/worktrees/w')
@@ -582,10 +582,10 @@ describe('Chat inject API', () => {
     // Without a cwd the Client has nothing to resolve against and hands the
     // path over unchanged; the Host resolves it against the Session root it holds.
     await injected.openFile('src/a.ts')
-    expect(b.openWorkspacePath).toHaveBeenCalledWith({ path: 'src/a.ts' })
+    expect(b.open).toHaveBeenCalledWith({ path: 'src/a.ts' })
     // An absolute path outside every known root is still the Host's to place.
     await injected.openFile('/abs/a.ts')
-    expect(b.openWorkspacePath).toHaveBeenLastCalledWith({ path: '/abs/a.ts' })
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/abs/a.ts' })
     expect(b.sidebarRight.openResource).not.toHaveBeenCalled()
     await b.runtime.dispose()
   })

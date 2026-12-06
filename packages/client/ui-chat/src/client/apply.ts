@@ -74,6 +74,7 @@ export const CHAT_NODE_INJECT: ChatNodeInjected = {
     },
     disclosure: (_standard, { disclosureReset }) => bindDisclosure(disclosureReset),
     groupAction: (_standard, { useGroupAction }) => useGroupAction,
+    presentation: (_standard, { usePresentation }) => usePresentation,
   },
 }
 
@@ -192,7 +193,7 @@ export function apply(ctx: Context): void {
   const performancePolicy = new PerformanceUsagePolicy(chatSettings)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
-  registerChatNodeRenderers(ctx, performanceUsage, presentation)
+  registerChatNodeRenderers(ctx, performanceUsage)
   ctx.slots.registerFactory({
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
     children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },
@@ -297,8 +298,8 @@ export function apply(ctx: Context): void {
           openFile: async (path, options) => {
             const directory = sessionDirectory(ctx.sessions, sessionId)
             const resolved = resolveWorkspacePath(directory, path)
-            const opened = await ctx.remote.session
-              .openWorkspacePath({ path: resolved })
+            const opened = await ctx.remote.desktopFiles
+              .open({ path: resolved })
               .catch(() => undefined)
             if (opened?.ok === true) return
             const url = fileAddressFor(sessionId, directory, resolved)

@@ -11,6 +11,12 @@ id = "session-title-llm"
 disabled = true
 
 [[entry]]
+id = "typert-loader"
+
+[entry.config]
+packages = [ "@deepseek-ai/dsh-file-reference" ]
+
+[[entry]]
 [[entry.insert]]
 id = "sdk-app-startup"
 name = "@deepseek-ai/dsh-sdk-app"
