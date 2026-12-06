@@ -4,8 +4,9 @@
  */
 
 import { spawn, spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
 import { relative, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import ts from 'typescript'
 import { nubCommand } from './release/process.ts'
@@ -152,7 +153,7 @@ function typertStep(): LibraryStep {
     label: 'Host Typert',
     displayCommand: 'tsx scripts/generate-typert.ts',
     command: process.execPath,
-    args: ['--import', import.meta.resolve('tsx/esm'), fileURLToPath(new URL('generate-typert.ts', import.meta.url))],
+    args: ['--import', pathToFileURL(createRequire(import.meta.url).resolve('tsx/esm')).href, fileURLToPath(new URL('generate-typert.ts', import.meta.url))],
     needs: [],
   }
 }

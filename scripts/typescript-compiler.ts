@@ -33,8 +33,8 @@
 
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 /** Environment variable that names the compiler implementation. */
 export const COMPILER_SELECTOR = 'DSH_TYPESCRIPT_COMPILER'
@@ -180,7 +180,7 @@ export interface CompilerManifest {
 
 function manifestPath(compiler: TypeScriptCompiler): string {
   // The packages export no `./bin/*`, so the launcher is located through the exported manifest.
-  return fileURLToPath(import.meta.resolve(`${IMPLEMENTATIONS[compiler].package}/package.json`))
+  return createRequire(import.meta.url).resolve(`${IMPLEMENTATIONS[compiler].package}/package.json`)
 }
 
 /**

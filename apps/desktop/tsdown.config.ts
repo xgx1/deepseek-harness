@@ -76,6 +76,7 @@ export default defineConfig([
         esbuild: { jsx: 'automatic' },
         define: { 'process.env.NODE_ENV': JSON.stringify('production') },
         build: {
+          target: 'es2022',
           outDir: 'lib/welcome',
           emptyOutDir: true,
           lib: {

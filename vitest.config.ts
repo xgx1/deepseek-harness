@@ -274,6 +274,7 @@ export default defineConfig({
     // Node stability; process-bound suites stay separate for inventory control.
     projects: [
       {
+        esbuild: { jsx: 'automatic' },
         plugins: testPlugins(),
         resolve: { alias: testingAliases },
         test: {
@@ -296,6 +297,7 @@ export default defineConfig({
         },
       },
       {
+        esbuild: { jsx: 'automatic' },
         plugins: testPlugins(),
         resolve: { alias: testingAliases },
         test: {

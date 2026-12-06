@@ -60,8 +60,6 @@
     agents: []
 - id: controller
   name: cordis:controller
-  config:
-    nativeOpen: false
 - id: manager
   name: cordis:manager
   config:

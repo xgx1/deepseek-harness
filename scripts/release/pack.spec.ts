@@ -82,7 +82,7 @@ function packageFixture(root: string, directory: string, name: string, additions
 
 function packGate(root: string, args: string[] = [], env: Record<string, string> = {}): Gate {
   // `runGate` executes the command in its own process, so the gate's environment is applied here.
-  Object.assign(process.env, { npm_execpath: pnpmEntry, DSH_PACK_FIXTURE: root, DSH_CLIENT_COMMIT_HASH: commit, ...env })
+  Object.assign(process.env, { npm_execpath: nubEntry, DSH_PACK_FIXTURE: root, DSH_CLIENT_COMMIT_HASH: commit, ...env })
   return {
     id: 'release-pack-fixture',
     label: 'release pack fixture',

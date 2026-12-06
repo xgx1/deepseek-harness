@@ -164,7 +164,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     super(ctx)
     this.config = resolveConfig(config)
     this.answeredRoute = this.ctx.sessionProjections.register(answeredRouteProjectionDefinition)
-    if (this.config.auto) this._registerAutomaticCompaction()
+    this._registerAutomaticCompaction()
   }
 
   /** Fail plugin activation when the answered-route projection cannot register. */
@@ -188,7 +188,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       )
     }
 
-    ctx.on('agent/pre-step', async (
+    if (this.config.auto) ctx.on('agent/pre-step', async (
       { agent, signal, modelSelection },
       next,
     ): Promise<PreStepDecision> => {

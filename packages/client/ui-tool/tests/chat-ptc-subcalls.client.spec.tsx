@@ -455,7 +455,7 @@ describe('program sub-calls through the real chat machinery', () => {
       expect(b.open).toHaveBeenCalledWith({ path: '/w/notes/demo.txt' })
     })
     await vi.waitFor(() => {
-      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1/notes/demo.txt')
+      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/notes/demo.txt')
     })
 
     view.getByText('List notes').click()

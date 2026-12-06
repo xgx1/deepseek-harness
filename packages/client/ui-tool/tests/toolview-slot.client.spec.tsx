@@ -299,7 +299,7 @@ describe('keyed toolview hole through the real machinery', () => {
       expect(b.open).toHaveBeenCalledWith({ path: '/w/src/a.ts' })
     })
     await vi.waitFor(() => {
-      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1/src/a.ts')
+      expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/src/a.ts')
     })
 
     await b.runtime.dispose()

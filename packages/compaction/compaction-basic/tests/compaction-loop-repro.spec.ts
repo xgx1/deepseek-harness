@@ -551,7 +551,7 @@ describe('context-overflow recovery across the real loop and compaction-basic', 
     try {
       const { agent } = await ctx.agentLoop.createAgent(ctx, {
         sessionId: brandString<SessionId>('overflow-recovery-pressure-off'),
-        seed: overflowHistorySeed(),
+        seed: await overflowHistorySeed(fixtureCtx),
         agentOptions: { provider: 'mock', model: 'mock' },
       })
       agent.followup(createUserMessage({ content: [{ type: 'text', text: 'continue from history' }], source: { kind: 'user' } }))
@@ -592,7 +592,7 @@ describe('context-overflow recovery across the real loop and compaction-basic', 
     try {
       const { agent } = await ctx.agentLoop.createAgent(ctx, {
         sessionId: brandString<SessionId>('overflow-recovery-capacity-clamp'),
-        seed: overflowHistorySeed(),
+        seed: await overflowHistorySeed(fixtureCtx),
         agentOptions: { provider: 'mock', model: 'mock' },
       })
       adapter.measure = () => ctx.tokenMeter.measure(agent.session).totalTokens

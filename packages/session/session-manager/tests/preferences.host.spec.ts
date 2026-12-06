@@ -1,7 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, MessageId } from '@deepseek-ai/dsh-llm'
-import { SessionId } from '@deepseek-ai/dsh-session'
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -118,7 +117,8 @@ describe('restricted manager preferences', () => {
     const command = 'Remember global preference tone: I prefer short answers.'
     const evidenceSeq = await evidence(f.host, f.owner, command)
     const input = { operation: 'remember' as const, scope: 'global' as const, key: 'tone', text: 'I prefer short answers.', evidenceSeq }
-    const fork = f.ctx.sessions.fork(f.owner.session, undefined, SessionId('preference-fork'))
+    const { sessionId: forkId } = await f.ctx.sessionController.fork({ sessionId: f.owner.id, atSeq: evidenceSeq })
+    const fork = f.ctx.sessions.get(forkId)!
     expect(await adapter.mutate(fork, input, new AbortController().signal)).toMatchObject({ status: 'rejected', source: 'unchanged' })
     await evidence(f.host, f.owner, 'That earlier preference request is withdrawn.')
     expect(await adapter.mutate(f.owner.session, input, new AbortController().signal)).toMatchObject({ status: 'rejected', source: 'unchanged' })

@@ -1,7 +1,8 @@
 import { Context } from '@deepseek-ai/cordis'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, {
+import SessionStore from '@deepseek-ai/dsh-session-store'
+import {
   SESSION_FORMAT_VERSION,
   SessionLogOffset,
   SessionSeq,
@@ -53,7 +54,7 @@ function makeTurns(turnCount: number, titleText = 'Cold Tail Session'): SessionE
     if (turn === 1) {
       events.push({
         type: 'session/title', seq: SessionSeq(seq++), time: seq * 10,
-        data: { title: titleText, source: 'user' },
+        data: { title: titleText, source: { kind: 'user' as const }, messageSeqs: [] },
       } as SessionEvent)
     }
   }

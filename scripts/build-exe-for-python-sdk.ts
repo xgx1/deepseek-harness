@@ -296,7 +296,7 @@ class BuildCli {
       'Usage: nub scripts/build-exe-for-python-sdk.ts [flags]',
       '',
       '  --targets=<t1,t2,...>  pkg targets, e.g. node24-linux-x64,node24-linux-arm64,node24-macos-arm64,node24-macos-x64,node24-win-x64.',
-      `                         Default: the host platform only. Every executable embeds Node ${NODE_VERSION}.`,
+      '                         Default: the host platform only (on node24).',
       '  --skip-build           skip `nub run build` (lib/ artifacts must already exist).',
       '  --build-artifacts      run `nub run build:artifacts` instead, omitting the aggregate test and script typechecks.',
       '  --serial-build         pass --serial to the workspace build.',
