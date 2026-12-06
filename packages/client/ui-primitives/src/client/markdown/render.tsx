@@ -610,7 +610,9 @@ function MarkdownAnchor({ href, glyph, children }: {
   return (
     <a
       href={href}
-      {...external ? getTriggerProps?.({ kind: 'url', url: href }) : {}}
+      // Hosts that register a `url` context menu own every anchor, not only HTTP(S):
+      // a bare relative href otherwise falls back to the browser's native link menu.
+      {...getTriggerProps?.({ kind: 'url', url: href })}
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       onClick={open === undefined ? undefined : (event) => {
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
