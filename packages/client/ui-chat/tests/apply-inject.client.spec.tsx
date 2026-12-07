@@ -337,6 +337,21 @@ describe('Chat inject API', () => {
     b.open.mockResolvedValue({ ok: false } as never)
     await injected.openFile('src/a.ts', { line: 7 })
     expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { params: { line: 7 } })
+
+    // Real api-gateway guards `ctx.remote.desktopFiles` behind Cordis inject;
+    // optional lookup via `ctx.get('remote.desktopFiles')` must work without throwing.
+    b.open.mockResolvedValue({ ok: true, value: { opened: true } })
+    Object.defineProperty(b.runtime.remote, 'desktopFiles', {
+      configurable: true,
+      get() { throw new Error('cannot get property "remote.desktopFiles" without inject') },
+    })
+    await injected.openFile('src/guarded.ts')
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/proj/src/guarded.ts' })
+
+    // When `remote.desktopFiles` is not mounted at all, fall back to the right Sidebar.
+    b.runtime.ctx.set('remote.desktopFiles', undefined)
+    await injected.openFile('src/fallback.ts', { line: 9 })
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/fallback.ts', { params: { line: 9 } })
     await b.runtime.dispose()
   })
 

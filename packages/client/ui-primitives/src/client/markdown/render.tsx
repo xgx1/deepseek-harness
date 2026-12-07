@@ -60,6 +60,7 @@ function sanitizeUrl(url: string): string {
       case 'vbscript:':
       case 'data:':
       case 'blob:':
+      case 'file:':
         return ''
       default:
         return url

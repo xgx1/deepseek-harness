@@ -298,8 +298,9 @@ export function apply(ctx: Context): void {
           openFile: async (path, options) => {
             const directory = sessionDirectory(ctx.sessions, sessionId)
             const resolved = resolveWorkspacePath(directory, path)
-            const opened = await ctx.remote.desktopFiles
-              .open({ path: resolved })
+            const desktopFiles = ctx.get('remote.desktopFiles') as Context['remote']['desktopFiles'] | undefined
+            const opened = await desktopFiles
+              ?.open({ path: resolved })
               .catch(() => undefined)
             if (opened?.ok === true) return
             const url = fileAddressFor(sessionId, directory, resolved)
