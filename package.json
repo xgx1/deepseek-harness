@@ -77,6 +77,8 @@
     "papaparse": "5.5.3",
     "pnpm": "11.28.5",
     "publint": "^0.3.24",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "semver": "^7.8.5",
     "smol-toml": "^1.9.0",
     "spdx-expression-parse": "^5.0.0",
@@ -365,6 +367,8 @@
   },
   "overrides": {
     "extract-zip>yauzl": "3.4.0",
+    "@testing-library/react>react": "19.3.1",
+    "@testing-library/react>react-dom": "19.3.1",
     "@deepseek-ai/cosmokit": "link:vendor/cosmokit",
     "@deepseek-ai/schemastery": "link:vendor/schemastery",
     "@earendil-works/pi-ai": "1.8.0",

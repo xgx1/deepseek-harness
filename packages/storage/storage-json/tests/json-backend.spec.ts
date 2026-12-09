@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it, onTestFinished } from 'vitest'
@@ -580,5 +580,31 @@ describe('per-record layout', () => {
     const unit6 = await backend6.kv.open(descriptor)
     expect(await unit6.loadAll()).toEqual({ tables: { t: {} }, global: null })
     await backend6.close()
+  })
+
+  it('sweeps stale orphaned atomic .tmp files on per-record loadAll while preserving recent .tmp files', async () => {
+    const root = await freshRoot()
+    const tableDir = join(root, 'projcache', 'sessions')
+    await mkdir(tableDir, { recursive: true })
+    const staleTmp = join(tableDir, '.stale-orphan.tmp')
+    const freshTmp = join(tableDir, '.inflight-write.tmp')
+    await writeFile(staleTmp, 'partial', 'utf8')
+    await writeFile(freshTmp, 'inflight', 'utf8')
+    const oldTime = new Date(Date.now() - 20 * 60 * 1000)
+    await utimes(staleTmp, oldTime, oldTime)
+
+    const backend = new JsonStorageBackend(root)
+    const unit = await backend.kv.open({
+      name: 'projcache',
+      version: 1,
+      tables: ['sessions'],
+      hasGlobal: false,
+      layout: 'per-record',
+    })
+    await unit.loadAll()
+    const remaining = await readdir(tableDir)
+    expect(remaining).not.toContain('.stale-orphan.tmp')
+    expect(remaining).toContain('.inflight-write.tmp')
+    await backend.close()
   })
 })

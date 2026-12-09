@@ -1025,4 +1025,258 @@ describe('Conversation registries', () => {
     expect(trajectoryListener).toHaveBeenCalledTimes(2)
     unsubscribeTrajectory()
   })
+
+  describe('warm assembler LRU keep-alive', () => {
+    interface MultiSessionEntry {
+      readonly id: SessionId
+      readonly binding: SessionBinding
+      readonly source: MutableSessionEventSource
+      readonly retained: SnapshotStore<boolean>
+    }
+
+    async function bootMultiSession(maxWarmBindings?: number) {
+      const ctx = new Context()
+      onTestFinished(async () => { await ctx.fiber.dispose() })
+      const entries = new Map<SessionId, MultiSessionEntry>()
+      const list = createSnapshotStore<SessionListState>({
+        ids: [],
+        byId: {},
+        phase: 'ready',
+        projectionsBySession: {},
+      })
+      const sessions: ISessions = {
+        list,
+        searchResultLimit: 50,
+        create: () => Promise.reject(new Error('unused fake Sessions operation')),
+        retain: () => { throw new Error('unused fake Sessions operation') },
+        using: () => Promise.reject(new Error('unused fake Sessions operation')),
+        retainInfo: (id) => {
+          const entry = entries.get(id)
+          if (entry === undefined) throw new Error(`unknown test session "${id}"`)
+          return {
+            getSnapshot: () => ({
+              referenceCount: 1,
+              retainedBy: {},
+              ...(entry.retained.getSnapshot() ? { retainedFacets: { conversation: 1 } } : {}),
+            }),
+            subscribe: listener => entry.retained.subscribe(listener),
+          }
+        },
+        subagentAddress: () => undefined,
+        refreshProjections: () => Promise.resolve(),
+        refresh: () => Promise.reject(new Error('unused fake Sessions operation')),
+        fork: () => Promise.reject(new Error('unused fake Sessions operation')),
+        binding: id => entries.get(id)?.binding,
+        scope: id => entries.get(id)?.binding.ctx,
+        scopeOf: candidate => [...entries.values()].find(entry => entry.binding.ctx === candidate)?.id,
+        sessionOf: candidate => [...entries.values()].find(entry => entry.binding.ctx === candidate)?.binding.session,
+        search: () => Promise.resolve({ ok: true, value: { items: [], hasMore: false } }),
+      }
+      const uiConversation = new UiConversation(
+        ctx,
+        sessions,
+        maxWarmBindings === undefined ? undefined : { maxWarmBindings },
+      )
+      const match = vi.fn((event: SessionEventLike) => (
+        event.type === 'turn/start'
+          ? { id: String(event.data.turn), role: 'start' as const }
+          : null
+      ))
+      uiConversation.events.register({
+        kind: 'warm-turn-probe',
+        target: 'recovery-probe',
+        match,
+        start: (_context, match) => String(match.event.type === 'turn/start' ? match.event.data.turn : ''),
+        update: context => context.state,
+        buildViewNode: context => ({
+          key: context.key,
+          kind: 'warm-turn-probe',
+          id: String(context.state),
+          target: 'recovery-probe',
+          data: null,
+        }),
+      })
+      uiConversation.views.register({
+        target: 'recovery-probe',
+        create: () => {
+          let ids: string[] = []
+          return {
+            empty: [],
+            replace: ({ nodes }) => (ids = nodes.map(node => node.id)),
+            apply: ({ upserts }) => (ids = [...new Set([...ids, ...upserts.map(node => node.id)])]),
+          }
+        },
+      } satisfies ConversationViewDefinition<ConversationViewNode, readonly string[]>)
+      await Promise.resolve()
+
+      const addSession = (rawId: string, turns: number[]): MultiSessionEntry => {
+        const id = rawId as SessionId
+        const scope = createScope(ctx, id)
+        const source = new MutableSessionEventSource()
+        const retained = createSnapshotStore(false)
+        const binding: SessionBinding = {
+          sessionId: id,
+          session: fakeSession(),
+          eventSource: source,
+          ctx: scope.ctx,
+        }
+        const entry: MultiSessionEntry = { id, binding, source, retained }
+        entries.set(id, entry)
+        for (const [index, turn] of turns.entries()) {
+          source.append({
+            type: 'event',
+            event: { type: 'turn/start', seq: SessionSeq(index + 1), time: index + 1, data: { turn } },
+          })
+        }
+        return entry
+      }
+
+      const activate = (entry: MultiSessionEntry) => {
+        const conversation = uiConversation.binding(entry.binding)
+        conversation.activate('recovery-probe')
+        return conversation
+      }
+
+      return { ctx, uiConversation, match, addSession, activate }
+    }
+
+    it('reuses warm assembler on A -> B -> A without rebuilding and keeps sessions isolated', async () => {
+      const { match, addSession, activate } = await bootMultiSession(4)
+      const sessionA = addSession('session-a', [10, 11])
+      const sessionB = addSession('session-b', [20, 21, 22])
+
+      sessionA.retained.set(true)
+      const convA = activate(sessionA)
+      expect(convA.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['10', '11'])
+      expect(convA.openTurn.getSnapshot()).toBe(11)
+
+      // Switch A -> B: retain B, release A.
+      sessionB.retained.set(true)
+      const convB = activate(sessionB)
+      sessionA.retained.set(false)
+      expect(convB.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['20', '21', '22'])
+      expect(convA.openTurn.getSnapshot()).toBeUndefined()
+
+      // Switch B -> A: A's window did not change, so no rebuildRegistry or event matching occurs.
+      const rebuildSpy = vi.spyOn(ConversationNodeAssembler.prototype, 'rebuildRegistry')
+      onTestFinished(() => { rebuildSpy.mockRestore() })
+      match.mockClear()
+
+      sessionA.retained.set(true)
+      sessionB.retained.set(false)
+
+      expect(rebuildSpy).not.toHaveBeenCalled()
+      expect(match).not.toHaveBeenCalled()
+      expect(convA.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['10', '11'])
+      expect(convA.openTurn.getSnapshot()).toBe(11)
+      expect(convB.openTurn.getSnapshot()).toBeUndefined()
+    })
+
+    it('incrementally catches up a single appended event while parked and rebuilds on multi-step gaps', async () => {
+      const { match, addSession, activate } = await bootMultiSession(4)
+      const sessionA = addSession('session-a', [1, 2])
+      sessionA.retained.set(true)
+      const convA = activate(sessionA)
+      expect(convA.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['1', '2'])
+
+      sessionA.retained.set(false)
+      const rebuildSpy = vi.spyOn(ConversationNodeAssembler.prototype, 'rebuildRegistry')
+      onTestFinished(() => { rebuildSpy.mockRestore() })
+      match.mockClear()
+
+      // Single append while parked -> incremental resume without full rebuild.
+      sessionA.source.append({
+        type: 'event',
+        event: { type: 'turn/start', seq: SessionSeq(3), time: 3, data: { turn: 3 } },
+      })
+      sessionA.retained.set(true)
+      expect(rebuildSpy).not.toHaveBeenCalled()
+      expect(match).toHaveBeenCalledTimes(1)
+      expect(convA.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['1', '2', '3'])
+      expect(convA.openTurn.getSnapshot()).toBe(3)
+
+      // Multi-step gap while parked -> rebuilds cleanly once on resume.
+      sessionA.retained.set(false)
+      match.mockClear()
+      sessionA.source.append({
+        type: 'event',
+        event: { type: 'turn/start', seq: SessionSeq(4), time: 4, data: { turn: 4 } },
+      })
+      sessionA.source.append({
+        type: 'event',
+        event: { type: 'turn/start', seq: SessionSeq(5), time: 5, data: { turn: 5 } },
+      })
+      sessionA.retained.set(true)
+      expect(rebuildSpy).toHaveBeenCalledOnce()
+      expect(convA.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['1', '2', '3', '4', '5'])
+      expect(convA.openTurn.getSnapshot()).toBe(5)
+    })
+
+    it('evicts the least recently parked session beyond maxWarmBindings and clears on dispose', async () => {
+      const { ctx, match, addSession, activate } = await bootMultiSession(2)
+      const a = addSession('a', [1])
+      const b = addSession('b', [2])
+      const c = addSession('c', [3])
+      const d = addSession('d', [4])
+
+      a.retained.set(true)
+      const convA = activate(a)
+      b.retained.set(true)
+      const convB = activate(b)
+      a.retained.set(false) // parked: [a]
+
+      // Touch a again so b becomes least recently parked.
+      a.retained.set(true)
+      b.retained.set(false) // parked: [b]
+      c.retained.set(true)
+      const convC = activate(c)
+      a.retained.set(false) // parked: [b, a]
+
+      const rebuildSpy = vi.spyOn(ConversationNodeAssembler.prototype, 'rebuildRegistry')
+      onTestFinished(() => { rebuildSpy.mockRestore() })
+
+      // Open d and park c -> parked [b, a, c] exceeds limit 2 -> evicts b (clears its assembler).
+      d.retained.set(true)
+      activate(d)
+      c.retained.set(false) // evicts b via rebuildRegistry([], false), leaves [a, c] warm
+      expect(rebuildSpy).toHaveBeenCalledWith([], false)
+      rebuildSpy.mockClear()
+      match.mockClear()
+
+      // Return to a (warm hit): zero rebuilds, zero event matching.
+      a.retained.set(true)
+      d.retained.set(false) // parked: [c, d]
+      expect(rebuildSpy).not.toHaveBeenCalled()
+      expect(match).not.toHaveBeenCalled()
+      expect(convA.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['1'])
+
+      // Return to b (evicted earlier): rebuilds once and restores exact state without cross-talk.
+      b.retained.set(true)
+      a.retained.set(false) // evicts c, parked: [d, a]
+      expect(convB.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['2'])
+      expect(convC.openTurn.getSnapshot()).toBeUndefined()
+
+      // Disposing the service clears remaining parked/active assemblers.
+      rebuildSpy.mockClear()
+      await ctx.fiber.dispose()
+      expect(rebuildSpy).toHaveBeenCalledWith([], false)
+    })
+
+    it('falls back to clearing immediately when maxWarmBindings is 0', async () => {
+      const { addSession, activate } = await bootMultiSession(0)
+      const a = addSession('a', [1, 2])
+      a.retained.set(true)
+      const convA = activate(a)
+      const rebuildSpy = vi.spyOn(ConversationNodeAssembler.prototype, 'rebuildRegistry')
+      onTestFinished(() => { rebuildSpy.mockRestore() })
+
+      a.retained.set(false)
+      expect(rebuildSpy).toHaveBeenCalledWith([], false)
+      rebuildSpy.mockClear()
+
+      a.retained.set(true)
+      expect(rebuildSpy).toHaveBeenCalledOnce()
+      expect(convA.snapshot.getSnapshot().views.get('recovery-probe')).toEqual(['1', '2'])
+    })
+  })
 })

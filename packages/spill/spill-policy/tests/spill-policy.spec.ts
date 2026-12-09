@@ -272,13 +272,13 @@ describe.each(PTC_MODES)('outer PTC mode failure capture ($mode)', (mode) => {
   })
 })
 
-describe('read skip', () => {
-  it('never spills the read tool result (avoids a read → spill → read loop)', async () => {
-    const { ctx, spill } = await setup({ maxInlineTokens: 10 })
+describe('read retention', () => {
+  it('retains an oversized read tool result like any other tool', async () => {
+    const { ctx, spill } = await setup({ maxInlineTokens: 200 })
     ctx.tools.register(textTool('read', 'x'.repeat(1000)))
     const result = await executeToolFixture(ctx, exec('read'))
-    expect(textOf(result.content)).toBe('x'.repeat(1000))
-    expect(spill?.saves).toHaveLength(0)
+    expect(spill?.saves).toHaveLength(1)
+    expect(textOf(result.content)).not.toBe('x'.repeat(1000))
   })
 })
 

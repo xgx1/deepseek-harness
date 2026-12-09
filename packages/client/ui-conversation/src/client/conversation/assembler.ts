@@ -498,6 +498,15 @@ export class ConversationNodeAssembler implements ConversationViewSnapshotStore 
     return this.views.get(target)?.snapshot
   }
 
+  /**
+   * Read the empty snapshot for an activated target without discarding the folded view state.
+   * @param target - registered view target.
+   * @returns the target builder's empty snapshot when activated, otherwise undefined.
+   */
+  emptySnapshot(target: string): unknown {
+    return this.views.get(target)?.builder?.empty
+  }
+
   get<Target extends Extract<keyof ConversationViewSnapshotMap, string>>(
     target: Target,
   ): ConversationViewSnapshotMap[Target] | undefined {

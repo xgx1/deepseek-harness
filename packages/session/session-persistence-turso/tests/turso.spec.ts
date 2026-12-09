@@ -265,4 +265,62 @@ describe('turso physical layout', () => {
       await rm(dir, { recursive: true, force: true })
     }
   })
+
+  it('compresses large event rows with zstd transparently while keeping small & legacy plain JSON rows readable', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-turso-zstd-'))
+    try {
+      const dbPath = join(dir, 'sessions.db')
+      const ctx = new Context()
+      const fiber = await ctx.plugin(TursoSessionPersistence, {
+        path: dbPath,
+        cacheSizeKiB: 131072,
+        mmapSizeBytes: 536870912,
+        compressThresholdBytes: 512,
+      })
+      const bigText = 'repeated payload chunk for zstd compression verification '.repeat(120)
+      const largeEvent = {
+        type: 'user/message',
+        seq: SessionSeq(0),
+        time: 100,
+        surfaceOp: 'append',
+        data: { id: 'zstd-msg-1', role: 'user', content: [{ type: 'text', text: bigText }], source: { kind: 'user' } },
+      }
+      const smallEvent = {
+        type: 'turn/start',
+        seq: SessionSeq(1),
+        time: 101,
+        data: { turn: 1 },
+      }
+      const handle = await ctx.sessionPersistence.create(meta('zstd-session'))
+      await handle.append([largeEvent as never, smallEvent as never])
+      await handle.close()
+      await fiber.dispose()
+
+      const rawDb = await connect(dbPath)
+      try {
+        const rows = eventRows(await (await rawDb.prepare('SELECT seq, event FROM events ORDER BY seq')).all())
+        expect(rows).toHaveLength(2)
+        expect(rows[0]!.event.startsWith(TursoSessionPersistence.ZSTD_EVENT_PREFIX)).toBe(true)
+        expect(rows[0]!.event.length).toBeLessThan(JSON.stringify(largeEvent).length * 0.25)
+        expect(rows[1]!.event.startsWith('{')).toBe(true)
+      } finally {
+        await rawDb.close()
+      }
+
+      // Reopen with default config and verify transparent decompression + legacy plain JSON read.
+      const reopened = await instance(dbPath)
+      try {
+        const reader = await reopened.persistence.open(SessionId('zstd-session'), 'read')
+        const { events } = await reader.read(0, undefined)
+        expect(events).toHaveLength(2)
+        expect((events[0] as { data?: { content?: Array<{ text?: string }> } }).data?.content?.[0]?.text).toBe(bigText)
+        expect(events[1]).toEqual(smallEvent)
+        await reader.close()
+      } finally {
+        await reopened.dispose()
+      }
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
 })

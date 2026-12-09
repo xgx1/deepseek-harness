@@ -27,12 +27,24 @@ import { ConversationGroupRegistry } from './group-registry.ts'
 import { ConversationInteractionRegistry } from './interaction-registry.ts'
 import { UserTextRegistry } from './user-text-registry.ts'
 
+/** Default number of unretained Session assemblers kept warm in LRU order. */
+export const DEFAULT_WARM_CONVERSATION_LIMIT = 8
+
+/** Configuration options for {@link UiConversation}. */
+export interface UiConversationOptions {
+  /**
+   * Maximum number of unretained Session assemblers kept warm in LRU order for fast switch-back.
+   * Defaults to {@link DEFAULT_WARM_CONVERSATION_LIMIT}. Set to `0` to disable warm keep-alive.
+   */
+  readonly maxWarmBindings?: number
+}
+
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
   interface SessionRetainFacetMap {
     /**
      * Conversation assembly of the Session's event window. While a reference retains it, the binding folds the
-     * window and follows its changes; when the last such reference is released, the binding drops the fold and
-     * publishes the empty result, and retaining it again folds the current window once.
+     * window and follows its changes; when the last such reference is released, the binding stops following and
+     * may keep its folded assembler warm in a bounded LRU cache so retaining it again reuses an unchanged window.
      */
     conversation: unknown
   }
@@ -74,6 +86,12 @@ export interface ConversationBinding {
   setInheritedHistoryFolded(folded: boolean): void
 }
 
+interface WarmCacheHost {
+  readonly getRegistryVersion: () => number
+  readonly parkWarm: (binding: BoundConversation) => void
+  readonly unparkWarm: (binding: BoundConversation) => void
+}
+
 class BoundConversation implements ConversationBinding {
   readonly snapshot: SnapshotStore<ConversationSnapshot>
   readonly openTurn: SnapshotStore<number | undefined>
@@ -84,6 +102,11 @@ class BoundConversation implements ConversationBinding {
   private following = false
   /** Whether the assembler holds the window at `revision`; a failed fold leaves nothing to extend incrementally. */
   private folded = false
+  /** Whether the unretained assembler is retained warm in the owner's LRU cache. */
+  private warm = false
+  private warmRegistryVersion = -1
+  private warmFoldInherited = false
+  private warmPendingFlush = false
   private foldInherited = false
   /** Whether the last cut withheld rows; the Chat offers no older pages only then. */
   private inheritedHidden = false
@@ -94,15 +117,24 @@ class BoundConversation implements ConversationBinding {
    * @param feed - the Session's contiguous event window.
    * @param assembler - this binding's Node assembler.
    * @param retained - whether any reference retains the `conversation` facet; assembly follows the feed only while true.
+   * @param warmHost - owner-scoped warm LRU coordinator and registry version reader.
    */
   constructor(
     private readonly feed: SessionEventSource,
     private readonly assembler: ConversationNodeAssembler,
     private readonly retained: ObservableSnapshot<boolean>,
+    private readonly warmHost: WarmCacheHost,
   ) {
-    this.viewStore = assembler
-    this.snapshot = createSnapshotStore(this.currentSnapshot())
-    this.openTurn = createSnapshotStore(assembler.openTurn())
+    this.viewStore = {
+      get: target => (
+        this.following
+          ? this.assembler.get(target)
+          : this.assembler.emptySnapshot(target) as ConversationViewSnapshotMap[typeof target] | undefined
+      ),
+      grouped: target => (this.following ? this.assembler.grouped(target) : undefined),
+    }
+    this.snapshot = createSnapshotStore(this.releasedSnapshot())
+    this.openTurn = createSnapshotStore(undefined)
   }
 
   /**
@@ -134,53 +166,121 @@ class BoundConversation implements ConversationBinding {
   }
 
   activate(target: string): void {
+    // Activation is monotonic assembler state, so it stays meaningful while parked warm or unfolded.
     this.publishing(() => this.assembler.activateTarget(target))
   }
 
   setInheritedHistoryFolded(folded: boolean): void {
     if (folded === this.foldInherited) return
     this.foldInherited = folded
-    if (this.following && this.folded) this.replace(this.feed.getSnapshot())
+    if (!this.following) return
+    if (this.folded) this.replace(this.feed.getSnapshot())
     if (this.snapshot.getSnapshot().inheritedHistoryFolded !== this.inheritedHidden) this.snapshot.set(this.currentSnapshot())
   }
 
   rebuild(): void {
-    // A binding that does not follow holds no fold; following again rebuilds against the current registry.
+    // A binding that does not follow rebuilds lazily on resume; parked warm folds are evicted by the owner.
     if (!this.following) return
     this.publish(this.assembler.rebuildRegistry())
   }
 
+  /** Drop the parked warm assembler state to bound memory after LRU eviction or registry invalidation. */
+  evictWarm(): void {
+    if (this.following || !this.warm) return
+    this.clearAssembler()
+  }
+
   dispose(): void {
     this.following = false
+    this.warmHost.unparkWarm(this)
     this.disposeRetained()
     this.cancelFrame()
     this.disposeFeed()
+    if (this.warm || this.folded) this.clearAssembler()
   }
 
   /**
-   * Start or stop following the feed. Starting folds the whole current window and publishes it at once;
-   * stopping drops the fold and publishes the empty result.
+   * Start or stop following the feed. Stopping parks a valid folded assembler in the owner's bounded
+   * LRU cache while publishing an inactive shell snapshot; starting reuses the warm assembler when
+   * the window and registries are unchanged, applies a single-step incremental change when possible,
+   * or folds the window afresh otherwise.
    */
   private follow(retained: boolean): void {
     if (retained === this.following) return
     this.following = retained
+    const hadPendingFrame = this.frame !== undefined
     this.cancelFrame()
     if (!retained) {
       this.disposeFeed()
       this.disposeFeed = () => {}
-      this.folded = false
-      this.publishing(() => {
-        this.assembler.rebuildRegistry([], false)
-        return this.assembler.flush()
-      })
+      if (this.folded) {
+        this.warm = true
+        this.warmRegistryVersion = this.warmHost.getRegistryVersion()
+        this.warmFoldInherited = this.foldInherited
+        this.warmPendingFlush = hadPendingFrame
+        this.warmHost.parkWarm(this)
+      } else {
+        this.clearAssembler()
+      }
+      this.snapshot.set(this.releasedSnapshot())
+      this.openTurn.set(undefined)
       return
     }
+    this.warmHost.unparkWarm(this)
     // A dispatch already in progress keeps a copy of its listeners, so the callback checks
     // whether the binding still follows rather than relying on unsubscription alone.
     this.disposeFeed = this.feed.subscribe(() => {
       if (this.following) this.accept(this.feed.getSnapshot())
     })
+    this.resumeWindow()
+  }
+
+  /** Reuse a valid parked assembler when unchanged, incrementally catch up a single step, or fold afresh. */
+  private resumeWindow(): void {
+    const canReuseWarm = this.warm
+      && this.folded
+      && this.warmRegistryVersion === this.warmHost.getRegistryVersion()
+      && this.warmFoldInherited === this.foldInherited
+    if (!canReuseWarm) {
+      this.warm = false
+      this.warmPendingFlush = false
+      this.foldWindow()
+      return
+    }
+    this.warm = false
+    const pendingFlush = this.warmPendingFlush
+    this.warmPendingFlush = false
+    const rawWindow = this.feed.getSnapshot()
+    if (rawWindow.revision === this.revision) {
+      this.publishing(() => (pendingFlush ? this.assembler.flush() : false))
+      return
+    }
+    if (
+      rawWindow.revision === this.revision + 1
+      && rawWindow.change.kind !== 'replace'
+      && !this.foldInherited
+    ) {
+      this.resumeIncremental(rawWindow)
+      return
+    }
     this.foldWindow()
+  }
+
+  /** Apply one missed incremental window step synchronously on resume. */
+  private resumeIncremental(window: SessionEventWindow): void {
+    this.revision = window.revision
+    try {
+      this.publishing(() => {
+        this.applyWindowChange(window)
+        this.assembler.flush()
+        return true
+      })
+    } catch (error: unknown) {
+      if (!(error instanceof ConversationUpdateError && error.rebuilt)) {
+        this.folded = false
+      }
+      throw error
+    }
   }
 
   /** Fold the whole current window against the current registry and publish it synchronously. */
@@ -194,6 +294,14 @@ class BoundConversation implements ConversationBinding {
       this.folded = true
       return this.assembler.flush()
     })
+  }
+
+  private clearAssembler(): void {
+    this.warm = false
+    this.folded = false
+    this.warmPendingFlush = false
+    this.assembler.rebuildRegistry([], false)
+    this.assembler.flush()
   }
 
   private replace(window: SessionEventWindow): void {
@@ -223,25 +331,28 @@ class BoundConversation implements ConversationBinding {
       return
     }
     this.revision = window.revision
+    this.publish(this.applyWindowChange(window))
+  }
+
+  private applyWindowChange(window: SessionEventWindow): ConversationPublication {
     switch (window.change.kind) {
       case 'prepend':
-        this.publish(this.assembler.prepend(window.change.entries, window.hasMore))
-        return
+        return this.assembler.prepend(window.change.entries, window.hasMore)
       case 'append': {
         let publication: ConversationPublication = 'none'
         for (const event of window.change.entries) {
           const next = this.assembler.append(event)
           if (next === 'immediate' || publication === 'none') publication = next
         }
-        this.publish(publication)
-        return
+        return publication
       }
       case 'settle-assistant':
-        this.publish(this.assembler.settleAssistant(
+        return this.assembler.settleAssistant(
           window.change.attemptId,
           window.change.entry,
-        ))
-        return
+        )
+      case 'replace':
+        return this.assembler.replaceWindow(window.entries, window.hasMore)
     }
   }
 
@@ -299,6 +410,14 @@ class BoundConversation implements ConversationBinding {
       inheritedHistoryFolded: this.inheritedHidden,
     }
   }
+
+  private releasedSnapshot(): ConversationSnapshot {
+    return {
+      views: this.viewStore,
+      activeTargets: this.assembler.activityTargets(),
+      inheritedHistoryFolded: false,
+    }
+  }
 }
 
 interface BindingRecord {
@@ -320,25 +439,38 @@ export class UiConversation extends Service {
   /** Plugin-owned handlers for selection and context-menu gestures. */
   readonly interactions: ConversationInteractionRegistry
   private readonly bindings = new WeakMapWithValues<SessionBinding, BindingRecord>()
+  private readonly warmBindings = new Set<BoundConversation>()
+  private readonly maxWarmBindings: number
   private readonly images: HistoricalImageCache
+  private readonly warmHost: WarmCacheHost
+  private registryVersion = 0
 
   /**
    * @param ctx - owning Client context.
    * @param sessions - Session Controller object layer.
+   * @param options - optional warm LRU capacity settings.
    */
-  constructor(ctx: Context, private readonly sessions: ISessions) {
+  constructor(ctx: Context, private readonly sessions: ISessions, options?: UiConversationOptions) {
     super(ctx, 'uiConversation')
+    this.maxWarmBindings = Math.max(0, Math.floor(options?.maxWarmBindings ?? DEFAULT_WARM_CONVERSATION_LIMIT))
     this.events = new ConversationEventRegistry(ctx)
     this.views = new ConversationViewRegistry(ctx)
     this.groups = new ConversationGroupRegistry(ctx, this.views)
     this.userText = new UserTextRegistry(ctx)
     this.interactions = new ConversationInteractionRegistry(ctx)
     this.images = new HistoricalImageCache(ctx, sessions)
+    this.warmHost = {
+      getRegistryVersion: () => this.registryVersion,
+      parkWarm: (binding) => { this.parkWarm(binding) },
+      unparkWarm: (binding) => { this.warmBindings.delete(binding) },
+    }
     const rebuild = (): void => {
+      this.evictAllWarm()
       for (const record of this.bindings.values) record.binding.rebuild()
     }
     let rebuildQueued = false
     const scheduleRebuild = (): void => {
+      this.registryVersion++
       if (rebuildQueued) return
       rebuildQueued = true
       queueMicrotask(() => {
@@ -354,6 +486,7 @@ export class UiConversation extends Service {
         disposeGroups()
         disposeViews()
         disposeEvents()
+        this.warmBindings.clear()
         for (const record of [...this.bindings.values]) this.drop(record, true)
       }
     }, 'ui-conversation assembly')
@@ -378,6 +511,7 @@ export class UiConversation extends Service {
       owner.eventSource,
       new ConversationNodeAssembler(this.events, this.views, this.groups),
       this.retainedConversation(owner),
+      this.warmHost,
     )
     const record: BindingRecord = { source: owner, binding, disposeScope: () => {} }
     this.bindings.set(owner, record)
@@ -473,9 +607,32 @@ export class UiConversation extends Service {
     return inspectRequestPrompt(previous, event, system)
   }
 
+  private parkWarm(binding: BoundConversation): void {
+    if (this.maxWarmBindings === 0) {
+      binding.evictWarm()
+      return
+    }
+    this.warmBindings.delete(binding)
+    this.warmBindings.add(binding)
+    while (this.warmBindings.size > this.maxWarmBindings) {
+      const oldest = this.warmBindings.values().next().value
+      if (oldest === undefined) break
+      this.warmBindings.delete(oldest)
+      oldest.evictWarm()
+    }
+  }
+
+  private evictAllWarm(): void {
+    for (const binding of [...this.warmBindings]) {
+      this.warmBindings.delete(binding)
+      binding.evictWarm()
+    }
+  }
+
   private drop(record: BindingRecord, releaseScope: boolean): void {
     if (this.bindings.get(record.source) !== record) return
     this.bindings.delete(record.source)
+    this.warmBindings.delete(record.binding)
     record.binding.dispose()
     if (releaseScope) record.disposeScope()
   }
