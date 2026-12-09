@@ -554,9 +554,9 @@ id = "tool-result-pruner"
 name = "@deepseek-ai/dsh-compaction-tool-result-pruner"
 
 [entry.insert.config]
-thresholdChars = 8192
-headChars = 4096
-tailChars = 1024
+thresholdChars = 6144
+headChars = 2048
+tailChars = 3072
 
     # When an image-capable route rejects a request as over its image budget,
     # replace the oldest images with placeholders on the surface and retry.

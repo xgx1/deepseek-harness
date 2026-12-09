@@ -40,6 +40,28 @@ interface SnapshotCandidate {
   readonly event: SessionEvent<'tool/result'>
 }
 
+/**
+ * Cut the retained head back to its last line boundary so a half line does not
+ * survive the fold; text without a newline is kept whole.
+ * @param text - retained head text.
+ * @returns the head text ending at a line boundary.
+ */
+function snapHeadBoundary(text: string): string {
+  const newline = text.lastIndexOf('\n')
+  return newline <= 0 ? text : text.slice(0, newline + 1)
+}
+
+/**
+ * Cut the retained tail forward to its next line boundary so a half line does
+ * not survive the fold; text without a newline is kept whole.
+ * @param text - retained tail text.
+ * @returns the tail text starting at a line boundary.
+ */
+function snapTailBoundary(text: string): string {
+  const newline = text.indexOf('\n')
+  return newline === -1 ? text : text.slice(newline + 1)
+}
+
 /** Deterministic head/middle/tail pruning for current tool-result surface nodes. */
 export class ToolResultPruner extends Service {
   // The token meter prices each shadowed node for its logged shadow-price
@@ -83,6 +105,9 @@ export class ToolResultPruner extends Service {
   pruneContent(blocks: readonly ContentBlock[]): ContentBlock[] | null {
     const totalChars = this.measureContent(blocks)
     if (totalChars <= this.config.thresholdChars) return null
+    // Already-pruned content keeps the marker and the budgets of a later pass
+    // would cut a second time; identical output is what a repeated pass sees.
+    if (blocks.some(block => block.type === 'text' && block.text.includes(PRUNE_MARKER))) return null
 
     const removedStart = this.config.headChars
     const removedEnd = totalChars - this.config.tailChars
@@ -104,9 +129,9 @@ export class ToolResultPruner extends Service {
       const intersectsRemoved = blockStart < removedEnd && blockEnd > removedStart
       const marker = intersectsRemoved && !markerInserted ? PRUNE_MARKER : ''
       if (marker.length > 0) markerInserted = true
-      const text = points.slice(0, headEnd).join('')
+      const text = snapHeadBoundary(points.slice(0, headEnd).join(''))
         + marker
-        + points.slice(tailStart).join('')
+        + snapTailBoundary(points.slice(tailStart).join(''))
       if (text.length > 0) pruned.push({ ...block, text })
       consumed = blockEnd
     }
