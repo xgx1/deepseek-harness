@@ -312,6 +312,10 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
   const disposeProxy = await installProxyFromEnvironment(
     options.environment,
     (message) => { process.stderr.write(`${NAME}: ${message}\n`) },
+    // undici's HTTP/2 client is experimental, and one dead h2 stream poisons the session every
+    // request to that origin multiplexes onto, so a proxy hiccup fails every session at once.
+    // HTTP/1.1 reconnects per request instead.
+    { allowH2: false },
   )
 
   const app: { current?: Context } = {}
