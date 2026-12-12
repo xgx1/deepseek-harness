@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { ChatScrollPosition } from '../contract/slots.ts'
 import type { ChatSnapshot } from '../contract/snapshot.ts'
 import { createFlowMotion, type InputFoldBox, type InputFoldDriver } from './flow-motion.ts'
+import { flowRows } from './flow-rows.ts'
 import { scrollMetrics, ScrollFollow, type ViewportMetrics } from './use-scroll-follow.ts'
 export type { ViewportMetrics } from './use-scroll-follow.ts'
 
@@ -463,7 +464,7 @@ export class ChatViewport {
     if (elements === null) return null
     const viewport = elements.scroller.getBoundingClientRect()
     // Slot anchors use display:contents: their children are the top-level rows.
-    const rows = (elements.column.querySelector(':scope > [data-slot="conversation.chat.flow"]') ?? elements.column).children
+    const rows = flowRows(elements.column)
     let low = 0
     let high = rows.length
     while (low < high) {
@@ -506,7 +507,7 @@ export class ChatViewport {
     // The commit has not moved the scroll position, so it is the painted one, within the follow threshold too.
     const painted = scroller.scrollTop + height
     const origin = scroller.getBoundingClientRect().top - scroller.scrollTop
-    const rows = (elements.column.querySelector(':scope > [data-slot="conversation.chat.flow"]') ?? elements.column).children
+    const rows = flowRows(elements.column)
     // End is the content end each row is placed against: painted for rows above the closing rows.
     const end = (row: Element): number => row !== element && !row.contains(element)
       && (element.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING) !== 0 ? painted : scrollHeight
@@ -740,7 +741,7 @@ export class ChatViewport {
     if (elements === null || metrics === null || first === undefined) return null
     const line = elements.scroller.getBoundingClientRect().top + Math.min(96, metrics.height * 0.2)
     // Slot anchors use display:contents: measure their rows, not the anchor's empty box.
-    const rows = (elements.column.querySelector(':scope > [data-slot="conversation.chat.flow"]') ?? elements.column).children
+    const rows = flowRows(elements.column)
     let low = 0
     let high = rows.length
     let reading = first.turn

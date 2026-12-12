@@ -481,7 +481,8 @@ describe('math among other Markdown', () => {
     for (const opener of openers) {
       const startedAt = performance.now()
       expect(formulas(opener.repeat(6_400))).toEqual([])
-      expect(performance.now() - startedAt).toBeLessThan(3_000)
+      // Slow machines and coverage instrumentation double this; the guard is quadratic blowup, not 3 s.
+      expect(performance.now() - startedAt).toBeLessThan(5_000)
     }
     // The bound is per opener; coverage instrumentation takes the whole loop past the default test timeout.
   }, 30_000)

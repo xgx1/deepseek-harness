@@ -24,6 +24,19 @@ export const SESSION_TURSO_SCHEMA_VERSION = 1
  */
 export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
 
+/** Default SQLite page-cache budget in KiB (64 MiB). */
+export const DEFAULT_CACHE_SIZE_KIB = 65536
+/** Default SQLite mmap window in bytes (256 MiB). */
+export const DEFAULT_MMAP_SIZE_BYTES = 268435456
+
+/** Optional SQLite pragma overrides applied when opening the session database. */
+export interface DatabaseOptions {
+  /** Positive page-cache budget in KiB; applied as `PRAGMA cache_size = -N`. */
+  readonly cacheSizeKiB?: number
+  /** Non-negative memory-map ceiling in bytes for file-backed databases. */
+  readonly mmapSizeBytes?: number
+}
+
 /* jscpd:ignore-start -- deliberately mirrors the storage-sqlite and
    session-query-sqlite open sequences. Each package owns a distinct database
    identity and schema, so a shared helper would couple independent providers. */
@@ -44,9 +57,22 @@ async function createDatabaseFile(path: string): Promise<void> {
  * Open the database, apply pragmas, and ensure the session tables.
  * @param path - the database file to open, or `:memory:`.
  * @param journalMode - validated journal pragma.
+ * @param options - optional cache and mmap pragma budgets.
  * @returns the open handle with the session tables ensured.
  */
-export async function openDatabase(path: string, journalMode: JournalMode): Promise<Database> {
+export async function openDatabase(
+  path: string,
+  journalMode: JournalMode,
+  options: DatabaseOptions = {},
+): Promise<Database> {
+  const cacheSizeKiB = options.cacheSizeKiB ?? DEFAULT_CACHE_SIZE_KIB
+  const mmapSizeBytes = options.mmapSizeBytes ?? DEFAULT_MMAP_SIZE_BYTES
+  if (!Number.isSafeInteger(cacheSizeKiB) || cacheSizeKiB < 1) {
+    throw new Error(`session database cacheSizeKiB must be a positive safe integer, got ${cacheSizeKiB}`)
+  }
+  if (!Number.isSafeInteger(mmapSizeBytes) || mmapSizeBytes < 0) {
+    throw new Error(`session database mmapSizeBytes must be a non-negative safe integer, got ${mmapSizeBytes}`)
+  }
   const actual = path === ':memory:' ? path : resolve(path)
   if (actual !== ':memory:') {
     await mkdir(dirname(actual), { recursive: true, mode: 0o700 })
@@ -54,7 +80,7 @@ export async function openDatabase(path: string, journalMode: JournalMode): Prom
   }
   const db = await connect(actual)
   try {
-    await configureDatabase(db, actual, journalMode)
+    await configureDatabase(db, actual, journalMode, cacheSizeKiB, mmapSizeBytes)
     return db
   } catch (error: unknown) {
     await db.close()
@@ -67,14 +93,22 @@ export async function openDatabase(path: string, journalMode: JournalMode): Prom
  * @param db - the open connection.
  * @param path - the database identity, for diagnostics.
  * @param journalMode - validated journal pragma.
+ * @param cacheSizeKiB - validated positive cache budget in KiB.
+ * @param mmapSizeBytes - validated non-negative mmap budget in bytes.
  */
-async function configureDatabase(db: Database, path: string, journalMode: JournalMode): Promise<void> {
+async function configureDatabase(
+  db: Database,
+  path: string,
+  journalMode: JournalMode,
+  cacheSizeKiB: number,
+  mmapSizeBytes: number,
+): Promise<void> {
   await db.exec('PRAGMA foreign_keys = ON')
-  // The validated union is safe to interpolate into a non-bindable PRAGMA.
+  // The validated union and integers are safe to interpolate into non-bindable PRAGMAs.
   await db.exec(`PRAGMA journal_mode = ${journalMode.toUpperCase()}`)
   if (journalMode === 'wal') await db.exec('PRAGMA synchronous = NORMAL')
-  await db.exec('PRAGMA cache_size = -65536')
-  if (path !== ':memory:') await db.exec('PRAGMA mmap_size = 268435456')
+  await db.exec(`PRAGMA cache_size = -${cacheSizeKiB}`)
+  if (path !== ':memory:') await db.exec(`PRAGMA mmap_size = ${mmapSizeBytes}`)
   await db.exec('PRAGMA temp_store = MEMORY')
   await db.exec('PRAGMA busy_timeout = 5000')
   await db.exec('PRAGMA wal_autocheckpoint = 2000')

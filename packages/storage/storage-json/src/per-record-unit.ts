@@ -27,7 +27,7 @@
  * @module @deepseek-ai/dsh-storage-json/src/per-record-unit
  */
 
-import { mkdir, readFile, readdir, rename, rm } from 'node:fs/promises'
+import { mkdir, readFile, readdir, rename, rm, stat } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { Dirent } from 'node:fs'
 import { StorageError } from '@deepseek-ai/dsh-storage'
@@ -38,6 +38,20 @@ import type { UnitState } from './format.ts'
 
 /** Keys become path segments in this layout; this set is path-safe on every OS. */
 const SAFE_KEY_RE = /^[a-zA-Z0-9_-]+$/
+/** Staging temp files emitted by {@link writeAtomic}. */
+const ATOMIC_TMP_RE = /^\..+\.tmp$/
+/** Only sweep orphaned staging files older than ten minutes so live writes stay untouched. */
+const STALE_TMP_AGE_MS = 10 * 60 * 1000
+
+/** Best-effort removal of one stale atomic staging temp file left behind by a prior crash. */
+async function sweepStaleTmpFile(path: string, now: number): Promise<void> {
+  try {
+    const info = await stat(path)
+    if (now - info.mtimeMs >= STALE_TMP_AGE_MS) await rm(path, { force: true })
+  } catch {
+    // Another writer renamed or removed the temp file before we checked it.
+  }
+}
 
 /**
  * Open one `per-record`-layout unit under `root`: the unit directory is
@@ -96,6 +110,9 @@ async function loadPerRecordState(descriptor: KvUnitDescriptor, dir: string): Pr
         const global = await readRecord(join(dir, entry.name), versions)
         if (global !== undefined) state.global = global
         return true
+      }
+      if (entry.isFile() && ATOMIC_TMP_RE.test(entry.name)) {
+        await sweepStaleTmpFile(join(dir, entry.name), Date.now())
       }
       return false
     }))).some(Boolean)
@@ -163,7 +180,12 @@ async function bootstrapLegacyUnit(descriptor: KvUnitDescriptor, dir: string, st
  */
 async function loadTableRecords(records: Map<string, unknown>, versions: readonly number[], dir: string): Promise<void> {
   const files = await readdir(dir, { withFileTypes: true })
+  const now = Date.now()
   const loaded = await Promise.all(files.map(async (file) => {
+    if (file.isFile() && ATOMIC_TMP_RE.test(file.name)) {
+      await sweepStaleTmpFile(join(dir, file.name), now)
+      return
+    }
     if (!file.name.endsWith('.json')) return
     const key = file.name.slice(0, -'.json'.length)
     if (!SAFE_KEY_RE.test(key)) return

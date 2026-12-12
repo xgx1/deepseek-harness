@@ -6,6 +6,7 @@
  * @module @deepseek-ai/dsh-session-persistence-turso
  */
 
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import type { Context } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type { Database } from '@tursodatabase/database'
@@ -45,12 +46,23 @@ import {
   validateStoredEvents,
 } from '@deepseek-ai/dsh-session-persistence'
 import { LiveBatch, LIVE_BATCH_MAX_DELAY_MS, LIVE_BATCH_MAX_EVENTS } from './live.ts'
-import { openDatabase, type JournalMode } from './schema.ts'
+import {
+  DEFAULT_CACHE_SIZE_KIB,
+  DEFAULT_MMAP_SIZE_BYTES,
+  openDatabase,
+  type JournalMode,
+} from './schema.ts'
 
-export type { JournalMode } from './schema.ts'
+export type { DatabaseOptions, JournalMode } from './schema.ts'
 
 /** Cordis plugin name. */
 export const name = 'session-persistence-turso'
+
+/** Prefix marking a base64-encoded zstd-compressed event JSON payload in the TEXT column. */
+export const ZSTD_EVENT_PREFIX = '\u0000zstd:'
+
+/** Default minimum serialized byte length above which an event row is transparently zstd-compressed. */
+export const DEFAULT_COMPRESS_THRESHOLD_BYTES = 4096
 
 /** Plugin configuration. */
 export interface Config {
@@ -61,12 +73,24 @@ export interface Config {
   path: string
   /** SQLite `journal_mode` pragma; `wal` (the default) suits local disks. */
   journalMode?: JournalMode
+  /** Positive SQLite `cache_size` budget in KiB (default 65536 = 64 MiB). */
+  cacheSizeKiB?: number
+  /** Non-negative SQLite `mmap_size` budget in bytes (default 268435456 = 256 MiB). */
+  mmapSizeBytes?: number
+  /**
+   * Minimum serialized JSON byte length at which individual event rows are
+   * zstd-compressed in the TEXT column; `0` disables compression (default 4096).
+   */
+  compressThresholdBytes?: number
 }
 
 /** Schemastery validator for {@link Config}. */
 export const Config: z<Config> = z.object({
   path: z.string().required(),
   journalMode: z.union(['wal', 'delete', 'truncate', 'persist'] as const).default('wal'),
+  cacheSizeKiB: z.natural().min(1).default(DEFAULT_CACHE_SIZE_KIB),
+  mmapSizeBytes: z.natural().default(DEFAULT_MMAP_SIZE_BYTES),
+  compressThresholdBytes: z.natural().default(DEFAULT_COMPRESS_THRESHOLD_BYTES),
 })
 
 /** One `sessions` row as read back. */
@@ -139,9 +163,15 @@ export class TursoSessionPersistence extends SessionPersistence {
    * @param ctx - the owning plugin context.
    * @param config - validated plugin configuration.
    */
+  private readonly compressThresholdBytes: number
+
   constructor(ctx: Context, public config: Config) {
     super(ctx)
-    this.ready = openDatabase(config.path, config.journalMode ?? 'wal')
+    this.compressThresholdBytes = config.compressThresholdBytes ?? DEFAULT_COMPRESS_THRESHOLD_BYTES
+    this.ready = openDatabase(config.path, config.journalMode ?? 'wal', {
+      cacheSizeKiB: config.cacheSizeKiB ?? DEFAULT_CACHE_SIZE_KIB,
+      mmapSizeBytes: config.mmapSizeBytes ?? DEFAULT_MMAP_SIZE_BYTES,
+    })
     // Mark the rejection handled: every operation re-awaits `ready`, so an open
     // failure still surfaces to each caller instead of crashing the process.
     this.ready.catch(() => {})
@@ -505,7 +535,7 @@ export class TursoSessionPersistence extends SessionPersistence {
   ): Promise<SessionEvent[]> {
     const { readEvents } = await this.statementsFor(db)
     const rows = await readEvents.all(id, offset, length ?? -1)
-    const events = rows.map(row => JSON.parse(storedEventText(row)) as SessionEvent)
+    const events = rows.map(row => decodeEventText(storedEventText(row)))
     return validateStoredEvents(header, events)
   }
 
@@ -522,7 +552,7 @@ export class TursoSessionPersistence extends SessionPersistence {
       await db.exec('BEGIN IMMEDIATE')
       try {
         await insertSession.run(id, JSON.stringify(stored.meta), stored.inheritedEventCount)
-        for (const event of batch) await insertEvent.run(id, event.seq, JSON.stringify(event))
+        for (const event of batch) await insertEvent.run(id, event.seq, encodeEventText(event, this.compressThresholdBytes))
         await bumpRevision.run(id)
         await db.exec('COMMIT')
       } catch (error: unknown) {
@@ -561,6 +591,21 @@ function requireInheritedCut(header: SessionHeader, inheritedEventCount: number 
     throw new Error('unseeded session header inherited event count must be 0')
   }
   return cut
+}
+
+/** Serialize one event row, transparently zstd-compressing payloads at or above `threshold` bytes. */
+function encodeEventText(event: SessionEvent, threshold: number): string {
+  const json = JSON.stringify(event)
+  if (threshold <= 0 || Buffer.byteLength(json) < threshold) return json
+  const compressed = ZSTD_EVENT_PREFIX + zstdCompressSync(json).toString('base64')
+  return compressed.length < json.length ? compressed : json
+}
+
+/** Decode one stored event row, supporting both legacy plain JSON and zstd-prefixed rows. */
+function decodeEventText(text: string): SessionEvent {
+  if (!text.startsWith(ZSTD_EVENT_PREFIX)) return JSON.parse(text) as SessionEvent
+  const inflated = zstdDecompressSync(Buffer.from(text.slice(ZSTD_EVENT_PREFIX.length), 'base64')).toString('utf8')
+  return JSON.parse(inflated) as SessionEvent
 }
 
 /** Parse a stored header column. */

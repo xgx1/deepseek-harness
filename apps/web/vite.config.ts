@@ -174,7 +174,7 @@ export default defineConfig({
     // The worker bootstrap holds its page at top-level await; Vite's default
     // `modules` target (es2020-era) rejects that syntax.
     target: 'es2022',
-    sourcemap: true,
+    sourcemap: process.env.DSH_NO_SOURCEMAP !== '1',
     rollupOptions: {
       input: {
         index: src('./index.html'),

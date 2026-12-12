@@ -297,6 +297,17 @@ function cursorBefore(offset: SessionLogOffset): SessionSeqCursor {
  * again and the new unit refolds the log; retained handles still fold new
  * events on demand using the original unit.
  */
+/** Optional runtime tuning for {@link SessionProjectionRegistry}. */
+export interface SessionProjectionConfig {
+  /**
+   * Trust persisted checkpoint rows whose `ver` matches the unit's `stateVersion`
+   * without repeating full Zod `stateSchema`/`viewSchema` parsing; falls back to
+   * full schema validation if folding or viewing throws.
+   * @default false
+   */
+  trustCachedVersion?: boolean
+}
+
 export class SessionProjectionRegistry extends Service {
   private readonly registrations = new Map<string, Registration>()
   /** Stable summary key set; dropped whenever the key table changes. */
@@ -309,8 +320,9 @@ export class SessionProjectionRegistry extends Service {
   /**
    * Create and install the registry as `ctx.sessionProjections`.
    * @param ctx - Cordis context that owns the service.
+   * @param config - optional projection registry settings.
    */
-  constructor(ctx: Context) {
+  constructor(ctx: Context, public readonly config: SessionProjectionConfig = {}) {
     super(ctx, 'sessionProjections')
     ctx.on('session/created', (session: Session) => {
       if (session.seq !== 0) return
@@ -709,8 +721,12 @@ export class SessionProjectionRegistry extends Service {
         continue
       }
       let state: unknown
+      let trusted = false
       if (cached !== undefined && cached.ver === def.stateVersion && cached.val === row.val) {
         state = cached.state
+      } else if (this.config.trustCachedVersion === true) {
+        state = row.val
+        trusted = true
       } else {
         try {
           state = def.stateSchema.parse(row.val)
@@ -718,7 +734,22 @@ export class SessionProjectionRegistry extends Service {
           continue
         }
       }
-      const view = def.wire.viewSchema.parse(def.wire.view(state))
+      let view: unknown
+      if (trusted) {
+        try {
+          view = def.wire.view(state)
+        } catch {
+          // Trusted cache row caused a view error; fall back to strict schema validation.
+          try {
+            state = def.stateSchema.parse(row.val)
+            view = def.wire.viewSchema.parse(def.wire.view(state))
+          } catch {
+            continue
+          }
+        }
+      } else {
+        view = def.wire.viewSchema.parse(def.wire.view(state))
+      }
       registration.parsedRows.set(row, { ver: def.stateVersion, val: row.val, state, view: { value: view } })
       values[def.key] = view
     }
@@ -780,10 +811,21 @@ export class SessionProjectionRegistry extends Service {
       const cachedRow = usable ? registration.parsedRows.get(row) : undefined
       const cacheHit = usable && cachedRow !== undefined && cachedRow.ver === def.stateVersion && cachedRow.val === row.val
       let parsedEntry: ParsedCheckpointRow | undefined = cacheHit ? cachedRow : undefined
+      const from = usable ? row.seq : beforeBase
+      const startIndex = from - baseSeq + 1
       let state: unknown
-      if (usable) {
+      let trustedSeed = false
+      // The row the trusted path seeded from, kept outside the branch so the catch can re-validate it.
+      let trustedRow: ProjectionCheckpointRow | undefined
+      if (usable && row !== undefined) {
         if (parsedEntry !== undefined) {
           state = parsedEntry.state
+        } else if (this.config.trustCachedVersion === true) {
+          state = row.val
+          trustedSeed = true
+          trustedRow = row
+          parsedEntry = { ver: def.stateVersion, val: row.val, state }
+          registration.parsedRows.set(row, parsedEntry)
         } else {
           state = def.stateSchema.parse(row.val)
           parsedEntry = { ver: def.stateVersion, val: row.val, state }
@@ -792,25 +834,57 @@ export class SessionProjectionRegistry extends Service {
       } else {
         state = def.init(header, inheritedEventCount)
       }
-      const from = usable ? row.seq : beforeBase
-      const startIndex = from - baseSeq + 1
-      const seedState = state
-      for (let index = startIndex; index < events.length; index++) {
-        const event = events[index]
-        const expectedSeq = SessionSeq(baseSeq + index)
-        if (event === undefined || event.seq !== expectedSeq) {
-          throw new Error(`session projection ${JSON.stringify(def.key)} cannot restore across missing seq ${String(expectedSeq)}`)
-        }
-        state = def.apply(state, event)
-      }
-      if (def.wire !== undefined) {
-        if (parsedEntry !== undefined && Object.is(state, seedState)) {
-          if (parsedEntry.view === undefined) {
-            parsedEntry.view = { value: def.wire.viewSchema.parse(def.wire.view(state)) }
+      const foldSuffix = (initial: unknown): unknown => {
+        let next = initial
+        for (let index = startIndex; index < events.length; index++) {
+          const event = events[index]
+          const expectedSeq = SessionSeq(baseSeq + index)
+          if (event === undefined || event.seq !== expectedSeq) {
+            throw new Error(`session projection ${JSON.stringify(def.key)} cannot restore across missing seq ${String(expectedSeq)}`)
           }
-          values[def.key] = parsedEntry.view.value
-        } else {
-          values[def.key] = def.wire.viewSchema.parse(def.wire.view(state))
+          next = def.apply(next, event)
+        }
+        return next
+      }
+      const seedState = state
+      if (trustedSeed) {
+        try {
+          state = foldSuffix(seedState)
+          if (def.wire !== undefined) {
+            if (parsedEntry !== undefined && Object.is(state, seedState)) {
+              if (parsedEntry.view === undefined) {
+                parsedEntry.view = { value: def.wire.view(state) }
+              }
+              values[def.key] = parsedEntry.view.value
+            } else {
+              values[def.key] = def.wire.view(state)
+            }
+          }
+        } catch {
+          // Trusted cache row failed during fold or view; re-run with full schema validation.
+          const validated = def.stateSchema.parse(trustedRow?.val)
+          state = foldSuffix(validated)
+          if (trustedRow !== undefined) {
+            parsedEntry = { ver: def.stateVersion, val: trustedRow.val, state: validated }
+            registration.parsedRows.set(trustedRow, parsedEntry)
+          }
+          if (def.wire !== undefined) {
+            const view = def.wire.viewSchema.parse(def.wire.view(state))
+            if (Object.is(state, validated) && parsedEntry !== undefined) parsedEntry.view = { value: view }
+            values[def.key] = view
+          }
+        }
+      } else {
+        state = foldSuffix(seedState)
+        if (def.wire !== undefined) {
+          if (parsedEntry !== undefined && Object.is(state, seedState)) {
+            if (parsedEntry.view === undefined) {
+              parsedEntry.view = { value: def.wire.viewSchema.parse(def.wire.view(state)) }
+            }
+            values[def.key] = parsedEntry.view.value
+          } else {
+            values[def.key] = def.wire.viewSchema.parse(def.wire.view(state))
+          }
         }
       }
       refreshed[def.key] = { ver: def.stateVersion, seq: endSeq, val: state }

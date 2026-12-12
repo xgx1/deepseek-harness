@@ -962,6 +962,31 @@ describe('dsh-tool-skill', () => {
     await ctx.plugin(SkillFileSystem, { dshHome: join(home, '.dsh'), agentsHome: join(home, '.agents'), watch: false })
 
     await expect(ctx.plugin(toolSkill, { catalogDescriptionMaxLength: 2 })).rejects.toThrow('greater than or equal to 3')
+    await expect(ctx.plugin(toolSkill, { compactCatalog: true, compactDescriptionMaxLength: 2 })).rejects.toThrow('greater than or equal to 3')
+  })
+
+  it('renders a compact skill catalog that shrinks large catalogs while keeping skill names intact', async () => {
+    const home = await tempDir('tool-compact-catalog')
+    const longDesc = 'A very detailed skill description explaining every workflow phase, edge case, and troubleshooting instruction in prose.'
+    const fullCtx = await setup(home, { compactCatalog: false })
+    const compactCtx = await setup(home, { compactCatalog: true, compactDescriptionMaxLength: 40 })
+    for (let i = 0; i < 40; i++) {
+      const skill = { name: `skill-${i}`, description: `${longDesc} (#${i})`, source: 'runtime' as const, content: 'body' }
+      fullCtx.skills.register(skill)
+      compactCtx.skills.register(skill)
+    }
+    const fullSession = await createUnpublishedSession(fullCtx, { id: brandString<SessionId>('tool-compact-full') })
+    const compactSession = await createUnpublishedSession(compactCtx, { id: brandString<SessionId>('tool-compact-slim') })
+    openMessageTurn(fullSession)
+    openMessageTurn(compactSession)
+    await fireStep(fullCtx, sessionAgent(fullSession), 1, 1)
+    await fireStep(compactCtx, sessionAgent(compactSession), 1, 1)
+
+    const fullText = JSON.stringify(catalogMessages(fullSession)[0]?.data.content ?? '')
+    const compactText = JSON.stringify(catalogMessages(compactSession)[0]?.data.content ?? '')
+    expect(compactText).toContain('skill-0: ')
+    expect(compactText).not.toContain('- `skill-0`:')
+    expect(compactText.length).toBeLessThan(fullText.length * 0.55)
   })
 
   it('loads a skill for the calling agent cwd', async () => {

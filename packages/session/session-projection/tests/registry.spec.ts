@@ -1068,4 +1068,57 @@ describe('SessionProjectionRegistry drive', () => {
       [session, 'test/marks', { marks: ['b'] }, second.seq],
     ])
   })
+
+  it('trustCachedVersion skips redundant Zod parsing on version-matched rows and falls back if corrupted', async () => {
+    const ctx = new Context()
+    await ctx.plugin(MemorySessionDataService)
+    await ctx.plugin(SessionProjectionRegistry, { trustCachedVersion: true })
+    const stateParseSpy = vi.spyOn(marksViewSchema.nullable(), 'parse')
+    const baseUnit = marksUnit()
+    const spiedStateSchema = { parse: vi.fn((v: unknown) => baseUnit.stateSchema.parse(v)) }
+    const spiedViewSchema = { parse: vi.fn((v: unknown) => baseUnit.wire.viewSchema.parse(v)) }
+    await ctx.sessionProjections.register({
+      ...baseUnit,
+      stateSchema: spiedStateSchema as unknown as typeof baseUnit.stateSchema,
+      wire: {
+        ...baseUnit.wire,
+        viewSchema: spiedViewSchema as unknown as typeof baseUnit.wire.viewSchema,
+      },
+    })
+
+    const checkpoint = { 'test/marks': { ver: 1, seq: SessionSeq(0), val: { marks: ['fast'] } } }
+    const viewed = ctx.sessionProjections.viewCheckpoint(checkpoint)
+    expect(viewed).toEqual({ 'test/marks': { marks: ['fast'] } })
+    expect(spiedStateSchema.parse).not.toHaveBeenCalled()
+    expect(spiedViewSchema.parse).not.toHaveBeenCalled()
+
+    const restored = ctx.sessionProjections.restore(
+      checkpoint,
+      [{ type: 'test/mark', seq: SessionSeq(1), time: 1, data: { marks: ['fast', 'next'] } }],
+      SessionLogOffset(1),
+      RESTORE_HEADER,
+      SessionLogOffset(0),
+    )
+    expect(restored.snapshot).toEqual({ asOfSeq: 1, values: { 'test/marks': { marks: ['fast', 'next'] } } })
+    expect(spiedStateSchema.parse).not.toHaveBeenCalled()
+
+    // A malformed cached payload that causes view/apply to fail falls back to strict schema validation.
+    const throwingViewUnit = {
+      ...baseUnit,
+      key: 'test/stable-view' as const,
+      stateSchema: spiedStateSchema as unknown as typeof baseUnit.stateSchema,
+      wire: {
+        viewSchema: spiedViewSchema as unknown as typeof baseUnit.wire.viewSchema,
+        view: (state: MarksState) => {
+          if (state !== null && !Array.isArray(state.marks)) throw new TypeError('corrupt marks')
+          return state ?? { marks: [] }
+        },
+      },
+    }
+    await ctx.sessionProjections.register(throwingViewUnit)
+    const badCheckpoint = { 'test/stable-view': { ver: 1, seq: SessionSeq(0), val: { marks: 123 } } }
+    expect(ctx.sessionProjections.viewCheckpoint(badCheckpoint)).toEqual({})
+    expect(spiedStateSchema.parse).toHaveBeenCalledTimes(1)
+    stateParseSpy.mockRestore()
+  })
 })

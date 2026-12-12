@@ -28,6 +28,7 @@ export const name = 'tool-skill'
 export const inject = ['agents', 'tools', 'skills', 'workingDirectory']
 
 const DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH = 500
+const DEFAULT_COMPACT_DESCRIPTION_MAX_LENGTH = 60
 /**
  * Durable provider and item records for one published session skill catalog. The catalog is a
  * `catalog`-form context, so it records the entries it published beside the
@@ -68,12 +69,18 @@ export interface Config {
   catalogDescriptionMaxLength?: number
   /** Exact skill names omitted from this tool's catalog, named loads and user invocations. */
   excludedSkills?: string[]
+  /** Render `<available_skills>` in a compact single-line format with short summaries. */
+  compactCatalog?: boolean
+  /** Maximum normalized description length when `compactCatalog` is enabled; minimum 3. */
+  compactDescriptionMaxLength?: number
 }
 
 /** Validate and default the model-facing skill catalog configuration. */
 export const Config: z<Config> = z.object({
   catalogDescriptionMaxLength: z.number().default(DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH),
   excludedSkills: z.array(z.string()).default([]),
+  compactCatalog: z.boolean().default(false),
+  compactDescriptionMaxLength: z.number().default(DEFAULT_COMPACT_DESCRIPTION_MAX_LENGTH),
 })
 
 /**
@@ -85,6 +92,10 @@ export const Config: z<Config> = z.object({
 export function apply(ctx: Context, config: Config = {}): void {
   const catalogDescriptionMaxLength = config.catalogDescriptionMaxLength ?? DEFAULT_CATALOG_DESCRIPTION_MAX_LENGTH
   assertPositiveInteger('catalogDescriptionMaxLength', catalogDescriptionMaxLength, 3)
+  const compactCatalog = config.compactCatalog === true
+  const compactDescriptionMaxLength = config.compactDescriptionMaxLength ?? DEFAULT_COMPACT_DESCRIPTION_MAX_LENGTH
+  assertPositiveInteger('compactDescriptionMaxLength', compactDescriptionMaxLength, 3)
+  const descriptionMaxLength = compactCatalog ? compactDescriptionMaxLength : catalogDescriptionMaxLength
 
   const excludedSkills = new Set(config.excludedSkills)
   for (const name of excludedSkills) {
@@ -237,7 +248,7 @@ export function apply(ctx: Context, config: Config = {}): void {
     const snapshot = await ctx.skills.snapshot(await lookupFor(agent, signal))
     signal.throwIfAborted()
     const skills = snapshot.skills.filter(skill => isModelInvocable(skill) && !excludedSkills.has(skill.name))
-    const entries = catalogSourceEntries(skills, catalogDescriptionMaxLength)
+    const entries = catalogSourceEntries(skills, descriptionMaxLength)
     const incomplete = !snapshot.complete
     const digest = digestCatalogEntries(entries, incomplete)
     const history = catalogHistory(agent)
@@ -254,8 +265,8 @@ export function apply(ctx: Context, config: Config = {}): void {
         : { ...decision, messages: decision.messages.filter(message => message.id !== existing.message.id) }
     }
     const catalog = history.published
-      ? renderCatalogUpdate(entries, incomplete)
-      : renderCatalogMessage(entries, incomplete)
+      ? renderCatalogUpdate(entries, incomplete, compactCatalog)
+      : renderCatalogMessage(entries, incomplete, compactCatalog)
     return {
       ...decision,
       messages: existing === undefined
@@ -265,7 +276,11 @@ export function apply(ctx: Context, config: Config = {}): void {
   })
 }
 
-function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete: boolean): UserMessage {
+function renderCatalogMessage(
+  entries: SkillCatalogSource['entries'],
+  incomplete: boolean,
+  compact = false,
+): UserMessage {
   return createUserMessage({
     content: [{
       type: 'text',
@@ -276,7 +291,7 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
           : '技能是一组可复用的任务专用说明。本会话可用的技能如下：',
         '',
         '<available_skills>',
-        ...renderCatalogEntries(entries),
+        ...renderCatalogEntries(entries, compact),
         '</available_skills>',
         '',
         ...incomplete ? [incompleteCatalogNotice(), ''] : [],
@@ -296,7 +311,11 @@ function renderCatalogMessage(entries: SkillCatalogSource['entries'], incomplete
   })
 }
 
-function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete: boolean): UserMessage {
+function renderCatalogUpdate(
+  entries: SkillCatalogSource['entries'],
+  incomplete: boolean,
+  compact = false,
+): UserMessage {
   const availability = entries.length === 0
     ? [
       incomplete
@@ -318,7 +337,7 @@ function renderCatalogUpdate(entries: SkillCatalogSource['entries'], incomplete:
           : 'The available skill catalog changed. This complete catalog replaces every earlier available-skills list in this session:',
         '',
         '<available_skills>',
-        ...renderCatalogEntries(entries),
+        ...renderCatalogEntries(entries, compact),
         '</available_skills>',
         '',
         ...incomplete ? [incompleteCatalogNotice(), ''] : [],
@@ -346,8 +365,12 @@ function incompleteCatalogNotice(): string {
  * is applied here and never stored. Names are `isSkillName`-validated and carry
  * no escapable character.
  */
-function renderCatalogEntries(entries: SkillCatalogSource['entries']): string[] {
-  return entries.map(entry => `- \`${entry.name}\`: ${escapeText(entry.description)}`)
+function renderCatalogEntries(entries: SkillCatalogSource['entries'], compact = false): string[] {
+  if (!compact) return entries.map(entry => `- \`${entry.name}\`: ${escapeText(entry.description)}`)
+  return entries.map((entry) => {
+    const summary = escapeText(entry.description)
+    return summary.length === 0 ? entry.name : `${entry.name}: ${summary}`
+  })
 }
 
 /**
