@@ -186,6 +186,108 @@ describe('SessionController subagent catalog', () => {
     expect(result).toMatchObject({ kind: 'sequenced', asOfSeq: 0, values: { subagentCatalog: [{ id: CHILD, createdAt: 8, mode: 'one-shot' }] } })
   })
 
+  it('announces nothing for a Session attached only to be read', async () => {
+    const { ctx } = await bench()
+    const added = vi.fn()
+    const removed = vi.fn()
+    ctx.on('api-session/added', added)
+    ctx.on('api-session/removed', removed)
+    const id = brandString<SessionId>('read-only')
+    const data = await ctx.sessionData.create(buildSessionHeader(id, { cwd: '/workspace' }))
+    const session = prepareStoredSession(ctx, data, { mode: 'create' })
+    await data.flush()
+    try {
+      // A cold-history read announces the Session, serves its opening, and
+      // detaches again inside one request: the row it already listed never
+      // changed, so neither edge reaches a Client.
+      const detach = ctx.sessions.enter(session)
+      ctx.sessions.announce(session)
+      detach()
+      expect(added).not.toHaveBeenCalled()
+      expect(removed).not.toHaveBeenCalled()
+    } finally {
+      await data.close()
+    }
+  })
+
+  it('announces a live Agent Session and its availability, not the read that preceded it', async () => {
+    const { ctx } = await bench()
+    const added: boolean[] = []
+    const removed: SessionId[] = []
+    ctx.on('api-session/added', (summary) => { added.push(summary.agentAvailable) })
+    ctx.on('api-session/removed', (sessionId) => { removed.push(sessionId) })
+    const id = brandString<SessionId>('agent-live')
+    const data = await ctx.sessionData.create(buildSessionHeader(id, { cwd: '/workspace' }))
+    const session = prepareStoredSession(ctx, data, { mode: 'create' })
+    await data.flush()
+    let detach = (): void => {}
+    try {
+      detach = ctx.sessions.enter(session)
+      ctx.sessions.announce(session)
+      // The Agent-created edge is the announcement a Client cannot derive from
+      // its own list rows, and the Agent disposal keeps the row with its
+      // availability lowered instead of retiring it.
+      const disposeAgent = ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
+      await disposeAgent
+      expect(added).toEqual([true])
+      expect(removed).toEqual([])
+      await disposeAgent()
+      expect(added).toEqual([true, false])
+      // An idle Session leaving the registry is churn over a durable row, not a
+      // departure: nothing is announced.
+      detach()
+      detach = () => {}
+      expect(removed).toEqual([])
+    } finally {
+      detach()
+      await data.close()
+    }
+  })
+
+  it('announces the departure of a Session disposed under a live Agent', async () => {
+    const { ctx } = await bench()
+    const removed: SessionId[] = []
+    ctx.on('api-session/removed', (sessionId) => { removed.push(sessionId) })
+    const id = brandString<SessionId>('agent-outlived')
+    const data = await ctx.sessionData.create(buildSessionHeader(id, { cwd: '/workspace' }))
+    const session = prepareStoredSession(ctx, data, { mode: 'create' })
+    await data.flush()
+    try {
+      const detach = ctx.sessions.enter(session)
+      ctx.sessions.announce(session)
+      const disposeAgent = ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
+      await disposeAgent
+      detach()
+      expect(removed).toEqual([session.id])
+      await disposeAgent()
+    } finally {
+      await data.close()
+    }
+  })
+
+  it('restates a Session that attaches under an Agent it already has', async () => {
+    const { ctx } = await bench()
+    const added: boolean[] = []
+    ctx.on('api-session/added', (summary) => { added.push(summary.agentAvailable) })
+    const id = brandString<SessionId>('agent-first')
+    const data = await ctx.sessionData.create(buildSessionHeader(id, { cwd: '/workspace' }))
+    const session = prepareStoredSession(ctx, data, { mode: 'create' })
+    await data.flush()
+    let detach = (): void => {}
+    try {
+      detach = ctx.sessions.enter(session)
+      // An Agent registered before publication announces the row itself, and the
+      // attach restates the same visibility rather than staying silent.
+      const disposeAgent = ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
+      await disposeAgent
+      ctx.sessions.announce(session)
+      expect(added).toEqual([true, true])
+    } finally {
+      detach()
+      await data.close()
+    }
+  })
+
   it('does not republish a Session when its Agent outlives the Session registration', async () => {
     const { ctx } = await bench()
     // Entering without announce() is the lifecycle precondition under test: only a published Session can notify the catalog.

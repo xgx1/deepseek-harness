@@ -131,13 +131,27 @@ export function selectCompactableRange(
   // oxlint-disable-next-line typescript/no-non-null-assertion
   const firstIdx = systemHead(session, surfaceNodes[0]!) === undefined ? 0 : 1
 
-  let accumulated = 0
-  let keepFromIdx = pricedNodes.length
-  for (let index = pricedNodes.length - 1; index >= 0; index -= 1) {
-    // oxlint-disable-next-line typescript/no-non-null-assertion
-    accumulated += pricedNodes[index]!.tokens
-    keepFromIdx = index
-    if (accumulated >= retainTokens) break
+  /** Surface index that starts the retained tail for one tail budget. */
+  const tailStartIdx = (retain: number): number => {
+    let accumulated = 0
+    let start = pricedNodes.length
+    for (let cursor = pricedNodes.length - 1; cursor >= 0; cursor -= 1) {
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      accumulated += pricedNodes[cursor]!.tokens
+      start = cursor
+      if (accumulated >= retain) break
+    }
+    return start
+  }
+  let keepFromIdx = tailStartIdx(retainTokens)
+  // An oversized trailing tool result can consume the whole retain budget, so a
+  // pressure trigger waits for an overflow to rewrite it. Retain that result
+  // alone, which keeps the pair intact because it is the last unit.
+  if (keepFromIdx <= firstIdx && retainTokens > 0
+    // Same existing Session history read as systemHead; migration deferred.
+    // oxlint-disable-next-line typescript/no-non-null-assertion, typescript/no-deprecated
+    && session.eventAt(surfaceNodes[pricedNodes.length - 1]!)?.type === 'tool/result') {
+    keepFromIdx = tailStartIdx(0)
   }
   if (keepFromIdx <= firstIdx) return null
 

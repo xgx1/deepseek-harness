@@ -5,7 +5,7 @@ import { Context, Service } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import { errorChain, type MessageSource } from '@deepseek-ai/dsh-llm'
 import type {} from '@deepseek-ai/dsh-client-file-upload'
-import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { Session, SessionId } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import type { SessionObservation } from '@deepseek-ai/dsh-session-query'
 import { Remote, RemoteError, TypertRemoteService, principalOf } from '@deepseek-ai/dsh-typert-protocol'
@@ -163,15 +163,31 @@ export class SessionController extends TypertRemoteService {
     // answer the Workspace registry's archive-admission events.
     ctx.plugin(ArchivedSessionGate)
 
-    ctx.on('session/created', (session) => {
+    // A Session attached only to be read — a cold-history open, a projection
+    // read, a listing prime — enters and leaves the live registry inside one
+    // request, and an idle Session leaves again once its Agent is gone. Both are
+    // registry churn over a durable row that never changed. Announcing those
+    // edges retires the row a Client still lists, and the Client turns its own
+    // `api-session/removed` into a permanent `removed` state on the resident
+    // Session, which locks the composer of a Session the Host resumes on the next
+    // prompt. Only the transitions a Client cannot derive from its list rows are
+    // announced: an Agent appearing or disappearing, and a Session vanishing
+    // under a live Agent.
+    const publishSessionVisibility = (session: Session): void => {
       ctx.emit('api-session/added', this.listState.summaryFor(session))
+    }
+    ctx.on('session/created', (session) => {
+      // The Agent relays below announce every Session a Client can act on.
+      if (ctx.agents.get(session.id) === undefined) return
+      publishSessionVisibility(session)
     })
     ctx.on('session/disposed', (session) => {
+      if (ctx.agents.get(session.id) === undefined) return
       ctx.emit('api-session/removed', session.id)
     })
     const publishAgentAvailability = ({ agent }: { agent: Agent }): undefined => {
       if (ctx.sessions.get(agent.id) === agent.session) {
-        ctx.emit('api-session/added', this.listState.summaryFor(agent.session))
+        publishSessionVisibility(agent.session)
       }
     }
     ctx.on('agent/created', publishAgentAvailability)
