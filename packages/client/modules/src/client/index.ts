@@ -35,7 +35,7 @@ export type {
  * Build the live module system from the HTML facade's materialized modules bundle.
  * @param target - Stable registration facade whose pending queue becomes the live sink.
  * @param bootstrapModule - This bundle's id and already-materialized exports.
- * @param options - Raw boot graph, delivered manifests, and optional bundle transport.
+ * @param options - Raw boot graph, delivered manifests, and optional bundle transport and failure observer.
  * @returns The created module system.
  */
 export function createClientModuleSystem(
@@ -50,6 +50,7 @@ export function createClientModuleSystem(
     bootstrapModule,
     ...(options.loadBundle === undefined ? {} : { loadBundle: options.loadBundle }),
     ...(options.resolveAsset === undefined ? {} : { resolveAsset: options.resolveAsset }),
+    ...(options.onBundleUnavailable === undefined ? {} : { onBundleUnavailable: options.onBundleUnavailable }),
   })
 }
 

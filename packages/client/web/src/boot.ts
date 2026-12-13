@@ -16,8 +16,19 @@ import { getStaticModules } from './seed.ts'
 import { installWindowDragRecall } from './window-drag/recall.ts'
 import './base.css'
 
-/** Module transport hook replaced by jsdom tests. */
-export type BootSeams = Pick<ClientModuleCreateOptions, 'loadBundle' | 'resolveAsset'>
+/** Module transport hook replaced by jsdom tests, plus the document actions the stale-boot recovery performs. */
+export type BootSeams = Pick<ClientModuleCreateOptions, 'loadBundle' | 'resolveAsset'> & {
+  /** Document reload of the stale-boot recovery; jsdom tests replace it because navigation is unavailable. */
+  reload?: () => void
+  /** Tab-scoped guard storage of the stale-boot recovery; defaults to `globalThis.sessionStorage`. */
+  sessionStorage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+}
+
+/** Tab-scoped key naming the boot-graph revision whose stale-document reload this tab already attempted. */
+const STALE_BOOT_GUARD = 'dsh-client-web:stale-boot-reload'
+
+/** Default stale-boot recovery: re-fetch the document, whose boot graph names the revisions the Host serves. */
+const reloadDocument = (): void => { globalThis.location.reload() }
 
 /** Browser boot entry consumed by `apps/web`. */
 export class AppWebEntry {
@@ -27,6 +38,7 @@ export class AppWebEntry {
   private ctx: Context | undefined
   private stopDragRecall: (() => void) | undefined
   private modules: ClientModuleSystem | undefined
+  private booting = false
   private manifest!: BootManifest
 
   /**
@@ -70,12 +82,16 @@ export class AppWebEntry {
       const transport = (globalThis as {
         __DSH_TRANSPORT__?: Pick<ClientModuleCreateOptions, 'loadBundle' | 'resolveAsset'>
       }).__DSH_TRANSPORT__
+      this.booting = true
       const modules = moduleLoader.create({
         boot: win.__DSH_BOOT__,
         staticModules: getStaticModules(),
         ...transport?.loadBundle === undefined ? {} : { loadBundle: transport.loadBundle },
         ...transport?.resolveAsset === undefined ? {} : { resolveAsset: transport.resolveAsset },
-        ...this.seams,
+        // A script this document cannot fetch is the one trace a boot graph with stale revisions leaves.
+        onBundleUnavailable: () => { this.recoverStaleBoot() },
+        ...this.seams?.loadBundle === undefined ? {} : { loadBundle: this.seams.loadBundle },
+        ...this.seams?.resolveAsset === undefined ? {} : { resolveAsset: this.seams.resolveAsset },
       })
       this.modules = modules
       this.manifest = modules.manifest
@@ -94,6 +110,9 @@ export class AppWebEntry {
           if (state !== 'failed') this.page.setState(name, state)
         },
       })
+      // The document's revisions activated the whole tree: its guard no longer describes this tab.
+      this.booting = false
+      this.clearStaleBootGuard()
       // The shell owns the one watcher that keeps Electron's window drag rects in
       // step with the rows that own them (electron#32341), so no chrome row has to
       // know that trap. It installs before the first mount, so the surface the
@@ -121,6 +140,36 @@ export class AppWebEntry {
       } finally {
         this.page.dispose()
       }
+    }
+  }
+
+  /**
+   * Recover a document whose revisions the Host no longer serves. A boot document names the revisions of the graph
+   * that composed it, and after a rebuild the Host answers any older revision with 404, so the first script this
+   * document cannot fetch means its own revisions are stale — and only a re-fetched document names the current
+   * ones. One attempt per boot-graph revision in this tab: a bundle that is genuinely missing reports its boot
+   * failure instead of reloading the tab again. A failure after the boot audit settles belongs to one feature (a
+   * lazy chunk, an HMR replacement), and that costs the feature, not the page.
+   */
+  private recoverStaleBoot(): void {
+    if (!this.booting) return
+    try {
+      const guard = this.seams?.sessionStorage ?? globalThis.sessionStorage
+      if (guard.getItem(STALE_BOOT_GUARD) === this.manifest.rev) return
+      guard.setItem(STALE_BOOT_GUARD, this.manifest.rev)
+      const reload = this.seams?.reload ?? reloadDocument
+      reload()
+    } catch (_unavailableGuard) {
+      // Storage a carrier denies cannot bound the attempt, and an unbounded reload loop hides the failure.
+    }
+  }
+
+  /** The document's revisions activated every entry, so a later boot in this tab may attempt its own recovery. */
+  private clearStaleBootGuard(): void {
+    try {
+      (this.seams?.sessionStorage ?? globalThis.sessionStorage).removeItem(STALE_BOOT_GUARD)
+    } catch (_unavailableGuard) {
+      // A carrier that denies storage keeps no guard to clear.
     }
   }
 

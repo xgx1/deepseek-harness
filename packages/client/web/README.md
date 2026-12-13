@@ -41,6 +41,8 @@ Boot runs in two stages: the module stage adopts the parser-loaded bootstrap bat
 
 The boot page uses plain DOM and local CSS, so bundle and plugin-activation failures remain visible: it shows one spinner node whose CSS arc grows as entries activate. The spinner and its animation phase persist until the full UI replaces the boot page. When a required plugin fails import or activation, the page names every inactive plugin with the reason (missing service, import failure, or activation error) and marks the required ones, instead of a blank page. An optional plugin's failure appears in one console warning and does not stop the application. The console contains the original import error.
 
+A boot document carries the revisions of the graph that composed it, and the Host answers any older revision with 404, so the first bundle script this document cannot fetch means its own revisions are stale: the shell reloads the document once per boot-graph revision, which re-fetches the graph and with it the current revisions. The guard lives in the tab's `sessionStorage`, so a bundle that is genuinely missing reports its boot failure on the second attempt instead of reloading again, and a carrier that denies storage reports the failure without attempting a reload. A bundle failure after the boot audit settles belongs to one feature — a lazy chunk or an HMR replacement — and costs that feature, never the page.
+
 <a id="the-shared-module-table"></a>
 ### The shared module table
 

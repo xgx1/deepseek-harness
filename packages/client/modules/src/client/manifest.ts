@@ -427,6 +427,14 @@ export function readRelease(wire: unknown): WebBootRelease | undefined {
 /** Registration face of one shared browser artifact manifest. */
 export type ClientBundleRegistration = DshClientModuleManifest
 
+/**
+ * Observe one script the Host could not serve: a bundle, a package-local chunk, or an initial combo that a stale
+ * page still requests under a revision the Host no longer advertises. The module system retries and falls back on
+ * its own; recovering the document that carries the revision is the shell's decision, so this reports and nothing
+ * more. A listener that throws is not reported: the transport failure it observed stays the import's failure.
+ */
+export type ClientBundleUnavailableListener = (url: string) => void
+
 /** Inputs passed by the web entry when it creates the client module system. */
 export interface ClientModuleCreateOptions {
   /** Raw Host-injected boot graph; the modules bundle owns validation and projection. */
@@ -437,6 +445,8 @@ export interface ClientModuleCreateOptions {
   loadBundle?: (url: string) => Promise<void>
   /** Package-asset reference hook behind {@link ClientBundleRequire.asset}. Defaults to returning the reference. */
   resolveAsset?: (reference: string) => string
+  /** Observes every script the Host could not serve, before the module system retries or falls back. */
+  onBundleUnavailable?: ClientBundleUnavailableListener
 }
 
 /** The modules bundle after its factory has been materialized by the HTML bootstrap facade. */
@@ -576,4 +586,6 @@ export interface ClientModuleSystemOptions {
   loadBundle?: (url: string) => Promise<void>
   /** Package-asset reference hook behind {@link ClientBundleRequire.asset}. Defaults to returning the reference. */
   resolveAsset?: (reference: string) => string
+  /** Observes every script the Host could not serve; see {@link ClientBundleUnavailableListener}. */
+  onBundleUnavailable?: ClientBundleUnavailableListener
 }

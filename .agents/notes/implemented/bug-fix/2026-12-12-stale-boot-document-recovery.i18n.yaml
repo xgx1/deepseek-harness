@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-12-stale-boot-document-recovery.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-12-stale-boot-document-recovery.md
+/agent-note-a-boot-document-whose-revisions-are-gone-recovers-by-reloading-once:
+  en: 7b4a8275ab074456
+  zh: 5b512c782d00fae8
+/agent-note-a-boot-document-whose-revisions-are-gone-recovers-by-reloading-once/problem:
+  en: 0f6fcdadfbeb53cf
+  zh: 6782da5954e03134
+/agent-note-a-boot-document-whose-revisions-are-gone-recovers-by-reloading-once/decision:
+  en: cabcef6a426fdf90
+  zh: 6003c285e8c308ca
+/agent-note-a-boot-document-whose-revisions-are-gone-recovers-by-reloading-once/alternatives-considered:
+  en: 7fe5bf7af3e4a1c8
+  zh: d47a87f2c43dda9f
+/agent-note-a-boot-document-whose-revisions-are-gone-recovers-by-reloading-once/consequences:
+  en: 6304127bad333e66
+  zh: 5334d34d10ca6ff3
