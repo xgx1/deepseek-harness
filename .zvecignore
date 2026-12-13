@@ -1,0 +1,21 @@
+# zvec-grep exclusion rules (pass via --ignore-file .zvecignore; note zg 0.3.0 auto-reads .gitignore/.ignore/.rgignore)
+.git/
+.zvec-grep/
+node_modules/
+dist/
+dist-exe/
+lib/
+target/
+coverage/
+.cache/
+.scratch/
+snapshots/
+worktrees/
+.worktrees/
+*.map
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.tsbuildinfo
+*.heapsnapshot

@@ -11,8 +11,8 @@ import { PackageRealms } from './isolated-realms.ts'
 import { MainScriptRealm } from './main-realm.ts'
 import { notifySubscribers } from './notify.ts'
 import type {
-  BootManifest, BootModuleRow, ClientAsyncRequireOptions, ClientBundleRegistration, ClientBundleRequire, ClientModuleLoader,
-  ClientModuleRecord, ClientModuleSystemOptions,
+  BootManifest, BootModuleRow, ClientAsyncRequireOptions, ClientBundleRegistration, ClientBundleRequire,
+  ClientBundleUnavailableListener, ClientModuleLoader, ClientModuleRecord, ClientModuleSystemOptions,
 } from './manifest.ts'
 
 /** Replace the rev query while preserving absolute, protocol-relative, or path-relative form. */
@@ -157,6 +157,8 @@ export class ClientModuleSystem implements ClientModuleLoader {
   private readonly failedBundleUrls = new Set<string>()
   /** Every URL whose script has executed once; a batch among them is never requested again. */
   private readonly executedBundleUrls = new Set<string>()
+  /** Carrier-supplied observer of scripts the Host could not serve. */
+  private readonly onBundleUnavailable: ClientBundleUnavailableListener | undefined
 
   /**
    * Build the module system over the parsed boot rows.
@@ -179,6 +181,7 @@ export class ClientModuleSystem implements ClientModuleLoader {
       prune: (roots) => { this.prune(roots) },
     })
     this.resolveAsset = options.resolveAsset ?? (reference => reference)
+    this.onBundleUnavailable = options.onBundleUnavailable
 
     for (const row of options.manifest.modules) {
       this.graphRows.set(row.id, row)
@@ -309,16 +312,33 @@ export class ClientModuleSystem implements ClientModuleLoader {
     }
   }
 
-  /** Run one shared script transport per URL. */
+  /** Run one shared script transport per URL, reporting a URL the Host could not serve before its import fails. */
   private loadShared(url: string, row: BootModuleRow): Promise<void> {
     let transport = this.pendingArrival.get(url)
     if (transport === undefined) {
       transport = this.packageRealms.execute(row, url)
         .then(() => { this.executedBundleUrls.add(url) })
+        .catch((error: unknown) => {
+          this.reportBundleUnavailable(url)
+          throw error
+        })
         .finally(() => { this.pendingArrival.delete(url) })
       this.pendingArrival.set(url, transport)
     }
     return transport
+  }
+
+  /**
+   * Hand one unserved URL to the carrier's observer. The listener recovers a stale document, which is a page-level
+   * decision outside the module table; its own failure must not replace the transport failure being reported.
+   * @param url - the script URL whose transport rejected.
+   */
+  private reportBundleUnavailable(url: string): void {
+    try {
+      this.onBundleUnavailable?.(url)
+    } catch (_listenerFailed) {
+      // The import reports the transport failure; a recovery attempt is best-effort and keeps no second report.
+    }
   }
 
   /** Dependencies and transport retries can outlast the graph row that requested them. */

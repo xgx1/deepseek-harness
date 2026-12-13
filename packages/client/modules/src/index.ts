@@ -676,9 +676,15 @@ export class ClientModuleRegistry extends Service {
   private readonly graphListeners = new Set<() => void>()
   private readonly dirty = new Set<string>()
   private responses = new Map<string, LazyResponse>()
-  private batchResponses = new Map<string, LazyResponse>()
-  /** One prior graph generation covers a request racing the HMR recomposition that replaced its URL. */
-  private previousBatchResponses = new Map<string, LazyResponse>()
+  /** Advertised responses of the graph this service serves: its batches and its one-resource rows. */
+  private advertised = new Map<string, LazyResponse>()
+  /**
+   * The advertised responses {@link compose} replaced. A request racing the recomposition that replaced its URL still
+   * resolves, whichever advertised resource it names, and the next recomposition drops it. A chunk response is
+   * excluded: it reads its file when its body materializes, so retaining one would serve another revision's bytes
+   * under the revision its URL names.
+   */
+  private previousResponses = new Map<string, LazyResponse>()
   private flushQueued = false
   private composed: WebBootGraph
   private readonly syncedConfig: SyncedConfigPublisher
@@ -888,23 +894,24 @@ export class ClientModuleRegistry extends Service {
         contentType: 'application/json; charset=utf-8',
       })
     }
-    const responses = new Map(batchResponses)
+    const advertised = new Map(batchResponses)
     for (const record of this.table.values()) {
       const artifact = buildCombo([record], this.readSourceMap, record.entry.rev)
-      responses.set(artifact.url, responses.get(artifact.url) ?? this.responses.get(artifact.url) ?? {
+      advertised.set(artifact.url, advertised.get(artifact.url) ?? this.responses.get(artifact.url) ?? {
         body: artifact.scriptBody,
         contentType: 'text/javascript; charset=utf-8',
       })
-      responses.set(artifact.sourceMapUrl, responses.get(artifact.sourceMapUrl) ?? this.responses.get(artifact.sourceMapUrl) ?? {
+      advertised.set(artifact.sourceMapUrl, advertised.get(artifact.sourceMapUrl) ?? this.responses.get(artifact.sourceMapUrl) ?? {
         body: artifact.sourceMapBody,
         contentType: 'application/json; charset=utf-8',
       })
     }
+    const responses = new Map(advertised)
     for (const [resourceUrl, response] of this.responses) {
       if (this.chunkRequest(new URL(resourceUrl, 'http://x')) !== undefined) responses.set(resourceUrl, response)
     }
-    this.previousBatchResponses = this.batchResponses
-    this.batchResponses = batchResponses
+    this.previousResponses = this.advertised
+    this.advertised = advertised
     this.responses = responses
     const batches = artifacts.map(artifact => artifact.descriptor)
     const rows = this.syncedConfig.apply(entries, this.table)
@@ -1312,8 +1319,9 @@ export class ClientModuleRegistry extends Service {
   /**
    * Answer one `/plugins` request. A `/plugins/<package>/assets/` path is
    * answered by the package-asset route alone; any other path is an advertised
-   * combo or its map, a prior startup generation, or a current-revision
-   * package-local chunk, in that order, and otherwise 404.
+   * combo or its map, the same advertised resource of the prior graph
+   * generation, or a current-revision package-local chunk, in that order, and
+   * otherwise 404.
    */
   private async bundleResource(method: string | undefined, url: string, ifNoneMatch: string | undefined): Promise<{
     status: number
@@ -1329,7 +1337,7 @@ export class ClientModuleRegistry extends Service {
     }
     const resourceUrl = `${requestUrl.pathname}${requestUrl.search}`
     const response = this.responses.get(resourceUrl)
-      ?? this.previousBatchResponses.get(resourceUrl)
+      ?? this.previousResponses.get(resourceUrl)
       ?? this.chunkResponse(requestUrl)
     if (response !== undefined) {
       return {
