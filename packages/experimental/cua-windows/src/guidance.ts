@@ -1,5 +1,7 @@
 /** Platform setup guidance prefixed to the shared application and window instructions. */
 import { COMMON_GUIDANCE, PLATFORM_INPUT_NOTES } from '@deepseek-ai/dsh-cua/guidance'
+import { InputGapConfig } from './input-gap.ts'
+import type { Config } from './index.ts'
 
 /** Windows operation levels, application selectors, and input availability. */
 export const PLATFORM_GUIDANCE = 'Windows：无障碍树操作只在 window 层级可用。模拟鼠标与模拟键盘输入都在 window 层级可用。支持的修饰键：ctrl、alt、shift、win。control 是 ctrl 的别名。'
@@ -12,7 +14,8 @@ const methodDetails = new Map<string, string>([
   ['getAccessibilityTree', '为这一次读取设定节点数或深度。Windows 接受 maxElements 从 1 到 10000、maxDepth 从 1 到 100。省略时使用提供方设置；maxDepth=1 只包含窗口根。若树被截断，选更窄的窗口或提高相应的上限。includeMenus 展开菜单内容。元素 ID 是 UI Automation 的 RuntimeId，格式为以斜杠分隔的整数字符串，例如 "12/345/6"。把完整字符串原样作为 elementId 传入。每个元素列出它支持的全部模式，而不是动作名。Disabled 是观察到的状态，不是禁止尝试操作的依据。'],
   ['listActions', '动作名是区分大小写的 Pattern.Action 形式，例如 "Invoke.Invoke"、"Toggle.Toggle"、"ExpandCollapse.Expand"。每个模式有一组已知的原生 UI Automation 操作，一个模式可以暴露多个动作。已知模式的操作可以直接用；需要确认暴露了哪些操作时再调用 listActions。查询类方法不会通过 performAction 暴露。'],
   ['invoke', '提供方会为已知模式选择默认动作。操作失败不会改用其它模式或模拟输入重试。'],
-  ['paste', '把文本或 HTML 写入系统剪贴板，并向目标窗口发送 Ctrl+V。新的剪贴板内容会保留在原处。返回的是派发证据，而非目标已应用该内容的确认；继续之前先观察目标。失败会直接报出，不会改用 typeText 顶替。'],
+  ['typeText', '在应用当前焦点处输入字面文本。按 UTF-16 代码单元逐个发送文本；代理对与多码点字符或序列可能不受支持，目标程序也可能不会响应换行符或其它控制字符。'],
+  ['paste', '把文本或 HTML 写入系统剪贴板，覆盖原有内容且不恢复，然后按粘贴约定把 Ctrl+V 发往目标窗口。'],
   ['performAction', '使用精确的 Pattern.Action 名称。无参数操作省略 argument 或传 null。单个参数按其直接 JSON 值传入；多个参数用它们的原生名字作为对象的键传入。枚举值用其精确名称字符串。例如：await win.performAction(id, "Value.SetValue", "hello"); await win.performAction(id, "Window.SetWindowVisualState", "Normal"); await win.performAction(id, "Transform.Resize", { width: 800, height: 600 })。'],
 ])
 
@@ -31,18 +34,37 @@ ${COMMON_GUIDANCE.replace(/^CuaAppInfo = .*$/m,
   .replace(/^- ([\w.]+)\(.*$/gm, (entry, method: string) => {
     const detail = methodDetails.get(method)
     if (!detail) return entry
-    if (method === 'getAccessibilityTree' || method === 'paste') return `${entry.replace(/ — .*$/, '')} — ${detail}`
+    if (method === 'getAccessibilityTree' || method === 'typeText' || method === 'paste') return `${entry.replace(/ — .*$/, '')} — ${detail}`
     return `${entry} ${detail}`
   })}`
 
 /**
  * Describes the Windows input routes available to the model.
  * @param systemInput Whether the profile allows explicit system input.
+ * @param inputGap Per-action quiet interval, wait budget and input events for this connection.
+ * @param activityEnabled Whether this connection reports activity on observed windows.
  * @returns Windows operation instructions for the available input routes.
  */
-export function windowsGuidance(systemInput: boolean): string {
+export function windowsGuidance(systemInput: boolean, inputGap: Config['inputGap'] = InputGapConfig({}), activityEnabled = true): string {
   const notes = systemInput ? `${backgroundInputNotes}\n${systemInputNotes}` : backgroundInputNotes
-  return catalog.replace(PLATFORM_INPUT_NOTES, `${notes}\n\n`)
+  function requirement(action: string, gap: Config['inputGap']['activate']): string {
+    const input = gap.events === 'keyboard' ? 'keyboard' : 'desktop'
+    return `- ${action} requires ${gap.quietForMs} ms without ${input} input and waits up to ${gap.maxWaitMs} ms.`
+  }
+  const waiting = [
+    'Before dispatch, Windows checks for a quiet interval. If input is recent, it checks again at the interval shown below and once at the deadline.',
+    '',
+  ]
+  if (inputGap.show === 'off') waiting.push('- `show()` does not wait for an input gap.')
+  else waiting.push(requirement('`show()`', inputGap.show))
+  waiting.push(requirement('`activate()`', inputGap.activate),
+    requirement('A Windows `typeText()`, `paste()` or `scroll()` call', inputGap.useSystemInput))
+  if (systemInput) waiting.push(`${requirement('An action using `useSystemInput: true`', inputGap.useSystemInput)} Explicit releases skip this check.`)
+  waiting.push('', 'Application launch uses the activate() policy because Windows may bring the application to the foreground.',
+    'USER_ACTIVE means the helper exhausted the wait budget and the action was not dispatched. Continue with background work if possible, or wait for the user before retrying.')
+  const paragraphs = [catalog.replace(PLATFORM_INPUT_NOTES, `${notes}\n\n`), waiting.join('\n')]
+  if (activityEnabled) paragraphs.push('After you read or act on a window, a notice identifies the first subsequent interaction by another agent or external input during its watch interval. Check the window before using an earlier observation.')
+  return paragraphs.join('\n\n')
 }
 
 /** Windows instructions for the default profile. */

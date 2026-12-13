@@ -9,7 +9,7 @@ name = "@deepseek-ai/dsh-agent-preset"
 
 [entry.insert.config]
 id = "cordis"
-order = 4
+order = 5
 
 [[entry.insert.config.plugins]]
 id = "persona"

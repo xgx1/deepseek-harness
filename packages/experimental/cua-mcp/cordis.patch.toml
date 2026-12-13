@@ -125,9 +125,6 @@ name = "@deepseek-ai/dsh-agent"
 id = "agent-loop"
 name = "@deepseek-ai/dsh-agent-loop"
 
-[entry.insert.config]
-agents = []
-
     # A composed preset selects cua_run_code for the connection's Agent; the
     # empty preset keeps every model-facing row out of this profile.
 [[entry.insert]]

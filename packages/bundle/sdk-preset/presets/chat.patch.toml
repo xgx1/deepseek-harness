@@ -1,0 +1,50 @@
+# Generated from packages/bundle/web-app/presets/chat.patch.toml by `pnpm run gen-sdk-preset-patches`; edit that file.
+# Agent preset chat: one `@deepseek-ai/dsh-agent-preset` declaration inserted
+# after the web patch. Edits saved from the Web editor override this row's
+# `config.plugins` by id from the profile patch.
+
+[[entry]]
+[[entry.insert]]
+id = "preset-chat"
+name = "@deepseek-ai/dsh-agent-preset"
+
+[entry.insert.config]
+id = "chat"
+order = 2
+
+[[entry.insert.config.plugins]]
+id = "persona"
+name = "@deepseek-ai/dsh-persona"
+
+[entry.insert.config.plugins.config]
+prefix = "该助手为DeepSeek，由深度求索公司创造。"
+complete = true
+includeRuntimeContext = false
+
+[[entry.insert.config.plugins]]
+id = "latest-reminder"
+name = "@deepseek-ai/dsh-latest-reminder"
+
+[[entry.insert.config.plugins]]
+id = "tool-web"
+name = "@deepseek-ai/dsh-tool-web"
+
+[entry.insert.config.plugins.config]
+fetch = true
+searchTimeoutMs = 60000
+
+[[entry.insert.config.plugins]]
+id = "compaction"
+name = "cordis:group"
+group = true
+
+[entry.insert.config.plugins.isolate]
+compaction = true
+
+[[entry.insert.config.plugins.config]]
+id = "compaction-basic"
+name = "@deepseek-ai/dsh-compaction-basic"
+
+[[entry.insert.config.plugins.config]]
+id = "command-compact"
+name = "@deepseek-ai/dsh-command-compact"

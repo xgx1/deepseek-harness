@@ -1,0 +1,147 @@
+# The dsh-sdk-preset bundle patch: the agent preset roster over the SDK
+# application. Applied after dsh-base and dsh-sdk-app; rows here override
+# theirs by id. The shipped preset declarations follow as separate patch files
+# under `presets/`, listed after this file in `package.json` `dsh.bundle.patch`.
+# They are generated copies of the dsh-web-app declarations, so an Agent of
+# this profile and a Web Agent of the same preset compose the same child rows.
+
+[[entry]]
+id = "sdk-app-startup"
+
+[entry.config]
+profile = "sdk-preset"
+
+# Live configuration reload: dsh-sdk-app switches it off, and this restores the
+# dsh-base condition, so a `plugin_manager` change or an edit of the profile
+# patch applies to the running process as it does in the Web app.
+[[entry]]
+id = "hmr"
+disabled = "js:!ctx.get('profileContext')"
+
+# The Host setting the presets' subagent tool reads for child model routes.
+[[entry]]
+[[entry.insert]]
+id = "subagent-model-selection-settings"
+name = "@deepseek-ai/dsh-tool-subagent/model-selection-settings"
+
+# The agent plane moves behind agent presets.
+[[entry]]
+id = "tool-plugin-manager"
+disabled = true
+
+[[entry]]
+id = "tool-bash"
+disabled = true
+
+[[entry]]
+id = "tool-pwsh"
+disabled = true
+
+[[entry]]
+id = "tool-jobs"
+disabled = true
+
+[[entry]]
+id = "tool-fs"
+disabled = true
+
+[[entry]]
+id = "tool-fs-search"
+disabled = true
+
+[[entry]]
+id = "skill-filesystem"
+disabled = true
+
+[[entry]]
+id = "tool-skill"
+disabled = true
+
+[[entry]]
+id = "command-goal"
+disabled = true
+
+[[entry]]
+id = "tool-goal"
+disabled = true
+
+[[entry]]
+id = "plan-mode"
+disabled = true
+
+[[entry]]
+id = "compaction-basic"
+disabled = true
+
+[[entry]]
+id = "command-compact"
+disabled = true
+
+[[entry]]
+id = "tool-result-pruner"
+disabled = true
+
+[[entry]]
+id = "tool-subagent-control"
+disabled = true
+
+[[entry]]
+id = "tool-subagent"
+disabled = true
+
+[[entry]]
+id = "tool-subagent-fork"
+disabled = true
+
+[[entry]]
+id = "workflow-ptc"
+disabled = true
+
+[[entry]]
+id = "tool-workflow"
+disabled = true
+
+[[entry]]
+id = "agent-instructions"
+disabled = true
+
+[[entry]]
+id = "tool-todo"
+disabled = true
+
+[[entry]]
+id = "tool-web"
+disabled = true
+
+# Rows dsh-sdk-app inserts on the Host plane that the presets declare.
+[[entry]]
+id = "time-context"
+disabled = true
+
+[[entry]]
+id = "tool-schedule"
+disabled = true
+
+[[entry]]
+id = "tool-ask-user"
+disabled = true
+
+[[entry]]
+id = "present"
+disabled = true
+
+[[entry]]
+id = "tool-document"
+disabled = true
+
+[[entry]]
+id = "tool-cordis"
+disabled = true
+
+# The preset selection registry.
+[[entry]]
+id = "agent-preset-registry"
+disabled = false
+
+[entry.config]
+default = "standard"

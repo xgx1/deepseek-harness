@@ -60,7 +60,7 @@ describe('wait_agent', () => {
     expect(assembled.contexts.some(context => context.name === 'team:identity')).toBe(false)
     expect(renderContextSnapshot(assembled)).toContain('你是 root agent。你的名字是 "lead"。')
     expect(renderContextSnapshot(assembled)).not.toContain('你是由 agent')
-    expect(ctx.tools.get('wait_agent', agent)?.environment).toBe('independent')
+    expect(ctx.tools.get('wait_agent', agent)?.host).toBe('independent')
     expect(JSON.stringify(ctx.tools.getAll(agent).map(tool => projectToolSchema(tool, true)))).not.toMatch(/\b(?:Team|teammate|Lead)\b/)
   })
 

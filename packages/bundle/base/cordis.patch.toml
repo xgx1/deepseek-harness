@@ -147,7 +147,7 @@ id = "deepseek-account"
 name = "@deepseek-ai/dsh-deepseek-account"
 
 [entry.insert.config]
-desktopPlatform = "js:ctx.get('profileContext')?.name === 'desktop' && ['darwin', 'win32'].includes(process.platform) ? process.platform : null"
+desktopPlatform = "js:ctx.get('profileContext')?.name === 'desktop' && ['darwin', 'win32', 'linux'].includes(process.platform) ? process.platform : null"
 
     # DeepSeek model routes and web providers ask this service for the API key or the account sign-in of each request.
 [[entry.insert]]
@@ -211,6 +211,11 @@ openAt = "never"
 [[entry.insert]]
 id = "working-directory"
 name = "@deepseek-ai/dsh-working-directory"
+
+    # Required runtime context naming the Session's working directory.
+[[entry.insert]]
+id = "working-directory-context"
+name = "@deepseek-ai/dsh-working-directory-context"
 
 [[entry.insert]]
 id = "session-projection"
@@ -280,7 +285,6 @@ name = "@deepseek-ai/dsh-session-telemetry-otel"
 mode = "js:process.env.DSH_TELEMETRY_MODE || 'FEEDBACK_ONLY'"
 shutdownTimeoutMillis = 3000
 maxRequestBytes = 4000000
-recordFormat = "per-batch"
 
 [entry.insert.config.exporter]
 url = "js:process.env.DSH_TELEMETRY_OTLP_URL ?? 'https://dsh-otel-collector.deepseeksvc.com/v1/logs'"
@@ -672,14 +676,11 @@ name = "@deepseek-ai/dsh-system-prompt"
 [entry.insert.config]
 personaPrefix = ""
 
-    # Agents created at startup. The base stays empty; raw overlays may create
-    # agents, while Web creates sessions on client request.
+    # Registers the Agent factory; application plugins and clients create Agents
+    # through ctx.agents.
 [[entry.insert]]
 id = "agent-loop"
 name = "@deepseek-ai/dsh-agent-loop"
-
-[entry.insert.config]
-agents = []
 
     # The sandboxed filesystem provider. `cwd` defaults to `process.cwd()`; an
     # overlay can pin another workspace.

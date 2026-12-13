@@ -141,12 +141,19 @@ export class HistoryController {
     }
     try {
       if (this.ctx.sessions.get(sessionId) !== undefined || handle.header.id !== sessionId) return undefined
-      const cp = projCache.checkpointFor(handle.header, handle.inheritedEventCount)
-      if (cp === undefined || cp.floor === 0 || cp.floor >= total || (total - cp.floor) > MAX_TAIL_PROJECTION_GAP) return undefined
+      const cpRows = projCache.checkpointRowsForIdentity(handle.header, handle.inheritedEventCount)
+      const cpFloor = cpRows === undefined ? undefined : registry.restoreFloor(cpRows)
+      if (
+        cpRows === undefined
+        || cpFloor === undefined
+        || cpFloor === 0
+        || cpFloor >= total
+        || (total - cpFloor) > MAX_TAIL_PROJECTION_GAP
+      ) return undefined
       let chunk = INITIAL_TAIL_READ_EVENTS
       let loaded: SessionEvent[] = []
       let loadedStart = total
-      let start = Math.max(0, Math.min(total - chunk, cp.floor))
+      let start = Math.max(0, Math.min(total - chunk, cpFloor))
       for (;;) {
         const expected = loadedStart - start
         const part = (await handle.read(start, loaded.length === 0 ? undefined : expected, { signal })).events
@@ -172,11 +179,11 @@ export class HistoryController {
           chunk *= 2
           continue
         }
-        const projStart = cp.floor - loadedStart
+        const projStart = cpFloor - loadedStart
         if (projStart < 0) return undefined
         let restored: ReturnType<typeof registry.restore>
         try {
-          restored = registry.restore(cp.rows, logical.slice(projStart), cp.floor, handle.header, handle.inheritedEventCount)
+          restored = registry.restore(cpRows, logical.slice(projStart), cpFloor, handle.header, handle.inheritedEventCount)
         } catch {
           return undefined
         }
@@ -389,13 +396,15 @@ export class HistoryController {
       signal.throwIfAborted()
       const live = this.ctx.sessions.get(sessionId)
       if (live !== undefined) {
-        const snapshot = this.ctx.sessionProjections.snapshot(live)
+        const snapshot = this.ctx.sessionProjections.getProjections(live)
+        // A unit stopped by a failed transition fails the read as its own fold did.
+        if ('error' in snapshot) throw snapshot.error
         return { kind: 'sequenced', asOfSeq: snapshot.asOfSeq, values: snapshot.values as SessionProjectionValues }
       } else {
         const stored = await this.ctx.get('sessionPersistence')?.stat(sessionId, { signal })
         signal.throwIfAborted()
         if (stored?.formatStatus === 'migration-required') {
-          const cached = this.ctx.get('sessionProjectionCache')?.cachedSnapshot(stored.header)
+          const cached = this.ctx.sessionProjections.getProjectionsFromCache(stored.header)
           return { kind: 'migration-required', values: { ...cached?.values } as SessionProjectionValues }
         }
         return await this.usingObservation({ sessionId: request.sessionId, projection: true }, signal, observation => ({
@@ -420,7 +429,7 @@ export class HistoryController {
    * Subscribe to projection changes without reading a baseline.
    * @param request - Session identity to subscribe without reading a baseline.
    * @param signal - stream cancellation.
-   * @returns readiness followed by one change frame per committed event, listing every key it changed.
+   * @returns readiness followed by one change frame per driven event, listing every key it published.
    */
   async *observeProjections(request: SessionProjectionsRequest, signal: AbortSignal): AsyncIterable<SessionProjectionFrame> {
     using listener = new ProjectionListener(this.ctx, request.sessionId, signal)
@@ -445,6 +454,7 @@ export class HistoryController {
         throw new RemoteError('gateway/internal', 'Session history no longer covers the wait cursor', {})
       }
       const records: SessionHistoryRecord[] = []
+      // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
       const events = observation.events
       for (let index = throughSeq; index > afterSeq; index--) {
         const event = events[index] as SessionEvent
@@ -531,6 +541,7 @@ export function history(observation: SessionObservation, request: Omit<SessionPa
     throw new RemoteError('gateway/bad-request', `session history cut ${String(cursor)} exceeds ${String(observation.cursor)}`, {})
   }
   const page = paginate(
+    // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
     observation.events,
     request.beforeSeq === undefined ? undefined : SessionLogOffset(request.beforeSeq),
     request.maxMessages,

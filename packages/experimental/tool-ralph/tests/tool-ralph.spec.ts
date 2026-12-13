@@ -407,11 +407,11 @@ describe('dsh-tool-ralph', () => {
   it('registers scoped guidance and pure replay-safe generic presentation', async () => {
     const { ctx, fiber } = await setup()
     const section = (await ctx.systemPrompt.assemble()).sections.find(candidate => candidate.name === 'tool:ralph')
-    expect(section?.text).toContain('需要多轮迭代逼近目标时，自行判断')
+    expect(section?.text).toContain('只有当直接对话中的人明确要求 Ralph 循环或全新 agent 的迭代执行时，才使用 ralph 工具')
     expect(section?.text).toContain('worker 的报告，不是独立评估')
     const tool = ctx.tools.get('ralph')!
     expect(tool.description).toContain('worker 报告完成')
-    expect(tool.environment).toBe('independent')
+    expect(tool.host).toBe('independent')
     expect(tool.presentCall!({ objective: 'Finish it.' })).toEqual({
       card: 'generic',
       title: 'ralph',

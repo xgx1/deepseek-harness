@@ -100,7 +100,6 @@ describe('cold tail follow, page, and warmup', () => {
     const seedCut = stored.length - 5
     const seeded = ctx.sessionProjections.restore({}, stored.slice(0, seedCut), SessionLogOffset(0), header, SessionLogOffset(0))
     const checkpointRows = seeded.checkpoint
-    const checkpointFloor = ctx.sessionProjections.restoreFloor(checkpointRows)!
     const revision = brandString<SessionPersistenceRevision>('rev-1')
     const readCalls: { offset: number; limit: number | undefined }[] = []
     let openCount = 0
@@ -123,9 +122,7 @@ describe('cold tail follow, page, and warmup', () => {
       }),
     }) as never)
     ctx.provide('sessionProjectionCache', {
-      checkpointFor: vi.fn((h: SessionHeader) => h.id === sessionId
-        ? { rows: checkpointRows, floor: checkpointFloor }
-        : undefined),
+      checkpointRowsForIdentity: vi.fn((h: SessionHeader) => h.id === sessionId ? checkpointRows : undefined),
     } as never)
     const history = new HistoryController(ctx)
     const promote = vi.fn((obs: Disposable) => { obs[Symbol.dispose]() })

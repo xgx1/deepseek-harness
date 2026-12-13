@@ -161,16 +161,15 @@ describe('sessions.list cold merge', () => {
       stat,
       inspect,
     })
-    ctx.provide('sessionProjectionCache', {
-      cachedSnapshot: () => undefined,
-      cachedPredecessorTitle: (meta: SessionHeader) => meta.id === sid('legacy-title')
-        ? { asOfSeq: 2, values: { title: 'Cached predecessor title' } }
-        : undefined,
-    } as never)
     const remote = await createSessionTestRemote(ctx, {
       defaultModelSelection: () => ({ provider: 'p', model: 'm' }),
       cwd: '/tmp',
     })
+    // The current-format read misses; only the lower-format read (`acceptLowerFormatVersion: true`, title only) serves.
+    vi.spyOn(ctx.sessionProjections, 'getProjectionsFromCache').mockImplementation((meta, keys, options) =>
+      options?.acceptLowerFormatVersion === true && meta.id === sid('legacy-title') && Array.isArray(keys) && keys.length === 1 && keys[0] === 'title'
+        ? { asOfSeq: SessionSeq(2), values: { title: 'Cached predecessor title' }, meta: {} }
+        : undefined)
     const observe = vi.spyOn(ctx.sessionQuery, 'observeSession')
 
     const response = await remote.list(request({}))
@@ -209,27 +208,27 @@ describe('sessions.list cold merge', () => {
       list: () => Promise.resolve(metas),
       inspect,
     })
-    const cacheCalls: string[] = []
-    ctx.provide('sessionProjectionCache', {
-      cachedSnapshot: (meta: SessionHeader) => {
-        cacheCalls.push(String(meta.id))
-        if (meta.id === sid('cached-blank')) {
-          return { asOfSeq: 0, values: { sessionListMetadata: { blank: true, lastPromptAt: null } } }
-        }
-        if (meta.id === sid('cached-conversation')) {
-          return { asOfSeq: 1, values: { sessionListMetadata: { blank: false, lastPromptAt: 1000 } } }
-        }
-        if (meta.id === sid('seeded-cold')) {
-          return {
-            asOfSeq: 5,
-            values: { title: 'Forked title', sessionListMetadata: { blank: false, lastPromptAt: 1200 } },
-          }
-        }
-        return undefined
-      },
-      cachedPredecessorTitle: () => undefined,
-    } as never)
     const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
+    const cacheCalls: string[] = []
+    vi.spyOn(ctx.sessionProjections, 'getProjectionsFromCache').mockImplementation((meta, _keys, options) => {
+      // The predecessor read serves nothing here; only the current-format read is counted.
+      if (options?.acceptLowerFormatVersion === true) return undefined
+      cacheCalls.push(String(meta.id))
+      if (meta.id === sid('cached-blank')) {
+        return { asOfSeq: SessionSeq(0), values: { sessionListMetadata: { blank: true, lastPromptAt: null } }, meta: {} }
+      }
+      if (meta.id === sid('cached-conversation')) {
+        return { asOfSeq: SessionSeq(1), values: { sessionListMetadata: { blank: false, lastPromptAt: 1000 } }, meta: {} }
+      }
+      if (meta.id === sid('seeded-cold')) {
+        return {
+          asOfSeq: SessionSeq(5),
+          values: { title: 'Forked title', sessionListMetadata: { blank: false, lastPromptAt: 1200 } },
+          meta: {},
+        }
+      }
+      return undefined
+    })
 
     const response = await remote.list(request({}))
     expect(response.ok).toBe(true)
@@ -265,34 +264,34 @@ describe('sessions.list cold merge', () => {
     await ctx.plugin(SessionStore)
     const metas: SessionHeader[] = [header('with-inbox', 100), header('inbox-only', 200)]
     providePersistence(ctx, { list: () => Promise.resolve(metas) })
-    ctx.provide('sessionProjectionCache', {
-      // 真实的 cache 按调用方给的 summary 键集过滤（viewRecord）；列表只拿得到这些键。
-      cachedSnapshot: (meta: SessionHeader, keys?: ReadonlySet<string>) => {
-        const block = meta.id === sid('with-inbox')
-          ? {
-            asOfSeq: 4,
-            values: {
-              title: 'Queued work',
-              inbox: { 'next-turn': [], 'next-step': [] },
-              turnOutline: [{ turn: 1, title: 'first' }],
-              sessionListMetadata: { blank: false, lastPromptAt: 900 },
-            },
-          }
-          : { asOfSeq: 1, values: { inbox: { 'next-turn': [], 'next-step': [] } } }
-        if (keys === undefined) return block
-        return {
-          asOfSeq: block.asOfSeq,
-          values: Object.fromEntries(Object.entries(block.values).filter(([name]) => keys.has(name))),
-        }
-      },
-      cachedPredecessorTitle: () => undefined,
-    } as never)
     const remote = await createSessionTestRemote(ctx, {
       defaultModelSelection: () => ({ provider: 'p', model: 'm' }),
       cwd: '/tmp',
     })
     // 上游按注册表推导 summary 键集：title 单元注册了，列表行才带得了它。
     await ctx.sessionProjections.register(titleProjectionDefinition)
+    vi.spyOn(ctx.sessionProjections, 'getProjectionsFromCache').mockImplementation((meta, keys, options) => {
+      if (options?.acceptLowerFormatVersion === true) return undefined
+      const block: { asOfSeq: SessionSeq; values: Record<string, unknown>; meta: Record<string, never> } = meta.id === sid('with-inbox')
+        ? {
+          asOfSeq: SessionSeq(4),
+          values: {
+            title: 'Queued work',
+            inbox: { 'next-turn': [], 'next-step': [] },
+            turnOutline: [{ turn: 1, title: 'first' }],
+            sessionListMetadata: { blank: false, lastPromptAt: 900 },
+          },
+          meta: {},
+        }
+        : { asOfSeq: SessionSeq(1), values: { inbox: { 'next-turn': [], 'next-step': [] } }, meta: {} }
+      if (keys === undefined) return block as never
+      const keySet = new Set<string>(keys)
+      return {
+        asOfSeq: block.asOfSeq,
+        values: Object.fromEntries(Object.entries(block.values).filter(([name]) => keySet.has(name))),
+        meta: {},
+      } as never
+    })
 
     const response = await remote.list(request({}))
 

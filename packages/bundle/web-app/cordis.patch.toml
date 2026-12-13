@@ -465,6 +465,14 @@ id = "ui-settings-general"
 name = "@deepseek-ai/dsh-client-ui-settings-general"
 
 [[entry.insert]]
+id = "device-hub"
+name = "@deepseek-ai/dsh-device-hub"
+
+[[entry.insert]]
+id = "ui-device-info"
+name = "@deepseek-ai/dsh-client-ui-device-info"
+
+[[entry.insert]]
 id = "remote-connection"
 name = "@deepseek-ai/dsh-client-remote-connection"
 
@@ -674,6 +682,17 @@ name = "@deepseek-ai/dsh-client-ui-entry-customization"
 [[entry.insert]]
 id = "ui-settings-session-log"
 name = "@deepseek-ai/dsh-client-ui-settings-session-log"
+
+    # DeepSeek chat import: the owner-only upload route and the General
+    # settings row that opens the import dialog. An archive is staged in the
+    # cache directory while it is imported; a patch that replaces this config
+    # restates the directory, or archives go to the system temporary directory.
+[[entry.insert]]
+id = "deepseek-chat-import"
+name = "@deepseek-ai/dsh-deepseek-chat-import"
+
+[entry.insert.config]
+stagingDirectory = "js:dshHomePath('cache', 'deepseek-chat-import')"
 
     # The official settings pages: one companion package per host-plane
     # namespace, each registering its page into the Plugins page while the

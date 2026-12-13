@@ -56,8 +56,6 @@
   name: cordis:fixture-presets
 - id: loop
   name: cordis:loop
-  config:
-    agents: []
 - id: controller
   name: cordis:controller
 - id: manager

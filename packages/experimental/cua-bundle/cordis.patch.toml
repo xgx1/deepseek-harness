@@ -24,3 +24,17 @@ agentPreset = "ptc"
 [[entry.insert]]
 id = "ui-cua"
 name = "@deepseek-ai/dsh-cua"
+
+[[entry.insert]]
+id = "frame-forwarding"
+name = "@deepseek-ai/dsh-frame-forwarding"
+
+[[entry.insert]]
+id = "app-cast"
+name = "@deepseek-ai/dsh-app-cast"
+inject = [ "cuaPreviewPreference" ]
+
+[[entry.insert]]
+id = "cua-animations"
+name = "@deepseek-ai/dsh-cua-animations"
+inject = [ "cuaAnimationPreference" ]

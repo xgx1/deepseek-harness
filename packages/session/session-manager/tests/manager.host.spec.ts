@@ -45,8 +45,8 @@ function requests(host: ManagementHost, agent: Agent) {
 }
 
 /** The userQuestions projection fold for one Agent, read from the persisted checkpoint cache. */
-function activeQuestions(ctx: Context, agent: Agent) {
-  return ctx.sessionProjections.checkpoint(agent.session).userQuestions?.val as UserQuestionProjectionState | undefined
+function activeQuestions(_ctx: Context, agent: Agent) {
+  return agent.session.readonlyView().getState('userQuestions')?.value as UserQuestionProjectionState | undefined
 }
 
 async function createWorker(host: ManagementHost, manager: Agent, workspaceId: string, key: string) {

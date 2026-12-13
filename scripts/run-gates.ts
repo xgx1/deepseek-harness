@@ -286,7 +286,7 @@ function pnpmScript(id: string, script: string, options: Partial<Gate> = {}): Ga
   return {
     id,
     label: options.label ?? script,
-    displayCommand: `pnpm run ${script}`,
+    displayCommand: `nub run ${script}`,
     ...pmInvocation(['run', script]),
     ...options,
   }
@@ -314,8 +314,8 @@ function ciArtifactBuildGate(id = 'build', options: Partial<Gate> = {}): Gate {
 function pnpmExec(id: string, args: string[], options: Partial<Gate> = {}): Gate {
   return {
     id,
-    label: options.label ?? `pnpm exec ${args.join(' ')}`,
-    displayCommand: `pnpm exec ${args.join(' ')}`,
+    label: options.label ?? `nubx ${args.join(' ')}`,
+    displayCommand: `nubx ${args.join(' ')}`,
     ...pmInvocation(['exec', ...args]),
     ...options,
   }
@@ -453,9 +453,12 @@ function sharedHygieneGates(): Gate[] {
     pnpmScript('no-bare-dispatcher', 'verify-no-bare-dispatcher', { label: 'proxy-aware dispatchers' }),
     pnpmScript('typescript-compiler', 'verify-typescript-compiler', { label: 'TypeScript compiler entry and versions' }),
     pnpmScript('plugin-record-callers', 'verify-plugin-record-callers', { label: 'plugin record callers' }),
+    pnpmScript('exec-host-functions', 'verify-exec-host-functions', { label: 'self-contained exec-host functions' }),
     pnpmScript('no-unknown-casts', 'verify-no-unknown-casts', { label: 'no new unknown casts' }),
+    pnpmScript('no-new-deprecated-api-uses', 'verify-no-new-deprecated-api-uses', { label: 'no new deprecated API uses' }),
     pnpmScript('no-nested-ternary', 'verify-no-nested-ternary', { label: 'no new nested conditionals' }),
     pnpmScript('empty-catch', 'verify-empty-catch', { label: 'no new silent catches' }),
+    pnpmScript('typed-errors', 'verify-typed-errors', { label: 'typed errors' }),
     pnpmScript('css-selectors', 'verify-css-selectors', { label: 'bucketed CSS selectors' }),
     pnpmScript('theme-attributes', 'verify-theme-attributes', { label: 'no theme attributes in feature plugins' }),
     pnpmScript('cordis-root', 'verify-cordis-root', { label: 'no new Cordis root reads' }),
@@ -704,7 +707,7 @@ function webSnapshotGate(needs: string[], after?: string[]): Gate {
     }
     return pnpmScript('web-snapshot', 'test:web:ci', {
       label: 'web browser snapshot',
-      displayCommand: `DSH_SNAPSHOT=replay DSH_WEB_SNAPSHOT_WORKERS=${workers} pnpm run test:web:ci`,
+      displayCommand: `DSH_SNAPSHOT=replay DSH_WEB_SNAPSHOT_WORKERS=${workers} nub run test:web:ci`,
       env: { DSH_SNAPSHOT: 'replay' },
       ...order,
       streamOutput: true,
@@ -712,7 +715,7 @@ function webSnapshotGate(needs: string[], after?: string[]): Gate {
   }
   return pnpmScript('web-snapshot', 'test:web:built', {
     label: 'web browser snapshot',
-    displayCommand: 'DSH_SNAPSHOT=replay pnpm run test:web:built',
+    displayCommand: 'DSH_SNAPSHOT=replay nub run test:web:built',
     env: { DSH_SNAPSHOT: 'replay' },
     ...order,
   })
@@ -811,7 +814,7 @@ function lintGate(options: { needs?: string[] } = {}): Gate {
   return pnpmScript('lint', script, {
     ...raw === undefined || raw === ''
       ? {}
-      : { displayCommand: `DSH_OXLINT_THREADS=${raw} pnpm run ${script}` },
+      : { displayCommand: `DSH_OXLINT_THREADS=${raw} nub run ${script}` },
     ...options.needs === undefined ? {} : { needs: options.needs },
   })
 }
@@ -868,7 +871,7 @@ function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
 function partitionedCoverageGate(partitions: number): Gate {
   return pnpmScript('coverage', 'test:coverage:partitioned', {
     label: 'test:coverage',
-    displayCommand: `${COVERAGE_PARTITIONS_ENV}=${partitions} pnpm run test:coverage:partitioned`,
+    displayCommand: `${COVERAGE_PARTITIONS_ENV}=${partitions} nub run test:coverage:partitioned`,
     env: { [COVERAGE_EXEMPT_ENV]: '1' },
     streamOutput: true,
   })
@@ -1041,6 +1044,7 @@ function docSyncLeafGates(options: {
     pnpmScript('subsystem-pages', 'verify-subsystem-pages', { label: 'subsystem pages' }),
     pnpmScript('package-paths', 'verify-package-paths', { label: 'package paths' }),
     pnpmScript('tsconfig-paths', 'verify-tsconfig-paths', { label: 'tsconfig paths' }),
+    pnpmScript('sdk-preset-patches', 'verify-sdk-preset-patches', { label: 'SDK preset patches', quick: true }),
     pnpmScript('config-source-ownership', 'verify-config-source-ownership', { label: 'config source ownership' }),
     pnpmScript('package-readme-summaries', 'verify-package-readme-summaries', { label: 'package README Summaries', quick: true }),
     pnpmScript('package-readme-model-experience', 'verify-package-readme-model-experience', { label: 'package README model experience', quick: true }),

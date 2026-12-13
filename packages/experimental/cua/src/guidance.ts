@@ -12,7 +12,7 @@ const systemInputApproval = '系统键盘或鼠标输入是打断程度最高的
 function disruptionGuidance(systemInput: boolean): string {
   return `Computer Use 操作按打断程度分为四级：
 
-1. **级别 1 — 系统输入。** 操作使用系统鼠标或键盘，可能打断用户自己的输入。${systemInput ? '你可以请求系统输入。' : '你不能请求系统输入。'}
+1. **级别 1 — 系统输入。** 操作使用系统鼠标或键盘，可能打断用户自己的输入。${systemInput ? '你可以请求系统输入。' : '用户已在 Computer Use 设置中禁用系统输入，因此你不能请求它。'}
 2. **级别 2 — 前台焦点。** 激活目标应用会从用户当前窗口抢走焦点，不会触发审批提示。
 3. **级别 3 — 后台窗口恢复。** 恢复最小化窗口会改变桌面布局而不抢占焦点，其它窗口仍可能遮挡它。
 4. **级别 4 — 无打断。** 操作在后台执行，不恢复窗口、不抢焦点、也不使用系统鼠标或键盘。
@@ -40,10 +40,10 @@ CuaAppInfo = { id: string, displayName: string, identity: string | null, isRunni
 - cua.listApps() -> CuaAppInfo[] — 列出提供方暴露的运行中应用。
 - cua.findApps(query: string | null) -> CuaAppInfo[] — query 是对可发现应用（含已停止的应用）做部分匹配的搜索字符串；发现不会启动应用。传空字符串或 null 可列出全部可发现应用，不设匹配数上限。非空 query 匹配过多时会直接拒绝，而不是截断。仅含空白的 query 会被拒绝；字符串不做 trim。响应大小与操作时长限制仍然生效。
 - cua.getState() -> { apps: CuaAppInfo[], browsers: [] } — 返回 listApps() 的运行中应用列表，并附带一个空的浏览器列表。
-- cua.getApp(selector: string) -> App — 用返回的 id 或非空 identity，或在支持的平台上用精确名称、bundle ID 或绝对路径选择应用；取得用户同意，仅在提供方支持启动时于后台启动已停止的应用；返回时不读取 AX，也不激活该应用。
+- cua.getApp(selector: string) -> App — 用返回的 id 或非空 identity，或在支持的平台上用精确名称、bundle ID 或绝对路径选择应用，返回时不读取 AX，也不激活窗口。若应用尚未运行，会隐式调用 launch() 在后台启动它。
 - app.getWindows() -> { windowId: string, appName: string, title: string, bounds: { x: number, y: number, width: number, height: number }, isOnScreen: boolean, onCurrentSpace: boolean | null }[] — 枚举窗口及其全局原生边界；onCurrentSpace 为 null 表示所属 Space 未知。
 - app.getWindow(windowId: string) -> Window — 用 getWindows 返回的 ID 选择窗口，不读取 AX。使用目标应用的 ID；窗口校验遵循平台规则。
-- app.launch() -> ActionResult — 请求启动一个新的应用实例。
+- app.launch() -> ActionResult — 仅当任务确实需要新的应用实例时才使用。要操作 cua.getApp() 选中的应用，直接使用返回的 App 对象（例如调用 app.getWindows()）。
 - app.activate() -> ActionResult — 请求显式把应用切到前台；只在确实需要前台访问时使用。
 - app.show() -> { dispatched: boolean, windowId: string | null, foregroundChanged: boolean | null } — 显示一个应用窗口，并用返回的 windowId 选择它。
 - window.show() -> { dispatched: boolean, windowId: string | null, foregroundChanged: boolean | null } — 显示指定的这个窗口。

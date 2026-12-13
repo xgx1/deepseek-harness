@@ -34,6 +34,7 @@ describe('dsh-sdk-minimal bundle', () => {
       ['attachment-local', '@deepseek-ai/dsh-attachment-local'],
       ['tool-fs', '@deepseek-ai/dsh-tool-fs'],
       ['working-directory', '@deepseek-ai/dsh-working-directory'],
+      ['working-directory-context', '@deepseek-ai/dsh-working-directory-context'],
       ['session-projection', '@deepseek-ai/dsh-session-projection'],
       ['token-meter', '@deepseek-ai/dsh-token-meter'],
       ['compaction-basic', '@deepseek-ai/dsh-compaction-basic'],
@@ -76,7 +77,7 @@ describe('dsh-sdk-minimal bundle', () => {
       includeRuntimeContext: false,
       personaPrefix: { __jsExpr: "process.env.DSH_SYSTEM_PROMPT ?? '你是一个乐于助人的软件工程师助手。'" },
     })
-    expect(rows.find(row => row.id === 'agent-loop')?.config).toEqual({ agents: [] })
+    expect(rows.find(row => row.id === 'agent-loop')?.config).toBeUndefined()
     expect(rows.find(row => row.id === 'tool-fs')?.config).toEqual({ read: false, readImage: true, write: false, edit: false })
     expect(rows.find(row => row.id === 'compaction-basic')?.config).toBeUndefined()
     expect(rows.find(row => row.id === 'terminal-bash')).toMatchObject({
