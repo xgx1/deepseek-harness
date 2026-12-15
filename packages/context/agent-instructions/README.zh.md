@@ -192,7 +192,7 @@ These instructions apply to work under `packages/app`. Use them as guidance when
 
 #### 模型看到的内容
 
-已改变的文件会产生 `Updated instructions from: <path>` 加替换内容。消失或成为同一目录中较早候选文件重复项的候选文件会产生下方移除通知；一旦执行宿主不再是 agent 唯一的机器，该宿主的家目录文件同样如此。
+已改变的文件会产生 `Updated instructions from: <path>` 加替换内容。当会话已经收到该文件先前的内容且行级差异小于完整段落时，该段落只携带相对该副本的行级差异；否则（包括压缩或重启后）重复完整内容。消失或成为同一目录中较早候选文件重复项的候选文件会产生下方移除通知；一旦执行宿主不再是 agent 唯一的机器，该宿主的家目录文件同样如此。
 
 ##### 移除通知
 

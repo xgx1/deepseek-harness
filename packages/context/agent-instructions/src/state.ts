@@ -86,6 +86,8 @@ export interface InstructionVersionUpdate {
 export interface ReconciledInstructionContext {
   context: UserMessage
   versionUpdates: InstructionVersionUpdate[]
+  /** Content each represented file's section now gives the model, keyed by display path. */
+  contents: ReadonlyMap<string, string>
 }
 
 function agentInstructionsHook(text: string, changes: AgentInstructionChange[]): UserMessage {
@@ -279,6 +281,8 @@ export async function reconcileInstructionContext(
     hosts?: InstructionHosts | undefined
     /** The execution host whose files `projectFileSystem` reads; its home files join the baseline scopes. */
     executionHost?: ExecutionHostFiles | undefined
+    /** Content this Session already received per display path, so a change can carry only the difference. */
+    previousContent?: ((displayPath: string) => string | undefined) | undefined
     signal?: AbortSignal
   },
 ): Promise<ReconciledInstructionContext | undefined> {
@@ -478,7 +482,7 @@ export async function reconcileInstructionContext(
     }
   }
   if (items.length === 0) return undefined
-  const rendered = renderInstructionChanges(items, resolved.maxBytes, options.hosts)
+  const rendered = renderInstructionChanges(items, resolved.maxBytes, options.hosts, options.previousContent)
   // When no transition survived rendering (tiny budgets render notice-only
   // text), emit nothing and commit nothing — the uncommitted versions make the
   // next pass retry instead of spamming notice-only contexts.
@@ -486,5 +490,8 @@ export async function reconcileInstructionContext(
   return {
     context: agentInstructionsHook(rendered.text, rendered.changes),
     versionUpdates: retainedInstructionVersionUpdates(versionUpdates, rendered.changes),
+    contents: new Map(items
+      .filter(item => rendered.changes.some(change => change.path === item.file.displayPath))
+      .map(item => [item.file.displayPath, item.file.content])),
   }
 }

@@ -192,7 +192,7 @@ Append-only; newly visible content follows the reusable request prefix and does 
 
 #### What the model sees
 
-A changed file produces `Updated instructions from: <path>` plus its replacement content. A candidate that disappears or becomes a per-directory duplicate of an earlier candidate produces the removal notice below, and so does a home file of an execution host once that host is no longer the agent's only machine.
+A changed file produces `Updated instructions from: <path>` plus its replacement content. When the Session already received that file's previous content and a line diff is smaller than the full section, the section carries only the line diff against that copy; otherwise, including after compaction or restart, it repeats the full content. A candidate that disappears or becomes a per-directory duplicate of an earlier candidate produces the removal notice below, and so does a home file of an execution host once that host is no longer the agent's only machine.
 
 ##### Removal notice
 

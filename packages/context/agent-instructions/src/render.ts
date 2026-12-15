@@ -12,6 +12,7 @@ import {
   DSH_HOME_ENV,
 } from '@deepseek-ai/dsh-home-paths'
 import type { InstructionFile, LoadedInstructionFile } from './files.ts'
+import { renderLineDiff } from './diff.ts'
 
 const SYSTEM_REMINDER_OPEN = '<system-reminder>'
 const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
@@ -322,19 +323,38 @@ function baselineRenderStyle(
   }
 }
 
-function changedSectionText(item: ChangeRenderItem, path: string): string {
+const UPDATED_INSTRUCTIONS_NOTICE = 'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.'
+const UPDATED_INSTRUCTIONS_DIFF_NOTICE = 'This file changed after it was loaded. Below is a line diff against the copy of this file you already have, not the full file; read the file when you need exact wording.'
+
+function updatedSectionText(file: LoadedInstructionFile, path: string): string {
+  return [`Updated instructions from: ${path}`, '', UPDATED_INSTRUCTIONS_NOTICE, '', file.content].join('\n')
+}
+
+/**
+ * One file's section within a change batch.
+ *
+ * A file this Session already received can be described by the difference
+ * instead of the whole content: the earlier copy stays in the conversation and
+ * the file on disk remains authoritative for exact wording. The diff is used
+ * only when it is smaller than the full section, so the rendering is never
+ * worse than repeating the file.
+ * @param item - the transition and the content used to render it.
+ * @param path - model-facing path of the file.
+ * @param previous - content this Session already received for the same path, when known.
+ * @returns the section text for this file.
+ */
+function changedSectionText(item: ChangeRenderItem, path: string, previous?: string): string {
   const { change, file } = item
   if (change.action === 'set') return additionalSectionText(file, path)
   if (change.action === 'remove') {
     return `Instructions removed: ${path}\n\nThe previously loaded instructions from this file no longer apply.`
   }
-  return [
-    `Updated instructions from: ${path}`,
-    '',
-    'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.',
-    '',
-    file.content,
-  ].join('\n')
+  const full = updatedSectionText(file, path)
+  if (previous === undefined || previous === file.content) return full
+  const body = renderLineDiff(previous, file.content)
+  if (body === undefined) return full
+  const diffed = [`Updated instructions from: ${path}`, '', UPDATED_INSTRUCTIONS_DIFF_NOTICE, '', body].join('\n')
+  return byteLength(diffed) < byteLength(full) ? diffed : full
 }
 
 /**
@@ -350,6 +370,7 @@ export function renderInstructionChanges(
   items: ChangeRenderItem[],
   maxBytes: number,
   hosts?: InstructionHosts,
+  previousContent?: (displayPath: string) => string | undefined,
 ): { text: string; changes: AgentInstructionChange[] } {
   const byDisplayPath = new Map(items.map(item => [item.file.displayPath, item]))
   // A removal names no host: the removed file may be on the host that the project checkout left.
@@ -364,7 +385,8 @@ export function renderInstructionChanges(
     section(file) {
       const item = byDisplayPath.get(file.displayPath)
       /* v8 ignore next -- the renderer receives exactly the files used to construct this map. */
-      return item === undefined ? '' : changedSectionText({ ...item, file }, path(file.displayPath))
+      if (item === undefined) return ''
+      return changedSectionText({ ...item, file }, path(file.displayPath), previousContent?.(file.displayPath))
     },
   }
   const rendered = renderInstructionChains(items.map(item => item.file), maxBytes, style)

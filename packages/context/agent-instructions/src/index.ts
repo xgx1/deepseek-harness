@@ -72,6 +72,15 @@ export type {
 export { renderAgentInstructions } from './render.ts'
 export type { RenderedAgentInstructions, TruncatedInstruction } from './render.ts'
 
+/**
+ * Whether one committed session event ends a compaction.
+ * @param event - committed session event.
+ * @returns true for the event that rebuilds the conversation surface.
+ */
+function isCompactionEnd(event: { readonly type: string }): boolean {
+  return event.type === 'compaction/end'
+}
+
 function visibleBaselineSource(
   agent: Agent,
   authorityMessages: readonly UserMessage[],
@@ -189,6 +198,18 @@ export function apply(ctx: Context, config: Config): void {
   const resolved: ResolvedConfig = resolveConfig(config)
   const instructionVersions: InstructionVersionCache = new WeakMap()
   const baselinePreparations = new WeakMap<Session, BaselinePreparation>()
+  /**
+   * Content each Session already has for a display path, so a change batch can
+   * carry the difference instead of the whole file.
+   *
+   * An entry is recorded only when its message is entered into the conversation,
+   * so a diff always refers to text the model has actually seen. Compaction drops
+   * those copies, so it drops the entries with them, and a restart drops the whole
+   * map — both degrade to repeating the file.
+   */
+  const heldContent = new WeakMap<Session, Map<string, string>>()
+  /** Contents carried by one composed message, committed only once the message is entered. */
+  const composedContents = new WeakMap<UserMessage, Map<string, string>>()
   const projectionLifecycle = new AbortController()
   /** A touched path and the target of the call that touched it; undefined for the local host. */
   type ProjectionTouch = { agent: Agent; path: string; host: ToolHostTarget | undefined }
@@ -239,6 +260,14 @@ export function apply(ctx: Context, config: Config): void {
     const changes: AgentInstructionChange[] = []
     let desiredBaseline = false
     const authorityMessages = [...claimed]
+    /** Content every section of this message gives the model, committed when it is entered. */
+    const held = new Map<string, string>()
+    /**
+     * Content the model already has for one display path.
+     * @param displayPath - model-facing path of an instruction file.
+     * @returns that content, or undefined when this Session never received it.
+     */
+    const previousContent = (displayPath: string): string | undefined => heldContent.get(agent.session)?.get(displayPath)
     // The project chain follows the checkout the Session's tool calls target; user-global files come from ctx.fs and,
     // while that execution host is the agent's only machine, also from its home directory.
     const host = ctx.workingDirectory.host(agent.session)
@@ -350,6 +379,14 @@ export function apply(ctx: Context, config: Config): void {
       if (!keepVisibleBaseline && instructions !== undefined && instructions.rendered.text.length > 0) {
         const baselineContent = agentInstructionsMessage(instructions.rendered.text).content
         content.push(...baselineContent)
+        // Only files whose whole content reached the text can back a later diff:
+        // a budget-omitted or truncated section is not what the model holds.
+        const omittedPaths = new Set(instructions.rendered.omitted.map(file => file.displayPath))
+        const truncatedPaths = new Set(instructions.rendered.truncated.map(entry => entry.displayPath))
+        for (const file of instructions.included) {
+          if (omittedPaths.has(file.displayPath) || truncatedPaths.has(file.displayPath)) continue
+          held.set(file.displayPath, file.content)
+        }
         const replacementScopes = new Set(baseline.changes.keys())
         const replacementRemovals = replacePreviousBaseline
           ? visibleBaseline.changes.flatMap(change => (
@@ -389,6 +426,7 @@ export function apply(ctx: Context, config: Config): void {
         projectRoot,
         hosts,
         executionHost,
+        previousContent,
         signal,
       },
     )
@@ -399,10 +437,11 @@ export function apply(ctx: Context, config: Config): void {
         changes.push(...update.context.source.changes)
       }
       applyInstructionVersionUpdates(agent.session, update.versionUpdates, instructionVersions)
+      for (const [displayPath, sectionContent] of update.contents) held.set(displayPath, sectionContent)
     }
     if (nextPreparation !== undefined) baselinePreparations.set(agent.session, nextPreparation)
     if (content.length === 0) return undefined
-    return createUserMessage({
+    const message = createUserMessage({
       content,
       source: {
         kind: 'agent-instructions',
@@ -412,6 +451,8 @@ export function apply(ctx: Context, config: Config): void {
         changes,
       },
     })
+    if (held.size > 0) composedContents.set(message, held)
+    return message
   }
 
   const syncInbox = (agent: Agent, claimed: readonly UserMessage[], desired: UserMessage | undefined): void => {
@@ -497,6 +538,27 @@ export function apply(ctx: Context, config: Config): void {
     for (const touch of pending) queueProjection(touch)
   })
 
+  // Compaction rebuilds the conversation, so the copies a diff would refer to
+  // are gone: forget them and let the next injection re-establish full text.
+  // The event name is compared through a widened parameter because compaction
+  // events are declared by the compaction package, which this one does not depend on.
+  ctx.on('session/event', (session, event) => {
+    if (!isCompactionEnd(event)) return
+    heldContent.delete(session)
+  })
+
+  /**
+   * Record the content one entered message gives the model.
+   * @param session - owning session.
+   * @param contents - per-path content carried by the message that just entered.
+   */
+  const rememberHeld = (session: Session, contents: Map<string, string> | undefined): void => {
+    if (contents === undefined || contents.size === 0) return
+    const known = heldContent.get(session) ?? new Map<string, string>()
+    for (const [displayPath, entry] of contents) known.set(displayPath, entry)
+    heldContent.set(session, known)
+  }
+
   ctx.on('agent/pre-step', async (
     { agent, messages, step, signal },
     next,
@@ -516,12 +578,14 @@ export function apply(ctx: Context, config: Config): void {
     // `desired`, or its payload is already covered by the batch, so nothing stays pending.
     for (const message of pending) agent.inbox.remove(message.id)
     if (desired === undefined || decision.messages.some(message => sameContextPayload(message, desired))) {
+      if (desired !== undefined) rememberHeld(agent.session, composedContents.get(desired))
       return decision
     }
     // Fold the context right after the claimed batch, so the direct prompt
     // precedes it and the driver-appended runtime context follows it.
     const lastClaimedIndex = decision.messages.findLastIndex(message => messages.includes(message))
     const entered = decision.messages.toSpliced(lastClaimedIndex + 1, 0, desired)
+    rememberHeld(agent.session, composedContents.get(desired))
     return { ...decision, messages: entered }
   })
 
