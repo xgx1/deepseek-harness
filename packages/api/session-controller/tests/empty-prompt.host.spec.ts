@@ -10,13 +10,19 @@ import type { SessionPromptRequest, SessionRequestId } from '../src/types.ts'
 import { createSessionTestRemote } from './test-remote.ts'
 import { brandString } from '@deepseek-ai/dsh-brand'
 
+declare module '@deepseek-ai/dsh-llm' {
+  interface MessageSourceMap {
+    'task-manager': { kind: 'task-manager' }
+  }
+}
+
 async function setup() {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   await mountAgentLoopTestDependencies(ctx)
   await ctx.plugin(AgentLoop, {})
   const fail = (): never => { throw new LlmError('busy', 'SERVER') }
-  const adapter = new MockAdapter([fail, fail, textResponse('done')])
+  const adapter = new MockAdapter([fail, fail, textResponse('done'), textResponse('continued')])
   ctx.effect(() => ctx.llm.registerAdapter(['mock'], adapter))
   const remote = await createSessionTestRemote(ctx, { defaultModelSelection: () => ({ provider: 'mock', model: 'mock' }), cwd: '/workspace' })
   const agent = await ctx.agentLoop.create(brandString<SessionId>('empty-prompt'), { provider: 'mock', model: 'mock' })
@@ -58,7 +64,15 @@ it('records empty retry user messages without duplicate requests', async () => {
     .toEqual([[{ type: 'text', text: 'original task' }], [], []])
   expect(events.flatMap(event => event.type === 'turn/end' ? [event.data.reason.kind] : [])).toEqual(['error', 'error', 'completed'])
   expect(events.filter(event => event.type === 'turn/start')).toHaveLength(3)
-  expect((await remote.prompt(request('after-completion'))).ok).toBe(false)
+  expect((await remote.prompt(request('after-completion'))).ok).toBe(true)
+  await agent.whenIdle()
+  expect(adapter.requests).toHaveLength(4)
+  const resumed = agent.session.snapshotEvents()
+  expect(resumed.flatMap(event => event.type === 'turn/end' ? [event.data.reason.kind] : []))
+    .toEqual(['error', 'error', 'completed', 'completed'])
+  expect(resumed.filter(event => event.type === 'turn/start')).toHaveLength(4)
+  expect(resumed.flatMap(event => event.type === 'user/message' && event.data.source.kind === 'retry' ? [event.data.source.rpcId] : []))
+    .toEqual(['continue-1', 'continue-2', 'after-completion'])
 })
 
 it('refuses empty fresh sessions, steering, queued human input and maintenance without waking work', async () => {
@@ -94,6 +108,18 @@ it('consumes injected context with the empty prompt', async () => {
   expect(adapter.requests[1]!.model).toBe('changed')
   expect(agent.inbox.nextStep).toHaveLength(0)
   expect(ctx.sessionProjections.getProjections(agent.session).values.conversationContinuation).not.toBeNull()
+})
+
+it('continues after a turn seeded by a non-user message source', async () => {
+  const { ctx, remote, agent, adapter, request } = await setup()
+  agent.followup(createUserMessage({ content: [{ type: 'text', text: 'task manager prompt' }], source: { kind: 'task-manager' } }))
+  await agent.whenIdle()
+  expect(ctx.sessionProjections.getProjections(agent.session).values.conversationContinuation).not.toBeNull()
+  expect((await remote.prompt(request('after-task-manager'))).ok).toBe(true)
+  await agent.whenIdle()
+  expect(adapter.requests).toHaveLength(2)
+  expect(agent.session.snapshotEvents().flatMap(event => event.type === 'user/message' && event.data.source.kind === 'retry' ? [event.data.source.rpcId] : []))
+    .toEqual(['after-task-manager'])
 })
 
 it('deduplicates empty continuation after claim and before user-message admission', async () => {

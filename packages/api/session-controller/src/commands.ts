@@ -94,7 +94,7 @@ export class SessionCommandController {
 
   private continuation!: ProjectionHandle<ContinuationState>
 
-  /** Register complete-history empty-prompt eligibility. @returns when command admission is ready. */
+  /** Register complete-history idle-continuation eligibility. @returns when command admission is ready. */
   async initialize(): Promise<void> {
     this.continuation = await this.ctx.sessionProjections.register(continuationProjectionDefinition)
   }
@@ -353,7 +353,7 @@ export class SessionCommandController {
           const inbox = agent.inbox
           if (request.mode !== 'queue' || this.continuation.stateOf(agent.session).ending === null
             || inbox.nextTurn.length > 0 || inbox.nextStep.some(message => message.source.kind === 'user')) {
-            throw new RemoteError('session/agent-busy', 'generation continuation is unavailable', { reason: 'NO_CONTINUABLE_FAILURE_OR_PENDING_INPUT' })
+            throw new RemoteError('session/agent-busy', 'generation continuation requires an idle ended turn', { reason: 'NO_IDLE_ENDED_TURN_OR_PENDING_INPUT' })
           }
           agent.followup(createUserMessage({ content: [], source }))
           return Promise.resolve({ accepted: true as const })

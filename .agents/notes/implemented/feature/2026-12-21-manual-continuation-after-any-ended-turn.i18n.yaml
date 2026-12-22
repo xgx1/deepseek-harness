@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-21-manual-continuation-after-any-ended-turn.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-21-manual-continuation-after-any-ended-turn.md
+/agent-note-manual-continuation-after-any-ended-turn:
+  en: 901664b35eb1503f
+  zh: e7f288794f17395b
+/agent-note-manual-continuation-after-any-ended-turn/problem:
+  en: a5cc9a96e711d030
+  zh: c5d2c844b4fb5c46
+/agent-note-manual-continuation-after-any-ended-turn/decision:
+  en: cb7111b63b1e9a8c
+  zh: 1c3ca7d24a1c7d19
+/agent-note-manual-continuation-after-any-ended-turn/alternatives-considered:
+  en: 71e7ed3f97171067
+  zh: d000f7989253e860
+/agent-note-manual-continuation-after-any-ended-turn/consequences:
+  en: 1289901b1fa11f1d
+  zh: 9d96d8661bf594d1
+/agent-note-manual-continuation-after-any-ended-turn/verification:
+  en: d10985edc3c430f0
+  zh: 067804d036b67f61

@@ -651,10 +651,10 @@ export interface ComposerBarInjected {
   toggleCommandMenu: ((selection: EditSelection) => void) | undefined
   stop: (() => void) | undefined
   /**
-   * Submit empty input to retry the displayed failed generation.
-   * @param failureSeq - sequence of the displayed failed turn/end.
+   * Submit empty input to continue after the displayed idle turn.
+   * @param endingSeq - sequence of the displayed qualifying turn/end.
    */
-  retry: ((failureSeq: SessionSeq) => void) | undefined
+  retry: ((endingSeq: SessionSeq) => void) | undefined
   hooks: {
     /** Readable sequence while the fixed Stop command is registered. */
     stopShortcut: ObservableSnapshot<readonly string[]>

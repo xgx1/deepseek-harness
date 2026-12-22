@@ -74,7 +74,7 @@ export const InputBar = memo(function InputBar({
   useEffect(() => { setActivity(false) }, [sessionId])
   const promptError = useSession(s => s.promptError) ?? null
   const running = useSession(s => s.running) ?? false
-  const retryableFailure = useProjection('conversationContinuation') ?? undefined
+  const continuation = useProjection('conversationContinuation') ?? undefined
   const pendingHumanInput = useProjection('inbox', inbox =>
     inbox?.['next-step'].some(message =>
       typeof message === 'object' && message !== null && 'source' in message
@@ -377,12 +377,12 @@ export const InputBar = memo(function InputBar({
   // nor a `/` line headed for adjudication — so it never describes a delivery
   // the click cannot or does not perform; every other state keeps plain Send.
   const primaryStops = running && steeringAvailable && !sending && (empty || blocked !== undefined)
-  const primaryRetries = !running && subagent === null && empty && retryableFailure !== undefined
+  const primaryContinues = !running && subagent === null && empty && continuation !== undefined
     && !pendingHumanInput && historyOpen && !submissionPending && !disabled && input.queue.length === 0
     && input.phase === 'plain' && retry !== undefined
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
   const primaryDisabled = primaryStops ? stopAction === undefined
-    : (!primaryRetries && empty) || disabled || machineBusy || uploadsPending
+    : (!primaryContinues && empty) || disabled || machineBusy || uploadsPending
   const interruptible = running && steeringAvailable && sending
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
@@ -390,7 +390,7 @@ export const InputBar = memo(function InputBar({
     ? t('input.stop')
     : sending
       ? t('input.sending')
-      : primaryRetries
+      : primaryContinues
         ? t('input.continue')
         : running && steeringAvailable && !disabled && !uploadsPending && plainMessageDraft
           ? t(primarySubmitMode === 'steer' ? 'input.send.steer' : 'input.send.queue')
@@ -400,8 +400,8 @@ export const InputBar = memo(function InputBar({
       stopAction?.()
       return
     }
-    if (primaryRetries) {
-      retry(retryableFailure)
+    if (primaryContinues) {
+      retry(continuation)
       return
     }
     if (keyboard === undefined) return // absent machine: the button is disabled
@@ -586,7 +586,7 @@ export const InputBar = memo(function InputBar({
                       <circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" strokeOpacity="0.35" strokeWidth="2" />
                       <path d="M8 2a6 6 0 0 1 6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                     </svg>
-                  ) : primaryRetries ? (
+                  ) : primaryContinues ? (
                     <IconTriangleRightFillRegular size={16} className={css.continueIcon} />
                   ) : (
                     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden>

@@ -301,15 +301,15 @@ export class InputHub implements SessionInputResolver {
   }
 
   /**
-   * Submit empty input to retry a failed generation through the ordinary composer. Stale
-   * failures, active work, and drafts keep their current input unchanged.
+   * Submit empty input to continue after the displayed idle turn through the ordinary
+   * composer. Stale endings, active work, and drafts keep their current input unchanged.
    * @param id - retained ordinary Session identity.
-   * @param failureSeq - failed turn/end sequence the displayed button addresses.
+   * @param endingSeq - qualifying turn/end sequence the displayed button addresses.
    */
-  retry(id: SessionId, failureSeq: SessionSeq): void {
+  retry(id: SessionId, endingSeq: SessionSeq): void {
     const binding = this.sessions().binding(id)
     if (binding === undefined
-      || binding.session.projections.faceOf('conversationContinuation').getSnapshot() !== failureSeq) return
+      || binding.session.projections.faceOf('conversationContinuation').getSnapshot() !== endingSeq) return
     const session = binding.session.getSnapshot()
     const shell = this.shellFor(binding)
     const input = shell.snapshot

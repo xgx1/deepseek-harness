@@ -17,7 +17,7 @@ export type { SessionListMetadata } from '@deepseek-ai/dsh-session-query/types'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
-    /** Eligible latest failed turn/end for an empty prompt, or null. */
+    /** Latest turn/end of an idle Session with a recorded continuation message, or null. */
     conversationContinuation: SessionSeq | null
     /**
      * Image-intake limits enforced by the Session prompt endpoint. Boot
@@ -273,7 +273,7 @@ export interface SessionPromptRequest {
   readonly requestId: SessionRequestId
   readonly sessionId: SessionId
   readonly mode: 'queue' | 'steer'
-  /** Non-whitespace text or attachments; an empty array continues an eligible failed idle Session. */
+  /** Non-whitespace text or attachments; an empty array continues an idle Session after a recorded continuation message. */
   readonly content: readonly PromptContentPart[]
   readonly clientTimeZone?: string
 }

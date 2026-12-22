@@ -570,7 +570,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
             })
           },
         stop: () => { stop(sessionId) },
-        retry: (failureSeq) => { inputHub.retry(sessionId, failureSeq) },
+        retry: (endingSeq) => { inputHub.retry(sessionId, endingSeq) },
         hooks: {
           stopShortcut,
           busyEnter: submissionPolicy.busyEnter,

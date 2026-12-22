@@ -12,9 +12,9 @@ Users need another request after a model failure without inserting an artificial
 
 The play action submits `content: []` through the existing Session prompt API. The API assigns `source.kind: 'retry'`; unchanged AgentLoop admission records an empty `user/message` and opens a normally balanced new turn. Chat presents a compact continuation-request receipt while the log retains the empty input. The original failed turn remains closed.
 
-The Session API owns the fixed-size `conversationContinuation` projection and shares its value with the browser. Admission requires an eligible failure, true idle ownership, and no pending human input. An appended empty retry message admits the new turn, preserving eligibility if its request also fails.
+The Session API owns the fixed-size `conversationContinuation` projection and shares its value with the browser. Admission requires true idle ownership and no pending human input. An appended empty retry message admits the new turn, preserving eligibility when that turn ends. The failure-only eligibility boundary and fixed six-code allowlist are superseded by [Manual continuation after any ended turn](2026-12-21-manual-continuation-after-any-ended-turn.md); the remaining mechanism stays current.
 
-The six-code manual allowlist stays independent of provider retry policy. Non-waking injected context accompanies the request. The accepted user message retains request-id deduplication after the inbox input is claimed. Reusing ordinary message admission avoids a Loop branch and a separate durable acceptance event.
+Eligibility stays independent of provider retry policy. Non-waking injected context accompanies the request. The accepted user message retains request-id deduplication after the inbox input is claimed. Reusing ordinary message admission avoids a Loop branch and a separate durable acceptance event.
 
 ## Alternatives considered
 
