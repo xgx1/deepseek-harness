@@ -355,6 +355,27 @@ describe('Chat inject API', () => {
     await b.runtime.dispose()
   })
 
+  it('opens PDF files in the right Sidebar PDF preview without a desktop handoff', async () => {
+    const b = await bench()
+    try {
+      const { injected } = b.chatViewApi(b.rootReference)
+      await injected.openFile('exhibits/evidence.PDF', { line: 9 })
+      expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith(
+        'dsh-resource://file/session/root-1//proj/exhibits/evidence.PDF',
+        { params: { line: 9 } },
+      )
+      expect(b.open).not.toHaveBeenCalled()
+
+      await injected.openFile('/elsewhere/scan.pdf')
+      expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith(
+        'dsh-resource://file/session/root-1//elsewhere/scan.pdf',
+      )
+      expect(b.open).not.toHaveBeenCalled()
+    } finally {
+      await b.runtime.dispose()
+    }
+  })
+
   it('resolves relative file paths against the Session\'s current working directory', async () => {
     const b = await bench()
     // 桌面优先的 openFile 在 Host 接受时不会走 Sidebar；本测试断言的是产品内地址解析，先让 Host 拒绝。

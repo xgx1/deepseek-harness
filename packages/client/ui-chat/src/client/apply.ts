@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
 import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 // The `file` entry of `SidebarRightResourceParamsMap`, which types `{ params: { line } }` below.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
+import { classifyFileType } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 // Type-only service and declaration merges used by the apply world.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -297,6 +298,15 @@ export function apply(ctx: Context): void {
           openFile: async (path, options) => {
             const directory = session.workingDirectory()
             const resolved = resolveWorkspacePath(directory, path)
+            if (classifyFileType(resolved) === 'pdf') {
+              // PDF links stay in the right Sidebar PDF preview instead of the
+              // Host default handler, which can switch to an existing browser
+              // window or tab outside this conversation.
+              const url = fileAddressFor(sessionId, directory, resolved)
+              if (options?.line === undefined) ctx.sidebarRight.openResource(url)
+              else ctx.sidebarRight.openResource(url, { params: { line: options.line } })
+              return
+            }
             const desktopFiles = ctx.get('remote.desktopFiles') as Context['remote']['desktopFiles'] | undefined
             const opened = await desktopFiles
               ?.open({ path: resolved })
