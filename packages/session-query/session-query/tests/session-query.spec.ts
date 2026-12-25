@@ -1156,6 +1156,20 @@ describe('session-query exact reads', () => {
     }
   })
 
+  it('returns detached readSession events without exposing live snapshot entries', async () => {
+    const ctx = await liveContext()
+    const session = await createLiveSession(ctx, { id: brandString<SessionId>('detached-read'), meta: { cwd: '/work' } })
+    session.append('turn/start', { turn: 1 })
+    const liveEvents = session.snapshotEvents()
+    const loaded = await ctx.sessionQuery.readSession(session.id)
+    expect(loaded.events).toHaveLength(1)
+    expect(loaded.events[0]).not.toBe(liveEvents[0])
+    expect(loaded.events[0]).toEqual(liveEvents[0])
+    expect(Object.isFrozen(liveEvents[0])).toBe(true)
+    Object.assign(loaded.events[0]!, { time: -1 })
+    expect(session.eventAt(SessionSeq(0))?.time).not.toBe(-1)
+  })
+
   it('merges authoritative persistence with live precedence and detects conflicts', async () => {
     const shared = header('shared', 3, { cwd: '/same' })
     const durable = header('durable', 2)
