@@ -374,6 +374,8 @@ describe('compact configuration and defaults', () => {
       summaryToolResultLimits: { thresholdChars: 2048, headChars: 1536, tailChars: 448 },
       maxPressureFailures: 3,
       maxOverflowRetries: 1,
+      pruneBeforeFullCompaction: false,
+      pinnedSkillsMaxTokens: 120_000,
       modelPolicies: [],
       auto: true,
     })
@@ -1035,7 +1037,7 @@ describe('pressure measurement and retention', () => {
     const ctx = createContext()
     onTestFinished(() => ctx.fiber.dispose())
     new ToolResultPruner(ctx, { thresholdChars: 200, headChars: 60, tailChars: 40 })
-    const compact = service({ auto: false, thresholdRatio: 0.2, maxPressureFailures: 1 }, ctx)
+    const compact = service({ auto: false, thresholdRatio: 0.2, maxPressureFailures: 1, pruneBeforeFullCompaction: true }, ctx)
     const session = await oversizedToolResult(ctx, 3_000, true)
     const owner = agent(session, MODEL)
     compact.error = new Error('summary unavailable')
@@ -1850,6 +1852,7 @@ describe('optional model-free tool-result pruning', () => {
       auto: false,
       thresholdRatio: 0.5,
       quoteTokens: 50,
+      pruneBeforeFullCompaction: true,
     })
     const session = await oversizedToolResult(ctx)
 
@@ -1869,6 +1872,7 @@ describe('optional model-free tool-result pruning', () => {
       auto: false,
       thresholdRatio: 0.5,
       quoteTokens: 50,
+      pruneBeforeFullCompaction: true,
     })
     const session = await toolConversation(ctx)
 

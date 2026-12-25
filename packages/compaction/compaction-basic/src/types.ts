@@ -69,6 +69,17 @@ export interface CompactionPolicyConfig {
   maxPressureFailures?: number
   /** Maximum retries after canonical context overflow; `0` disables recovery. Defaults to `1`. */
   maxOverflowRetries?: number
+  /**
+   * Run in-place model-free tool-result pruning on the live surface before full summarization.
+   * Defaults to `false` to preserve Prefix KV Cache; long tool results are still shortened inside
+   * the summarization request payload without mutating the surface.
+   */
+  pruneBeforeFullCompaction?: boolean
+  /**
+   * Soft token cap for the Layer 1 `pinned-skills` persistent prefix node before LRU eviction.
+   * Non-negative integer; defaults to `120000`.
+   */
+  pinnedSkillsMaxTokens?: number
 }
 
 /** Character budgets for one tool argument string or result, counted in Unicode code points. */
@@ -122,6 +133,8 @@ interface ResolvedPolicyFields {
   readonly summaryToolResultLimits: ToolResultLimits
   readonly maxPressureFailures: number
   readonly maxOverflowRetries: number
+  readonly pruneBeforeFullCompaction: boolean
+  readonly pinnedSkillsMaxTokens: number
 }
 
 /** Validated immutable config whose target-specific defaults remain unresolved. */

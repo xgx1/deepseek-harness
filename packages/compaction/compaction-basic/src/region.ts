@@ -29,6 +29,14 @@ import type { FileText } from './recent-messages.ts'
 import { frameSummary, OMISSION_NOTE, OMISSION_NOTE_TOKENS, SummaryTooLargeError } from './summarizer.ts'
 import type { SummarizationInput, SummaryResult } from './summarizer.ts'
 import type { ToolResultLimits } from './types.ts'
+import {
+  DEFAULT_PINNED_SKILLS_MAX_TOKENS,
+  findExistingPinnedSkillsSeq,
+  formatPinnedSkillEvictionNotice,
+  mergePinnedSkills,
+  protectedPrefixEndIndex,
+} from './pinned-skills.ts'
+import type { PinnedSkillsMergeResult } from './pinned-skills.ts'
 interface RegionDependencies {
   readonly meter: TokenMeter
   readonly fileText: FileText
@@ -71,6 +79,8 @@ interface PreparedCompaction extends SurfaceSelection {
 
 type SummarizedCompaction = PreparedCompaction & SummaryResult & {
   readonly checkpointMessage: UserMessage
+  readonly existingPinnedSeq: SessionSeq | undefined
+  readonly pinnedSkills: PinnedSkillsMergeResult
 }
 
 interface CompactionTransactionOptions {
@@ -94,6 +104,8 @@ interface CompactionTransactionOptions {
   readonly maxSummaryOmissions: number
   /** Budgets for long tool arguments and results in the quote, and for the one resend that cuts long tool results in the request. */
   readonly toolResultLimits: ToolResultLimits
+  /** Soft token cap for Layer 1 pinned-skills before LRU eviction. Defaults to 120000. */
+  readonly pinnedSkillsMaxTokens?: number
 }
 
 interface CompactionEntryState {
@@ -200,8 +212,7 @@ export function selectCompactableRange(
     || surfaceNodes.some((seq, index) => seq !== pricedNodes[index]?.seq)) {
     throw new Error('compaction: token-meter surface does not match the current session surface')
   }
-  // oxlint-disable-next-line typescript/no-non-null-assertion
-  const firstIdx = systemHead(session, surfaceNodes[0]!) === undefined ? 0 : 1
+  const firstIdx = protectedPrefixEndIndex(session, surfaceNodes)
 
   const unreadIdx = keepUnread ? unreadStepIndex(session, surfaceNodes) : undefined
   let keepFromIdx = surfaceNodes.length
@@ -319,7 +330,7 @@ export async function compactSurfaceRegion(
     if (options.owner === null) signal?.throwIfAborted()
     assertStable(dependencies, session, summarized)
     stage = 'commit'
-    const pending = commitCompactionBody(session, startEvent, summarized)
+    const pending = commitCompactionBody(dependencies, session, startEvent, summarized)
     closing = true
     const endEvent = session.append('compaction/end', lifecycle)
     closed = true
@@ -642,9 +653,19 @@ async function summarizeCompaction(
       prepared = smaller
     }
   }
+  const existingPinnedSeq = findExistingPinnedSkillsSeq(agent.session, prepared.start)
+  const pinnedSkills = mergePinnedSkills(
+    agent.session,
+    existingPinnedSeq,
+    prepared.shadowedSeqs,
+    options.pinnedSkillsMaxTokens ?? DEFAULT_PINNED_SKILLS_MAX_TOKENS,
+  )
+  const summaryBlocks = pinnedSkills.evicted.length > 0
+    ? [...summaryResult.summary, { type: 'text' as const, text: `\n\n${formatPinnedSkillEvictionNotice(pinnedSkills.evicted)}` }]
+    : summaryResult.summary
   const source = compactCheckpointSource(compactionId, options.sourceCommandId)
   const frame = (recent?: string): UserMessage => createUserMessage({
-    content: frameSummary(summaryResult.summary, recent, options),
+    content: frameSummary(summaryBlocks, recent, options),
     source,
   })
   const replaced = buildSummarizationInput(agent.session, prepared.shadowedSeqs).messages
@@ -689,6 +710,8 @@ async function summarizeCompaction(
     ...prepared,
     ...summaryResult,
     checkpointMessage,
+    existingPinnedSeq,
+    pinnedSkills,
   }
 }
 
@@ -734,6 +757,7 @@ function assertSelectedSpanStable(
 
 /** Append one completed summary record and replacement body without yielding. */
 function commitCompactionBody(
+  dependencies: RegionDependencies,
   session: Session,
   startEvent: SessionEvent<'compaction/start'>,
   summarized: SummarizedCompaction,
@@ -741,6 +765,7 @@ function commitCompactionBody(
   const {
     start,
     end,
+    selectedNodes,
     shadowedSeqs,
     omittedSeqs,
     toolResultLimits,
@@ -751,7 +776,57 @@ function commitCompactionBody(
     maxTokens,
     usage,
     checkpointMessage,
+    existingPinnedSeq,
+    pinnedSkills,
   } = summarized
+
+  let checkpointStart = start
+  let checkpointShadowedSeqs: readonly SessionSeq[] = shadowedSeqs
+  let checkpointShadowTokens = shadowedTokenCount
+
+  // Persist Layer 1 pinned skills strictly after Layer 0 and before the checkpoint summary.
+  // Emit a matching compaction/prune shadow price immediately before the Layer 1 replace
+  // so token-meter tracks the exact delta with zero drift.
+  if (pinnedSkills.changed && pinnedSkills.message !== undefined) {
+    if (existingPinnedSeq !== undefined) {
+      const existingEvent = surfaceEvent(session, existingPinnedSeq)
+      const existingMsg = session.deriveEventMessage(existingEvent)
+      const existingTokens = existingMsg === null ? 0 : dependencies.meter.estimateMessage(existingMsg)
+      session.append('compaction/prune', {
+        shadowedRange: { start: existingPinnedSeq, end: existingPinnedSeq },
+        shadowedSeqs: [existingPinnedSeq],
+        shadowedTokenCount: existingTokens,
+      })
+      const cited = [...new Set([existingPinnedSeq, ...pinnedSkills.sourceSeqs])]
+      session.append('user/message', pinnedSkills.message, {
+        surfaceOp: { op: 'replace', startSeq: existingPinnedSeq, endSeq: existingPinnedSeq },
+        sourceEventSeqs: cited,
+      })
+    } else if (shadowedSeqs.length >= 2) {
+      // Place Layer 1 into the first slot of the compacted span (immediately after Layer 0)
+      // and compact the remaining slots into the checkpoint summary.
+      // shortcut: single-node manual compactRegion cannot split 1 slot into 2 without an insert SurfaceOp.
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      const firstSeq = shadowedSeqs[0]!
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      const firstTokens = selectedNodes[0]!.heuristicTokens
+      session.append('compaction/prune', {
+        shadowedRange: { start: firstSeq, end: firstSeq },
+        shadowedSeqs: [firstSeq],
+        shadowedTokenCount: firstTokens,
+      })
+      const cited = [...new Set([firstSeq, ...pinnedSkills.sourceSeqs])]
+      session.append('user/message', pinnedSkills.message, {
+        surfaceOp: { op: 'replace', startSeq: firstSeq, endSeq: firstSeq },
+        sourceEventSeqs: cited,
+      })
+      // oxlint-disable-next-line typescript/no-non-null-assertion
+      checkpointStart = shadowedSeqs[1]!
+      checkpointShadowedSeqs = shadowedSeqs.slice(1)
+      checkpointShadowTokens = Math.max(0, shadowedTokenCount - firstTokens)
+    }
+  }
+
   const callRecord = summarized.llmStreamCall === true
     ? { rawOutput: summarized.rawOutput, llmStreamCall: true as const }
     : summarized.rawOutput === undefined ? {} : { rawOutput: summarized.rawOutput }
@@ -762,19 +837,19 @@ function commitCompactionBody(
       : { sourceCommandId: startEvent.data.sourceCommandId },
     summary,
     ...callRecord,
-    shadowedRange: { start, end },
-    shadowedSeqs: [...shadowedSeqs],
+    shadowedRange: { start: checkpointStart, end },
+    shadowedSeqs: [...checkpointShadowedSeqs],
     ...omittedSeqs.length === 0 ? {} : { omittedSeqs: [...omittedSeqs] },
     ...toolResultLimits === undefined ? {} : { toolResultLimits: { ...toolResultLimits } },
-    shadowedTokenCount,
+    shadowedTokenCount: checkpointShadowTokens,
     provider,
     model,
     ...maxTokens === undefined ? {} : { maxTokens },
     ...usage === undefined ? {} : { usage },
   })
   session.append('user/message', checkpointMessage, {
-    surfaceOp: { op: 'replace', startSeq: start, endSeq: end },
-    sourceEventSeqs: [startEvent.seq, summaryEvent.seq, ...shadowedSeqs],
+    surfaceOp: { op: 'replace', startSeq: checkpointStart, endSeq: end },
+    sourceEventSeqs: [startEvent.seq, summaryEvent.seq, ...checkpointShadowedSeqs],
   })
   return {
     compactionId: startEvent.data.compactionId,
@@ -784,9 +859,9 @@ function commitCompactionBody(
     startSeq: startEvent.seq,
     summarySeq: summaryEvent.seq,
     summary,
-    shadowedRange: { start, end },
-    shadowedSeqs: [...shadowedSeqs],
-    shadowedTokenCount,
+    shadowedRange: { start: checkpointStart, end },
+    shadowedSeqs: [...checkpointShadowedSeqs],
+    shadowedTokenCount: checkpointShadowTokens,
   }
 }
 

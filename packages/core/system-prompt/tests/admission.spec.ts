@@ -1110,6 +1110,58 @@ describe('section admission', () => {
     await scope.dispose()
   })
 
+  it('does not set needsRebuild when compaction/summary leaves all committed system/message nodes intact', async () => {
+    const h = await harness()
+    h.ctx.systemPrompt.section({ name: 'policy', order: 1, text: 'Static system instructions.' })
+    expect(await h.commit()).toEqual(['Static system instructions.'])
+    const head = h.session.surface.nodes[0]!
+    const u1 = user(h.session, 'Turn 1 user message.')
+    const u2 = user(h.session, 'Turn 2 user message.')
+    h.session.append('compaction/summary', {
+      compactionId: CompactionId('c-intact'),
+      summary: [{ type: 'text', text: 'Compacted turns.' }],
+      shadowedRange: { start: u1, end: u2 },
+      shadowedSeqs: [u1, u2],
+      shadowedTokenCount: 20,
+      provider: 'mock',
+      model: 'mock',
+    })
+    expect(needsRebuild(h.session)).toBe(false)
+    expect(await h.commit()).toEqual([])
+    h.session.append('compaction/summary', {
+      compactionId: CompactionId('c-head'),
+      summary: [{ type: 'text', text: 'Compacted head.' }],
+      shadowedRange: { start: head, end: head },
+      shadowedSeqs: [head],
+      shadowedTokenCount: 10,
+      provider: 'mock',
+      model: 'mock',
+    })
+    expect(needsRebuild(h.session)).toBe(true)
+  })
+
+  it('sets needsRebuild when compaction/summary shadows a mid-conversation incremental system/message', async () => {
+    const h = await harness()
+    let text = 'Initial.'
+    h.ctx.systemPrompt.section({ name: 'policy', order: 1, text: () => text })
+    await h.commit()
+    const u1 = user(h.session, 'Before update.')
+    text = 'Updated.'
+    await h.commit()
+    const midSys = h.session.surface.nodes.at(-1)!
+    const u2 = user(h.session, 'After update.')
+    h.session.append('compaction/summary', {
+      compactionId: CompactionId('c-mid'),
+      summary: [{ type: 'text', text: 'Compacted span including mid system update.' }],
+      shadowedRange: { start: u1, end: u2 },
+      shadowedSeqs: [u1, midSys, u2],
+      shadowedTokenCount: 30,
+      provider: 'mock',
+      model: 'mock',
+    })
+    expect(needsRebuild(h.session)).toBe(true)
+  })
+
 })
 
 /** Messages an assembly would admit now, excluding the cleanup writes that precede a rebuilt head. */
