@@ -2,7 +2,7 @@
 
 [English](session-projection.md) | 中文
 
-会话投影 seam 是一项[能力 seam](../capability-seams.zh.md)：领域 host 插件经由它向客户端载体供给按会话的日志派生状态的当前全量值；三方分别是 Service Definition 与注册表（[dsh-session-projection](../../packages/session/session-projection)，`ctx.sessionProjections`）、领域贡献方（每个领域注册一个纯单元）与载体（[dsh-session-controller](../../packages/api/session-controller) 的历史尾页与 `session/projection` 推送帧）。Host 状态读取方在激活期间要求注册表存在。框架负责驱动，领域负责计算：注册表只订阅一次 `session/event`，并把每个已提交事件折叠进每个单元；领域不持有任何订阅，客户端也从不折叠领域事件——它们收到的是成品值。设计权威：[session-projection RFC](../../.agents/notes/proposed/architecture/2026-07-27-session-projection-and-command-log.zh.md)；驱动、缓存与变更流约定：[包 README](../../packages/session/session-projection/README.zh.md)。
+领域插件向[会话投影注册表](../../packages/session/session-projection/README.zh.md)注册同步状态转换和可选的客户端视图。Host 需要投影状态的读取方在激活时等待注册。`sessionData` 根据已提交的事件维护状态。会话控制器通过订阅基线和后续更新向客户端提供完整的视图值。[会话投影决策](../../.agents/notes/implemented/architecture/2026-07-27-session-projection-and-command-log.zh.md)说明为何由 Host 计算这些值。
 
 源码：[`packages/session/session-projection/src/index.ts`](../../packages/session/session-projection/src/index.ts)
 
@@ -293,7 +293,7 @@ type ProjectionKeySelection =
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `nub run verify-cordis-catalog` in doc-sync; regenerate with `nub run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
 <a id="ctxsessionprojectioncache--sessionprojectioncache"></a>
 
@@ -331,6 +331,14 @@ checkpointRowsFor(data: ReadonlySessionData): CheckpointRows | undefined
 checkpointRowsForHeader(header: SessionHeader, options?: CachedSnapshotOptions): CheckpointRows | undefined
 
 /**
+ * Return the identity-matching checkpoint rows for a cold Session identified by header and inherited cut.
+ * @param header - the Session's header, the only identity witness.
+ * @param inheritedEventCount - the inherited event cut bound into the record identity.
+ * @returns the record's rows, or `undefined` when no record exists or its identity differs.
+ */
+checkpointRowsForIdentity( header: SessionHeader, inheritedEventCount: SessionLogOffset, ): CheckpointRows | undefined
+
+/**
  * Durably checkpoint one live session NOW (all mandatory points call
  * this; tests and carriers may too). The state cut is read from
  * `sessionData` at this boundary: one row per key with a `stateVersion`,
@@ -348,7 +356,7 @@ checkpointRowsForHeader(header: SessionHeader, options?: CachedSnapshotOptions):
 async write(session: Session): Promise<void>
 ```
 
-Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionHeader](persistence.zh.md)
+Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionHeader](persistence.zh.md) · [SessionLogOffset](session.zh.md)
 
 Source: [`packages/session/session-projection-cache/src/index.ts`](../../packages/session/session-projection-cache/src/index.ts)
 
@@ -446,9 +454,42 @@ summaryKeys(): ReadonlySet<Extract<keyof SessionProjectionMap, string>>
  * @returns the viewed block, or `undefined` when `sessionData` serves no stored state for the selection.
  */
 getProjectionsFromCache( header: SessionHeader, keys?: ProjectionKeySelection, options?: { readonly acceptLowerFormatVersion?: boolean }, ): ProjectionSnapshot | undefined
+
+/**
+ * Return the earliest log offset from which active units can resume a restore:
+ * the minimum row seq among units whose checkpoint row matches its state version,
+ * or 0 when any active unit needs a full fold.
+ * @param checkpoint - checkpoint rows to inspect.
+ * @returns the resume offset, or `undefined` when no active unit is selected.
+ */
+restoreFloor(checkpoint: ProjectionCheckpoint): SessionLogOffset | undefined
+
+/**
+ * View a checkpoint's client-visible state without opening the log: decode each
+ * selected active unit's row through its schema and `view`, skipping rows whose
+ * version or validation fails, and reuse parsed rows across calls.
+ * @param checkpoint - persisted checkpoint rows to view.
+ * @param keys - optional key selection; only these units are viewed.
+ * @returns the decoded client-visible values for usable rows.
+ */
+viewCheckpoint( checkpoint: ProjectionCheckpoint, keys?: ProjectionKeySelection, ): Partial<SessionProjectionMap>
+
+/**
+ * Restore a projection snapshot and refreshed checkpoint from persisted rows
+ * and a log suffix: seed each active unit from its usable row or `init`, fold
+ * events from `baseSeq` through the log end, and write refreshed rows. Throws
+ * when a unit has no usable row at a nonzero base or the event suffix has gaps.
+ * @param checkpoint - persisted entries to seed from.
+ * @param events - log events starting at `baseSeq`.
+ * @param baseSeq - log offset of `events[0]`.
+ * @param header - Session header used by `init` for units without a usable row.
+ * @param inheritedEventCount - inherited event cut passed to `init`.
+ * @returns the resulting snapshot and refreshed checkpoint.
+ */
+restore( checkpoint: ProjectionCheckpoint, events: readonly SessionEvent[], baseSeq: SessionLogOffset, header: SessionHeader, inheritedEventCount: SessionLogOffset, ): { snapshot: ProjectionSnapshot; checkpoint: ProjectionCheckpoint }
 ```
 
-Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionHeader](persistence.zh.md)
+Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionEvent](session.zh.md) · [SessionHeader](persistence.zh.md) · [SessionLogOffset](session.zh.md)
 
 Source: [`packages/session/session-projection/src/index.ts`](../../packages/session/session-projection/src/index.ts)
 <!-- END GENERATED cordis-surface -->

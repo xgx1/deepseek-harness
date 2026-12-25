@@ -95,7 +95,7 @@ export function registerInstructions(ctx: Context, initialText: string) {
 
 通过 agent 的 `ctx` 注册仅适用于该 agent 的指令。复用父级来源名称以覆盖它；需要独立撤回的指令应使用不同名称。覆盖 persona 时，以对应的 `getSectionOrder()` 位置注册 `PERSONA_PREFIX_SECTION` 或 `PERSONA_SUFFIX_SECTION`，或挂载 [persona 插件](../../packages/preset/persona/README.zh.md)来注册两者。只覆盖前缀时会继承后缀。将工作目录等变化的运行事实放在 `ctx.systemPrompt.context()` 中；它们会成为用户角色上下文快照，并使用独立的刷新路径。
 
-强烈不建议插件使用 `complete: true`。保留它仅为让 [minimal 预设](../../packages/bundle/web-app/presets/minimal.patch.yml)抑制正常系统消息，几乎没有插件场景适用这一例外。请贡献普通节；抑制整个提示也会移除其他插件的指令。
+强烈不建议插件使用 `complete: true`。保留它仅为让 [minimal 预设](../../packages/bundle/web-app/presets/minimal.patch.toml)抑制正常系统消息，几乎没有插件场景适用这一例外。请贡献普通节；抑制整个提示也会移除其他插件的指令。
 
 <a id="5-verify-admission"></a>
 
@@ -122,8 +122,7 @@ pnpm exec vitest run packages/core/system-prompt/tests
 ## 延伸阅读
 
 - [系统提示 API 参考](../subsystems/system-prompt.zh.md)——类型和服务方法。
-- [按节准入的设计理由](../../.agents/notes/implemented/architecture/2026-10-21-section-based-system-updates.zh.md)——注册、作用域覆盖与退役。
-- [延后的压缩重建](../../.agents/notes/implemented/architecture/2026-11-09-deferred-system-compaction.zh.md)——已捕获的段与压缩后重建的指令。
+- [系统提示包参考](../../packages/core/system-prompt/README.zh.md)——按节准入、作用域覆盖、退役与压缩后重建。
 
 <a id="dev-note"></a>
 

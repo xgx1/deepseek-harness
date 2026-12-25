@@ -16,14 +16,17 @@ import {
   type SessionEvent,
   type SessionHeader,
   type SessionId,
+  type SessionLogOffset as SessionLogOffsetType,
   type SessionSeedEventState,
 } from '@deepseek-ai/dsh-session'
 import {
   assertContiguous,
   assertStoredId,
   assertVersion,
+  checkForkSource,
   materializeAppendBatch,
   materializeCreateHeader,
+  SESSION_FORK_INHERITED_COUNT_MISMATCH,
   SessionAlreadyExistsError,
   SessionAlreadyOwnedError,
   SessionHandleClosedError,
@@ -38,13 +41,17 @@ import {
   type SessionHandleReadOptions,
   type SessionHandleReadResult,
   type SessionPersistenceCreateOptions,
+  type SessionPersistenceCapabilities,
   type SessionPersistenceListOptions,
   type SessionPersistenceOpenOptions,
+  type SessionPersistenceReserveDeletionOptions,
   type SessionPersistenceSnapshot,
   type SessionPersistenceStatOptions,
   type SessionStorageMetadata,
+  type SessionDeletionReservation,
   validateStoredEvents,
 } from '@deepseek-ai/dsh-session-persistence'
+import { HarnessError } from '@deepseek-ai/dsh-llm'
 import { LiveBatch, LIVE_BATCH_MAX_DELAY_MS, LIVE_BATCH_MAX_EVENTS } from './live.ts'
 import {
   DEFAULT_CACHE_SIZE_KIB,
@@ -188,6 +195,14 @@ export class TursoSessionPersistence extends SessionPersistence {
     options?.signal?.throwIfAborted()
     const snapshot = materializeCreateHeader(header)
     const inheritedEventCount = requireInheritedCut(snapshot, options?.inheritedEventCount)
+    const source = options?.parentSource
+    if (source !== undefined) {
+      const mismatch = checkForkSource(snapshot.id, snapshot, options?.inheritedEventCount, {
+        endSeq: source.endSeq,
+        continuation: materializeAppendBatch(source.continuation),
+      })
+      if (mismatch !== undefined) throw new HarnessError(mismatch, SESSION_FORK_INHERITED_COUNT_MISMATCH)
+    }
     if (this.pending.has(snapshot.id) || this.reserved.has(snapshot.id)) {
       throw new SessionAlreadyExistsError(snapshot.id)
     }
@@ -204,27 +219,70 @@ export class TursoSessionPersistence extends SessionPersistence {
       this.reserved.delete(snapshot.id)
     }
     const handle = this.adopt(new TursoSessionHandle(this, snapshot.id, snapshot, inheritedEventCount, 'write', 0, false))
+    if (source === undefined) return handle
     // This backend copies rather than shares the parent prefix, so the complete
-    // fork history is written here and the cursor continues from its end. The
-    // same shape appears in the JSONL provider; each backend owns its own
-    // creation path rather than sharing machinery across the seam.
-    /* jscpd:ignore-start */
-    const seed = options?.parentSource?.events
-    if (seed === undefined) return handle
+    // fork history is written here and the cursor continues from its end.
     try {
-      if (seed.length === 0) await handle.flush(options)
-      else await handle.append(seed, options)
+      const prefix = await this.forkPrefix(source.sessionId, source.endSeq, options?.signal)
+      const history = [...prefix, ...materializeAppendBatch(source.continuation)]
+      if (history.length === 0) await handle.flush(options)
+      else await handle.append(history, options)
       return handle
     } catch (error: unknown) {
-      // A half-created fork keeps no ownership: close releases it and drops the
-      // pending row. Its own close cannot fail here — the fork holds no routed
-      // events, so there is nothing to drain.
-      /* v8 ignore next 2 -- close drains nothing while no event was routed to this fork. */
       try { await handle.close() }
       catch (closeError: unknown) { throw new AggregateError([error, closeError], 'fork creation and handle cleanup failed') }
       throw error
     }
-    /* jscpd:ignore-end */
+  }
+
+  /**
+   * Read the stored prefix a fork child copies, after an open writer of the
+   * parent has stored its accepted events.
+   * @param parentId - the stored Session the child inherits from.
+   * @param endSeq - number of leading parent events the child copies.
+   * @param signal - optional cancellation.
+   * @returns the validated inherited prefix.
+   * @throws {SessionPersistenceNotFoundError} when the parent has no stored row.
+   * @throws {HarnessError} with `SESSION_FORK_PREFIX_NOT_PERSISTED` when the parent stores fewer than `endSeq` events.
+   */
+  private async forkPrefix(parentId: SessionId, endSeq: SessionLogOffsetType, signal?: AbortSignal): Promise<readonly SessionEvent[]> {
+    const writer = this.writers.get(parentId)
+    if (writer !== undefined) await writer.drainLive()
+    signal?.throwIfAborted()
+    const db = await this.ready
+    signal?.throwIfAborted()
+    const pending = this.pending.get(parentId)
+    if (pending !== undefined) await this.materializeSession(db, parentId, pending)
+    signal?.throwIfAborted()
+    const row = await this.selectSession(db, parentId)
+    if (row === undefined) throw new SessionPersistenceNotFoundError(parentId)
+    const header = decodeHeader(row.header)
+    assertStoredId(parentId, header)
+    assertVersion(header)
+    if (endSeq > row.event_count) {
+      throw new HarnessError('Parent Session "' + parentId + '" is not persisted through ' + endSeq + ' events', 'SESSION_FORK_PREFIX_NOT_PERSISTED')
+    }
+    if (endSeq === 0) return []
+    return await this.readEvents(db, parentId, header, 0, endSeq)
+  }
+
+  /**
+   * Report that this backend cannot delete a Session.
+   * @returns `delete: false`.
+   */
+  capabilities(): SessionPersistenceCapabilities {
+    return { delete: false }
+  }
+
+  /**
+   * Refuse deletion.
+   * @param id - the Session the caller asked to reserve.
+   * @returns never; always rejects.
+   * @throws {HarnessError} with `SESSION_DELETE_UNSUPPORTED`.
+   */
+  reserveDeletion(id: SessionId, options?: SessionPersistenceReserveDeletionOptions): Promise<SessionDeletionReservation> {
+    options?.signal?.throwIfAborted()
+    return Promise.reject(new HarnessError('Session "' + id + '" cannot be deleted: Turso Session persistence does not support deletion', 'SESSION_DELETE_UNSUPPORTED'))
   }
 
   /**

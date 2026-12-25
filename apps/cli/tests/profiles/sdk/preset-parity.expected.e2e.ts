@@ -8,7 +8,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryToml } from '@deepseek-ai/cordis-plugin-include'
 import { expect, it } from 'vitest'
 import { contextDifferences, contextFixture, names, runtimeLayers } from './fixtures/context-parity.ts'
 import { presetParityExceptions } from './parity-exceptions.ts'
@@ -24,7 +24,7 @@ function declaredPresets(): string[] {
   // The manifest is this repository's own tracked package.json.
   const manifest = JSON.parse(readFileSync(join(webBundle, 'package.json'), 'utf8')) as { dsh: { bundle: { patch: string[] } } }
   return manifest.dsh.bundle.patch.filter(file => file.startsWith('./presets/')).flatMap((file) => {
-    const patches = parseEntryYaml(readFileSync(join(webBundle, file), 'utf8')) as PresetPatch[]
+    const patches = parseEntryToml(readFileSync(join(webBundle, file), 'utf8')) as PresetPatch[]
     return patches.flatMap(patch => patch.insert ?? []).flatMap(row => row.config?.id ?? [])
   })
 }
@@ -58,7 +58,10 @@ it('mounts the standard preset without a launch patch and detects a one-sided Ho
   const extra = await collect('sdk', [hostTool], { profile: 'sdk-preset' })
   expect(() => { assertParity(runtimeLayers, contextDifferences(extra, desktop), presetParityExceptions.standard) })
     .toThrow('tool parity_probe (sdk only)')
-  // A tool a Host row registers also reaches the Agent of the preset with the smallest tool list.
   const minimal = await collect('sdk', [select('minimal'), hostTool], { profile: 'sdk-preset' })
   expect(names(minimal)).toContain('parity_probe')
+  expect(minimal.requestTexts.join('\n')).toContain('Current working directory:')
+  const chat = await collect('sdk', [select('chat'), hostTool], { profile: 'sdk-preset' })
+  expect(names(chat)).toEqual(['web_fetch', 'web_search'])
+  expect(chat.requestTexts.join('\n')).not.toContain('Current working directory:')
 })

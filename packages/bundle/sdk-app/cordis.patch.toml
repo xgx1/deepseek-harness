@@ -18,6 +18,10 @@ packages = [ "@deepseek-ai/dsh-file-reference" ]
 
 [[entry]]
 [[entry.insert]]
+id = "progress-updates"
+name = "@deepseek-ai/dsh-progress-updates"
+
+[[entry.insert]]
 id = "sdk-app-startup"
 name = "@deepseek-ai/dsh-sdk-app"
 

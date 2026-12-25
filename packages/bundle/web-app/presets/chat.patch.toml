@@ -21,8 +21,22 @@ complete = true
 includeRuntimeContext = false
 
 [[entry.insert.config.plugins]]
+id = "optional-working-directory-context"
+name = "@deepseek-ai/dsh-working-directory-context"
+
+[entry.insert.config.plugins.config]
+required = false
+
+[[entry.insert.config.plugins]]
 id = "latest-reminder"
 name = "@deepseek-ai/dsh-latest-reminder"
+
+[[entry.insert.config.plugins]]
+id = "tool-registry-native"
+name = "@deepseek-ai/dsh-tool-registry-native"
+
+[entry.insert.config.plugins.config]
+allow = [ "web_search", "web_fetch" ]
 
 [[entry.insert.config.plugins]]
 id = "tool-web"

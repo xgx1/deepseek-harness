@@ -9,6 +9,7 @@ autoOrder = [ "deepseek-asr", "sensevoice-local" ]
 
 [[entry.insert]]
 id = "speech-to-text-sensevoice"
+disabled = "js:process.platform === 'win32' && process.arch === 'arm64'"
 name = "@deepseek-ai/dsh-experimental-speech-to-text-sensevoice"
 
 [entry.insert.config]

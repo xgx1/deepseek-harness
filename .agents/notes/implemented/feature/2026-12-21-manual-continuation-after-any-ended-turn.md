@@ -14,7 +14,7 @@ The Session API owns the fixed-size `conversationContinuation` projection. While
 
 An empty `prompt.content` request is admitted only in queue mode for an idle ordinary Session whose projection publishes a qualifying ending and whose inbox has no pending `next-turn` input or `next-step` ordinary user message. Non-waking injected context remains admissible and accompanies the request. The existing prompt path records an empty retry `user/message`; the `conversationContinuation` schema version is 6 so older checkpoints refold from complete history.
 
-The composer offers the play action when the projection is present and the composer is empty, idle, ordinary, unlocked, and free of pending uploads or blocked state. Clicking continues with the existing prompt path and the fixed identity checks; drafts, attachments, active work, pending input, and other existing guards keep their behavior. This supersedes the failure-only eligibility decision in [Manual generation continuation](2026-10-26-manual-generation-continuation.md) while retaining that note's prompt, projection, and admission mechanism.
+The composer offers the play action when the projection is present and the composer is empty, idle, ordinary, unlocked, and free of pending uploads or blocked state. Clicking continues with the existing prompt path and the fixed identity checks; drafts, attachments, active work, pending input, and other existing guards keep their behavior. This supersedes the failure-only eligibility decision in [Manual generation continuation](../../archived/feature/2026-10-26-manual-generation-continuation.md) while retaining that note's prompt, projection, and admission mechanism.
 
 ## Alternatives considered
 

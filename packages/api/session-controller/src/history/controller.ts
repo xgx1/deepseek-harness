@@ -99,6 +99,9 @@ export class HistoryController {
    * Attempt a tail-only cold opening snapshot (header + exact projections + tail page)
    * without loading seq 0..baseSeq-1. Returns undefined when live, small, uncached, or
    * migration-required so callers fall back to full observation.
+   * @param spec - resolved page request with the tail message budget.
+   * @param signal - cancellation signal for the read.
+   * @returns the tail-only snapshot, or undefined when the caller must observe fully.
    */
   async readColdFollow(
     spec: SessionPageRequest & { readonly maxMessages: number },
@@ -222,6 +225,8 @@ export class HistoryController {
 
   /**
    * Warm a cold Session's tail snapshot in the controller cache without activating an Agent.
+   * @param sessionId - Session whose tail is warmed.
+   * @param signal - cancellation signal for the read.
    * @returns true when the Session is live or warmed in the tail cache.
    */
   async warmColdTail(sessionId: SessionId, signal: AbortSignal): Promise<boolean> {

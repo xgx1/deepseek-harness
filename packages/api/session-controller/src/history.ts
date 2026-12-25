@@ -125,18 +125,17 @@ export function rejectNotFound(address: SessionAddress): never {
 }
 
 /**
- * Cut one message-aligned backwards page from a contiguous event prefix.
- * @param events - contiguous events starting at seq 0.
+ * Cut one message-aligned backwards page from a contiguous event slice starting at `baseSeq`.
+ * `satisfied` is false only when `baseSeq > 0` and the stop boundary lies before `baseSeq`,
+ * telling a tail-only reader to expand backwards.
+ * @param events - contiguous events starting at `baseSeq`.
+ * @param baseSeq - sequence of the first event in the slice.
  * @param beforeSeq - exclusive upper offset of an older page.
  * @param maxMessages - message budget.
  * @param throughSeq - inclusive log cut.
  * @param turnWindow - optional turn-boundary stop rule.
- * @returns the page events and whether older events remain.
- */
-/**
- * Cut one message-aligned backwards page from a contiguous event slice starting at `baseSeq`.
- * `satisfied` is false only when `baseSeq > 0` and the stop boundary lies before `baseSeq`,
- * telling a tail-only reader to expand backwards.
+ * @param maxEvents - optional event budget.
+ * @returns the page events, whether older events remain, and whether the stop boundary is inside the slice.
  */
 export function paginateSlice(
   events: readonly SessionEvent[],
@@ -191,6 +190,16 @@ export function paginateSlice(
   }
 }
 
+/**
+ * Cut one message-aligned backwards page from a contiguous event prefix.
+ * @param events - contiguous events starting at seq 0.
+ * @param beforeSeq - exclusive upper offset of an older page.
+ * @param maxMessages - message budget.
+ * @param throughSeq - inclusive log cut.
+ * @param turnWindow - optional turn-boundary stop rule.
+ * @param maxEvents - optional event budget.
+ * @returns the page events and whether older events remain.
+ */
 export function paginate(
   events: readonly SessionEvent[],
   beforeSeq: SessionLogOffsetType | undefined,

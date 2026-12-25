@@ -20,6 +20,10 @@ name = "@deepseek-ai/dsh-persona"
 prefix = "你是一个由 {{model}} 模型驱动的编码 agent。"
 
 [[entry.insert.config.plugins]]
+id = "progress-updates"
+name = "@deepseek-ai/dsh-progress-updates"
+
+[[entry.insert.config.plugins]]
 id = "agent-instructions"
 name = "@deepseek-ai/dsh-agent-instructions"
 
@@ -123,48 +127,29 @@ headChars = 2048
 tailChars = 3072
 
 [[entry.insert.config.plugins]]
-id = "delegation"
-name = "cordis:group"
-group = true
-
-[entry.insert.config.plugins.isolate]
-workflowEngine = true
-
-[[entry.insert.config.plugins.config]]
 id = "tool-subagent-control"
 name = "@deepseek-ai/dsh-tool-subagent-control"
 
-[entry.insert.config.plugins.config.config]
+[entry.insert.config.plugins.config]
 interrupt = false
 
-[[entry.insert.config.plugins.config]]
+[[entry.insert.config.plugins]]
 id = "tool-subagent"
 name = "@deepseek-ai/dsh-tool-subagent"
 
-[entry.insert.config.plugins.config.config]
+[entry.insert.config.plugins.config]
 provider = "spawn"
 toolName = "subagent"
 modelSelection = true
 modelDiscovery = true
 
-[[entry.insert.config.plugins.config]]
+[[entry.insert.config.plugins]]
 id = "tool-subagent-fork"
 name = "@deepseek-ai/dsh-tool-subagent"
 
-[entry.insert.config.plugins.config.config]
+[entry.insert.config.plugins.config]
 provider = "fork"
 toolName = "subagent_fork"
-
-[[entry.insert.config.plugins.config]]
-id = "workflow-ptc"
-name = "@deepseek-ai/dsh-workflow-ptc"
-
-[entry.insert.config.plugins.config.config]
-provider = "spawn"
-
-[[entry.insert.config.plugins.config]]
-id = "tool-workflow"
-name = "@deepseek-ai/dsh-tool-workflow"
 
 [[entry.insert.config.plugins]]
 id = "tool-ask-user"

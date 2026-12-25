@@ -103,7 +103,7 @@ describe('turso physical layout', () => {
         const seed = buildForkSeed(oneTurnLog(), SessionSeq(last))
         const child = await backend.persistence.create({ ...meta('child'), isSeeded: true }, {
           inheritedEventCount: SessionLogOffset(last + 1),
-          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(last + 1), events: seed },
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(last + 1), continuation: seed },
         })
         const continuation = [
           { type: 'turn/start', seq: SessionSeq(seed.length), time: 9, data: { turn: 2 } },
@@ -130,7 +130,7 @@ describe('turso physical layout', () => {
       try {
         const child = await backend.persistence.create({ ...meta('empty-child'), isSeeded: true }, {
           inheritedEventCount: SessionLogOffset(0),
-          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(0), events: [] },
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(0), continuation: [] },
         })
         await child.close()
         const reader = await backend.persistence.open(SessionId('empty-child'), 'read')
@@ -174,13 +174,13 @@ describe('turso physical layout', () => {
         const broken = [{ ...seed[0], seq: SessionSeq(5) }, ...seed.slice(1)]
         await expect(backend.persistence.create({ ...meta('broken-child'), isSeeded: true }, {
           inheritedEventCount: SessionLogOffset(seed.length),
-          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(seed.length), events: broken as never },
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(seed.length), continuation: broken as never },
         })).rejects.toThrow(/append seq mismatch/)
         await expect(backend.persistence.stat(SessionId('broken-child'))).resolves.toBeUndefined()
         // The id is free again, so a clean retry succeeds.
         const retried = await backend.persistence.create({ ...meta('broken-child'), isSeeded: true }, {
           inheritedEventCount: SessionLogOffset(seed.length),
-          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(seed.length), events: seed },
+          parentSource: { sessionId: meta('parent').id, endSeq: SessionLogOffset(seed.length), continuation: seed },
         })
         await retried.close()
       } finally {

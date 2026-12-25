@@ -42,7 +42,7 @@ A launch patch selects the preset new Sessions of the process mount by restating
 
 A created Session records its preset. A resumed Session mounts the preset its log records, whatever the current default; a Session that records none, such as one the `sdk` profile wrote, mounts the default and records it with its next turn. Subagents join their parent's preset. A default or a recorded preset that no row declares fails the request; the server does not compose that Agent from Host rows.
 
-The profile runs live configuration reload, as the Web app does and the `sdk` profile does not. A `plugin_manager` change, or an edit of the profile's `cordis.patch.yml`, applies to the running process: a bundle the model enables offers its tools from the next step of the same turn, and an edited preset declaration composes the Sessions created afterwards while a running Session keeps the composition it started with.
+The profile runs live configuration reload, as the Web app does and the `sdk` profile does not. A `plugin_manager` change, or an edit of the profile's `cordis.patch.toml`, applies to the running process: a bundle the model enables offers its tools from the next step of the same turn, and an edited preset declaration composes the Sessions created afterwards while a running Session keeps the composition it started with.
 
 Rows fall into two groups for patches:
 
@@ -63,7 +63,7 @@ Tools a Host row registers reach the Agents of every preset; an MCP client inser
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) switches off each Host row that a preset declares as a child: the 22 `dsh-base` rows the Web bundle also switches off, and six rows `dsh-sdk-app` inserts on the Host plane (`time-context`, `tool-schedule`, `tool-ask-user`, `present`, `tool-document`, `tool-cordis`). A row active on both planes would register once for the process and once for each Session. The services those rows register into stay on the Host plane.
+[`cordis.patch.toml`](cordis.patch.toml) switches off each Host row that a preset declares as a child: the 22 `dsh-base` rows the Web bundle also switches off, and six rows `dsh-sdk-app` inserts on the Host plane (`time-context`, `tool-schedule`, `tool-ask-user`, `present`, `tool-document`, `tool-cordis`). A row active on both planes would register once for the process and once for each Session. The services those rows register into stay on the Host plane.
 
 The same file makes the remaining Host rows those of the Web composition wherever a row can run without a browser: it restores the `hmr` condition that `dsh-base` sets and `dsh-sdk-app` replaces with `true`, and it inserts the `subagent-model-selection-settings` row the Web bundle mounts. Each Host row that still differs has a recorded reason in [`parity-exceptions.ts`](../../../apps/cli/tests/profiles/sdk/parity-exceptions.ts).
 
@@ -75,7 +75,7 @@ Five checks keep the profile equal to the Web composition. `verify-sdk-preset-pa
 
 | File | Role |
 |---|---|
-| [`cordis.patch.yml`](cordis.patch.yml) | Host rows switched off, live reload, the subagent route setting, the registry default, and the profile name |
+| [`cordis.patch.toml`](cordis.patch.toml) | Host rows switched off, live reload, the subagent route setting, the registry default, and the profile name |
 | [`presets/`](presets/) | Generated copies of the Web bundle's preset declarations |
 | [`src/index.ts`](src/index.ts) | Bundle package entry |
 | [`tests/sdk-preset.spec.ts`](tests/sdk-preset.spec.ts) | Own patch contents and the dependency list of the preset rows |
@@ -101,11 +101,11 @@ Five checks keep the profile equal to the Web composition. `verify-sdk-preset-pa
 
 #### What the model sees
 
-The system prompt sections, tool names and schemas, runtime context, skill catalog and injected messages of the Desktop Agent of the selected preset, in the same order, with two differences. The Web GUI and Harness checkout context (`app:web-surface`, `harness:source`), which only a graphical Host adds, is absent. The primary runtime follows the SDK application: `workspace-dependencies` loads and the Office skills use its Python only when `DSH_PRIMARY_RUNTIME` names a runtime, where Desktop always selects its own. The comparison runs both sides without a primary runtime. A `plugin_manager` change reports `applied`, and the tools it adds or removes change from the next step. Launch patches change this like any profile patch.
+The system prompt sections, tool names and schemas, runtime context, skill catalog and injected messages of the Desktop Agent of the selected preset, in the same order, with two differences. The Web GUI and Harness checkout context (`app:web-surface`, `harness:source`), which only a graphical Host adds, is absent. The primary runtime follows the SDK application: `workspace-dependencies` loads and the Office skills use its Python only when `DSH_PRIMARY_RUNTIME` names a runtime, where Desktop always selects its own. The comparison runs both sides without a primary runtime. A `plugin_manager` change reports `applied`, and the tools it adds or removes change from the next step. Launch patches change this like any profile patch. The `chat` preset omits the [working directory line](../../context/working-directory-context/README.md#use-this-package) from runtime context. The `minimal` preset keeps it.
 
 #### Token effect
 
-That of the selected preset: `standard` and `cordis` send the full tool roster, `ptc` sends `run_code` with the generated tool SDK section, and `chat` and `minimal` send a complete persona and their few tools.
+That of the selected preset: `standard` and `cordis` send the full tool roster, `ptc` sends `run_code` with the generated tool SDK section, and `chat` and `minimal` send a complete persona and their few tools. The [Chat preset](../web-app/README.md#use-this-package) limits the SDK Agent to the same Web tools even when the Host adds other tools.
 
 #### KV Cache effect
 
@@ -115,7 +115,7 @@ Stable for a fixed preset, provider, model and patch stack. A Session keeps its 
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **A reload that restarts the agent loop ends the connection's earlier Sessions** — live reload restarts the plugin whose configuration changed and every plugin that requires it. When that includes the agent loop, for example after an edit of `system-prompt.includeHarnessIdentity`, a turn in progress ends aborted and later requests for those Sessions fail with [`session agent was disposed outside the server`](../../sdk/server/README.md). Sessions created afterwards work, and the earlier ones resume once the runtime restarts. A launch patch that sets the `hmr` row to `disabled: true` keeps configuration fixed for the life of the process, as in the `sdk` profile.
+- **A reload that restarts the agent loop ends the connection's earlier Sessions** — live reload restarts the plugin whose configuration changed and every plugin that requires it. When that includes the agent loop, for example after a profile edit that disables or removes a row the agent loop requires, a turn in progress ends aborted and later requests for those Sessions fail with [`session agent was disposed outside the server`](../../sdk/server/README.md). Sessions created afterwards work, and the earlier ones resume once the runtime restarts. A launch patch that sets the `hmr` row to `disabled: true` keeps configuration fixed for the life of the process, as in the `sdk` profile.
 - **One default per process** — the SDK protocol carries no preset choice; every Session a process creates mounts the registry default.
 - **A child row cannot be patched by its id** — a launch patch restates the whole `config` of its preset declaration.
 - **Only the shipped declarations** — presets that a Web profile adds through its own patch or an installed bundle are not part of this profile; add them with a launch patch.

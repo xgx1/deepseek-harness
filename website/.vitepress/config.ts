@@ -344,6 +344,9 @@ export default withMermaid({
     // `srcDir` puts the Vite root inside the disposable generated tree, whose
     // own `public/` no tracked asset can live in.
     publicDir: resolve(import.meta.dirname, '../public'),
+    // esbuild 0.28 cannot lower destructuring for Vite's legacy baseline target;
+    // the docs site targets current browsers, so keep the modern syntax intact.
+    build: { target: 'es2022' },
     // `withMermaid` injects `vitepress-plugin-mermaid/Mermaid.vue` into the VitePress client, which
     // resolves it from the `vitepress` package, and the component imports `vue` without declaring it.
     // Both resolve from the website's declared dependencies, so the build does not rely on the

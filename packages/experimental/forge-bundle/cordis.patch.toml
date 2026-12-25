@@ -8,6 +8,10 @@ id = "tool-worktree"
 name = "@deepseek-ai/dsh-experimental-tool-worktree"
 
 [[entry.insert]]
+id = "worktree-ui"
+name = "@deepseek-ai/dsh-client-ui-worktree"
+
+[[entry.insert]]
 id = "forge"
 name = "@deepseek-ai/dsh-experimental-forge"
 

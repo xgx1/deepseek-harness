@@ -95,7 +95,7 @@ For several registrations sharing one lifetime, yield their disposers from a Cor
 
 Register through an agent's `ctx` for instructions specific to that agent. Reuse a parent source's name to override it; use distinct names for instructions that need independent retirement. For persona overrides, register `PERSONA_PREFIX_SECTION` or `PERSONA_SUFFIX_SECTION` with the corresponding `getSectionOrder()` slot, or mount the [persona plugin](../../packages/preset/persona/README.md) to register both. Prefix-only overrides inherit the suffix. Keep changing operational facts, such as working directories, in `ctx.systemPrompt.context()`; they become user-role context snapshots and have a separate refresh path.
 
-`complete: true` is strongly discouraged for plugins. It is retained only to let the [minimal preset](../../packages/bundle/web-app/presets/minimal.patch.yml) suppress normal system messages, an exception applicable in almost no plugin scenario. Contribute ordinary sections instead; suppressing the entire prompt also removes other plugins' instructions.
+`complete: true` is strongly discouraged for plugins. It is retained only to let the [minimal preset](../../packages/bundle/web-app/presets/minimal.patch.toml) suppress normal system messages, an exception applicable in almost no plugin scenario. Contribute ordinary sections instead; suppressing the entire prompt also removes other plugins' instructions.
 
 <a id="5-verify-admission"></a>
 
@@ -122,8 +122,7 @@ Read all surviving system messages when inspecting a transcript; later messages 
 ## Further Exploration
 
 - [System-prompt API reference](../subsystems/system-prompt.md) — types and service methods.
-- [Section admission rationale](../../.agents/notes/implemented/architecture/2026-10-21-section-based-system-updates.md) — registration, scoped overrides, and retirement.
-- [Deferred compaction rebuilding](../../.agents/notes/implemented/architecture/2026-11-09-deferred-system-compaction.md) — captured sections and the rebuilt instructions after compaction.
+- [System-prompt package reference](../../packages/core/system-prompt/README.md) — section admission, scoped overrides, retirement, and post-compaction rebuilding.
 
 <a id="dev-note"></a>
 

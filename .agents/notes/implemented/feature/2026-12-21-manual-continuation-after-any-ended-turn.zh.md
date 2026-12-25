@@ -14,7 +14,7 @@ Session API 拥有固定大小的 `conversationContinuation` 投影。轮次进�
 
 空 `prompt.content` 请求仅在 queue 模式下、普通 Session 空闲且投影发布合格结束序号、inbox 没有待消费的 `next-turn` 输入或 `next-step` 普通用户消息时准入。非唤醒的注入上下文仍可准入并随请求进入。现有 prompt 路径记录空重试 `user/message`；`conversationContinuation` schema 版本为 6，旧检查点会从完整历史重新折叠。
 
-当投影存在且 composer 为空、空闲、普通、未锁定，并且没有待上传附件或阻塞状态时，composer 提供播放操作。点击通过现有 prompt 路径与固定身份校验继续；草稿、附件、进行中的工作、待处理输入及其他保护保持不变。本记录取代[手动继续生成](2026-10-26-manual-generation-continuation.zh.md)中仅限失败的资格决策，同时保留该记录的 prompt、投影与准入机制。
+当投影存在且 composer 为空、空闲、普通、未锁定，并且没有待上传附件或阻塞状态时，composer 提供播放操作。点击通过现有 prompt 路径与固定身份校验继续；草稿、附件、进行中的工作、待处理输入及其他保护保持不变。本记录取代[手动继续生成](../../archived/feature/2026-10-26-manual-generation-continuation.md)中仅限失败的资格决策，同时保留该记录的 prompt、投影与准入机制。
 
 ## 考虑过的替代方案
 

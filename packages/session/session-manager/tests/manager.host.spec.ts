@@ -141,7 +141,9 @@ describe('native management composition', () => {
     expect(await host.execute(manager, 'manager_add_workspace', { path: directory })).toMatchObject({
       isError: false, value: { workspaceId, created: false },
     })
-    expect(ctx.workspaceRegistry.list().filter(workspace => workspace.path === canonical)).toHaveLength(1)
+    const listed = ctx.workspaceRegistry.list().filter(workspace =>
+      ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId) === canonical)
+    expect(listed).toHaveLength(1)
 
     // 相对路径拒绝（否则会按进程 cwd 建目录）。
     const relative = await host.execute(manager, 'manager_add_workspace', { path: 'relative/dir' })
@@ -163,7 +165,8 @@ describe('native management composition', () => {
     const unrelated = await host.create('unrelated-worker', other)
     const worker = await createWorker(host, manager, work.id, 'first-task')
     await worker.whenIdle()
-    expect(worker.session.header).toMatchObject({ cwd: work.path, agentPreset: 'independent', isSeeded: false })
+    const workCwd = ctx.workspaceRegistry.environments.mainDirectory(work.defaultEnvironmentId)
+    expect(worker.session.header).toMatchObject({ cwd: workCwd, agentPreset: 'independent', isSeeded: false })
     expect(worker.session.header.parentSession).toBeUndefined()
     expect(worker.session.header.origin).not.toBe('subagent')
     expect(ctx.agents.list()).toContain(worker)

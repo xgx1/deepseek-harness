@@ -2,7 +2,7 @@
 
 English | [中文](session-projection.zh.md)
 
-The session-projection seam — a [capability seam](../capability-seams.md) through which domain host plugins serve whole current values of log-derived per-session state to client carriers: the Service Definition and registry ([dsh-session-projection](../../packages/session/session-projection), `ctx.sessionProjections`), domain contributors (each registering one pure unit), and carriers ([dsh-session-controller](../../packages/api/session-controller)'s history tail page and `session/projection` push frame). Host state readers require the registry during activation. The framework drives, the domain computes: the registry subscribes to `session/event` once and folds every committed event through every unit; domains hold no subscriptions and clients never fold domain events — they receive finished values. Design authority: the [session-projection RFC](../../.agents/notes/proposed/architecture/2026-07-27-session-projection-and-command-log.md); drive/cache/feed contracts: the [package README](../../packages/session/session-projection/README.md).
+Domain plugins register synchronous state transitions and optional Client views with the [Session projection registry](../../packages/session/session-projection/README.md). Host readers that require projected state await registration during activation. `sessionData` maintains state from committed events. The Session controller delivers complete view values in the follow baseline and subsequent updates. The [Session projection decision](../../.agents/notes/implemented/architecture/2026-07-27-session-projection-and-command-log.md) explains why the Host computes these values.
 
 Source: [`packages/session/session-projection/src/index.ts`](../../packages/session/session-projection/src/index.ts)
 
@@ -293,7 +293,7 @@ type ProjectionKeySelection =
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `nub run verify-cordis-catalog` in doc-sync; regenerate with `nub run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
 <a id="ctxsessionprojectioncache--sessionprojectioncache"></a>
 
@@ -331,6 +331,14 @@ checkpointRowsFor(data: ReadonlySessionData): CheckpointRows | undefined
 checkpointRowsForHeader(header: SessionHeader, options?: CachedSnapshotOptions): CheckpointRows | undefined
 
 /**
+ * Return the identity-matching checkpoint rows for a cold Session identified by header and inherited cut.
+ * @param header - the Session's header, the only identity witness.
+ * @param inheritedEventCount - the inherited event cut bound into the record identity.
+ * @returns the record's rows, or `undefined` when no record exists or its identity differs.
+ */
+checkpointRowsForIdentity( header: SessionHeader, inheritedEventCount: SessionLogOffset, ): CheckpointRows | undefined
+
+/**
  * Durably checkpoint one live session NOW (all mandatory points call
  * this; tests and carriers may too). The state cut is read from
  * `sessionData` at this boundary: one row per key with a `stateVersion`,
@@ -348,7 +356,7 @@ checkpointRowsForHeader(header: SessionHeader, options?: CachedSnapshotOptions):
 async write(session: Session): Promise<void>
 ```
 
-Types: [ReadonlySessionData](session.md) · [Session](session.md) · [SessionHeader](persistence.md)
+Types: [ReadonlySessionData](session.md) · [Session](session.md) · [SessionHeader](persistence.md) · [SessionLogOffset](session.md)
 
 Source: [`packages/session/session-projection-cache/src/index.ts`](../../packages/session/session-projection-cache/src/index.ts)
 
@@ -446,9 +454,42 @@ summaryKeys(): ReadonlySet<Extract<keyof SessionProjectionMap, string>>
  * @returns the viewed block, or `undefined` when `sessionData` serves no stored state for the selection.
  */
 getProjectionsFromCache( header: SessionHeader, keys?: ProjectionKeySelection, options?: { readonly acceptLowerFormatVersion?: boolean }, ): ProjectionSnapshot | undefined
+
+/**
+ * Return the earliest log offset from which active units can resume a restore:
+ * the minimum row seq among units whose checkpoint row matches its state version,
+ * or 0 when any active unit needs a full fold.
+ * @param checkpoint - checkpoint rows to inspect.
+ * @returns the resume offset, or `undefined` when no active unit is selected.
+ */
+restoreFloor(checkpoint: ProjectionCheckpoint): SessionLogOffset | undefined
+
+/**
+ * View a checkpoint's client-visible state without opening the log: decode each
+ * selected active unit's row through its schema and `view`, skipping rows whose
+ * version or validation fails, and reuse parsed rows across calls.
+ * @param checkpoint - persisted checkpoint rows to view.
+ * @param keys - optional key selection; only these units are viewed.
+ * @returns the decoded client-visible values for usable rows.
+ */
+viewCheckpoint( checkpoint: ProjectionCheckpoint, keys?: ProjectionKeySelection, ): Partial<SessionProjectionMap>
+
+/**
+ * Restore a projection snapshot and refreshed checkpoint from persisted rows
+ * and a log suffix: seed each active unit from its usable row or `init`, fold
+ * events from `baseSeq` through the log end, and write refreshed rows. Throws
+ * when a unit has no usable row at a nonzero base or the event suffix has gaps.
+ * @param checkpoint - persisted entries to seed from.
+ * @param events - log events starting at `baseSeq`.
+ * @param baseSeq - log offset of `events[0]`.
+ * @param header - Session header used by `init` for units without a usable row.
+ * @param inheritedEventCount - inherited event cut passed to `init`.
+ * @returns the resulting snapshot and refreshed checkpoint.
+ */
+restore( checkpoint: ProjectionCheckpoint, events: readonly SessionEvent[], baseSeq: SessionLogOffset, header: SessionHeader, inheritedEventCount: SessionLogOffset, ): { snapshot: ProjectionSnapshot; checkpoint: ProjectionCheckpoint }
 ```
 
-Types: [ReadonlySessionData](session.md) · [Session](session.md) · [SessionHeader](persistence.md)
+Types: [ReadonlySessionData](session.md) · [Session](session.md) · [SessionEvent](session.md) · [SessionHeader](persistence.md) · [SessionLogOffset](session.md)
 
 Source: [`packages/session/session-projection/src/index.ts`](../../packages/session/session-projection/src/index.ts)
 <!-- END GENERATED cordis-surface -->

@@ -5,7 +5,7 @@ import { expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
 function bundle(name: string) {
-  return loadOverlayPatches('preset composition', require.resolve(`@deepseek-ai/dsh-${name}/cordis.patch.yml`))
+  return loadOverlayPatches('preset composition', require.resolve(`@deepseek-ai/dsh-${name}/cordis.patch.toml`))
 }
 
 it('enables the shared registry in headless and preserves defaults set by an earlier layer', () => {

@@ -445,7 +445,7 @@ describe('headless stream-json snapshots', () => {
         const content = logs[0]?.content ?? ''
         const modes = parseJsonl(content).filter(event => event.type === 'sandbox/mode')
         expect(modes.at(-1)?.data).toEqual({ mode: 'workspace-write' })
-        if (process.platform !== 'win32') expect(content).toContain('额外可写目录：')
+        if (process.platform !== 'win32') expect(content).toContain('Additional writable directories:')
       },
     })
 
@@ -1106,7 +1106,7 @@ describe('headless stream-json snapshots', () => {
       configPath: teamConfigPath,
       binArgs: [
         teamConfigPath,
-        '请先运行 workflow 检查，再使用 Agent Teams 把调研和实现拆给两个 teammate，等待完成后汇总。',
+        '请使用 Agent Teams 把调研和实现拆给两个 teammate，等待完成后汇总。',
       ],
       tsconfigPath,
       processTimeoutMs: 60_000,
@@ -1119,22 +1119,6 @@ describe('headless stream-json snapshots', () => {
         const parent = logs.find(log => typeof log.header.parentSession !== 'string')
         if (parent === undefined) throw new Error('Agent Teams snapshot did not persist its Lead')
         const rows = parseJsonl(parent.content)
-        const workflowTask = [
-          { type: 'text', text: 'Agent lead sent a message: ' },
-          { type: 'text', text: 'TEAM_WORKFLOW_CHILD' },
-        ]
-        const workflowChild = logs.find(log => parseJsonl(log.content).some(row => row.type === 'user/message'
-          && JSON.stringify((row.data as JsonObject).content) === JSON.stringify(workflowTask)))
-        if (workflowChild === undefined) throw new Error('Team profile did not persist its workflow child')
-        const workflowRows = parseJsonl(workflowChild.content)
-        expect(workflowRows.find(row => row.type === 'subagent/descriptor')?.data)
-          .toMatchObject({ mode: 'continuable', provider: 'spawn' })
-        expect(workflowRows.filter(row => row.type === 'user/message'
-          && ((row.data as JsonObject).source as JsonObject).kind === 'agent-message').map(row => row.data))
-          .toEqual([expect.objectContaining({
-            content: workflowTask,
-            source: { kind: 'agent-message', form: 'relay', senderSessionId: parent.header.id },
-          })])
         const teammates = rows.filter(row => row.type === 'subagent/catalog')
           .flatMap(row => typeof (row.data as JsonObject).label === 'string' && ((row.data as JsonObject).label as string).startsWith('Own deterministic ') ? [(row.data as JsonObject).label as string] : [])
         const tasks = rows.filter(row => row.type === 'team/task')
@@ -1185,7 +1169,7 @@ describe('headless stream-json snapshots', () => {
           return (JSON.parse(data.arguments) as JsonObject).action === 'complete'
         })
         const identities = logs.flatMap((log) => {
-          if (log === parent || log === workflowChild) return []
+          if (log === parent) return []
           const initial = parseJsonl(log.content).find(row => row.type === 'user/message'
             && ((row.data as JsonObject).source as JsonObject).kind === 'agent-message')
           if (initial === undefined) throw new Error('Teammate Session has no initial task')
@@ -1232,7 +1216,6 @@ describe('headless stream-json snapshots', () => {
         }
         projection = {
           sessions: logs.length,
-          workflowStopReason: (rows.find(row => row.type === 'tool-workflow/run-end')?.data as JsonObject)?.stopReason,
           identities,
           teammates: [...teammates].sort(),
           tasks: latestTasks.map(task => ({
@@ -1258,28 +1241,28 @@ describe('headless stream-json snapshots', () => {
     expect(result.stderr).toBe('')
     expect(parseJsonl(result.stdout).at(-1)).toMatchObject({
       type: 'result',
-      output: 'TEAM_WORKFLOW_OK: both teammates and dependent tasks completed.',
+      output: 'TEAM_TASKS_OK: both teammates and dependent tasks completed.',
     })
     expect(projection).toMatchInlineSnapshot(`
       {
         "checkedAgents": true,
         "deliveredMessages": 0,
         "identities": [
-          "你是由 agent "lead" 委派的 subagent。
-      你的名字是 "agent-2"。
-      你所在协作树的 root agent 是 "lead"。
+          "You are a subagent delegated by agent "lead".
+      Your name is "agent-1".
+      The root agent of your collaboration tree is "lead".
 
-      要给其它 agent 发消息，请使用 send_message({ agent: "<agent-name>", message: "..." })。
-      要找到你的协作 agent 及其名字，请使用 list_agents({})。",
-          "你是由 agent "lead" 委派的 subagent。
-      你的名字是 "agent-3"。
-      你所在协作树的 root agent 是 "lead"。
+      To message other agents, use send_message({ agent: "<agent-name>", message: "..." }).
+      Use list_agents({}) to find your collaborator agents and their names.",
+          "You are a subagent delegated by agent "lead".
+      Your name is "agent-2".
+      The root agent of your collaboration tree is "lead".
 
-      要给其它 agent 发消息，请使用 send_message({ agent: "<agent-name>", message: "..." })。
-      要找到你的协作 agent 及其名字，请使用 list_agents({})。",
+      To message other agents, use send_message({ agent: "<agent-name>", message: "..." }).
+      Use list_agents({}) to find your collaborator agents and their names.",
         ],
         "queuedMessages": 0,
-        "sessions": 4,
+        "sessions": 3,
         "steerEvidence": {
           "completedAfterMessage": true,
           "enteredOpenTurn": true,
@@ -1303,7 +1286,6 @@ describe('headless stream-json snapshots', () => {
           "Own deterministic research.",
         ],
         "waited": true,
-        "workflowStopReason": "completed",
       }
     `)
   }, 75_000)

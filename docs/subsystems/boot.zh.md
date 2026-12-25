@@ -67,7 +67,7 @@ interface PendingModule {
 
 ## Cordis API
 
-Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `nub run verify-cordis-catalog` in doc-sync; regenerate with `nub run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
+Generated from source by `scripts/gen-cordis-catalog.ts` (verified fresh by `pnpm run verify-cordis-catalog` in doc-sync; regenerate with `pnpm run gen-cordis-catalog`) — the language sides differ only in locale-specific paired document paths. Signature blocks use a `ts cordis-catalog` fence and keep the original source JSDoc; dispatch modes are defined in the [primer](../cordis-primer.zh.md#dispatch-modes), and the framework-inherited `ctx` API lives in [cordis-api/inherited.md](../cordis-api/inherited.md).
 
 <a id="ctxactioncards--actioncards"></a>
 
@@ -255,7 +255,7 @@ Source: [`packages/client/ui-connector-account/src/index.ts`](../../packages/cli
 
 ### `ctx.connectors` — `Connectors`
 
-Streams and changes the MCP server rows of the profile's composition for the Connectors tab, imports servers from the Codex and Claude Code configuration files as new rows, and shows the account of each OAuth server row that is on.
+Streams and changes the MCP server rows of the profile's composition for the Connectors tab, imports servers from other tools' configuration files as new rows, and shows the account of each OAuth server row that is on.
 
 ```ts cordis-catalog
 /**
@@ -312,11 +312,16 @@ Streams and changes the MCP server rows of the profile's composition for the Con
 @Remote setServerEnabled(id: string, enabled: boolean, revision: string): Promise<void>
 
 /**
- * List the MCP servers that the user-level Codex `config.toml` and the Claude Code `.claude.json` hold, the latter in
- * its user scope and in each project's local scope, with whether an import can write each. `CODEX_HOME` and
- * `CLAUDE_CONFIG_DIR`, as the process inherited them, locate the files as the two tools do. The scan writes nothing
- * and connects to no server.
- * @returns the Codex file, then the Claude Code file, each absent, unreadable, or read with the servers it holds.
+ * List the MCP servers that five user-level files hold, with whether an import can write each: the Codex
+ * `config.toml`; the Claude Code `.claude.json`, in its user scope and in each project's local scope; the Kimi Code
+ * `mcp.json`; the ZCode `config.json`; and the Antigravity `mcp_config.json`. `CODEX_HOME`, `CLAUDE_CONFIG_DIR`, and
+ * `KIMI_CODE_HOME`, as the process inherited them, locate the first three files as their tools do; the ZCode and
+ * Antigravity files lie under the home directory, which `HOME` or else `USERPROFILE` names. A server is counted and
+ * not listed when a server row the form can edit already holds it: the row has the server's name, or one that
+ * differs only in case, `-`, or `_`, and the URL, or the command, arguments, and working directory, that an import
+ * would write. The scan writes nothing and connects to no server.
+ * @returns the Codex file, then the Claude Code, Kimi Code, ZCode, and Antigravity files, each absent, unreadable, or
+ *   read with the servers it holds that no server row holds already, and the number of the others.
  * @throws RemoteError `connectors/refused` when the profile cannot keep custom servers, or the server rows cannot be
  *   read.
  */
@@ -443,8 +448,8 @@ Manage profile files and apply their declared reload lifecycle.
  */
 @Remote listBundles(options?: ListBundlesOptions): Promise<BundleInfo[]>
 
-/** Read the registries this manager asks: the configured first one, its fallbacks in order, and what pnpm's own configuration names.
- * @returns The registries in pnpm's comparison form; null is the one pnpm's own configuration names, `resolved` as pnpm reads it now.
+/** Read the registries this manager asks: the configured first one, its fallbacks in order, and what nub's own configuration names.
+ * @returns The registries in nub's comparison form; null is the one nub's own configuration names, `resolved` as nub reads it now.
  */
 @Remote async registries(): Promise<PluginRegistries>
 
@@ -470,8 +475,8 @@ Manage profile files and apply their declared reload lifecycle.
  * Replace an installed bundle with a newer version. A registry copy updates to `name@version`, checked on the registry
  * first: it must exist, declare a bundle, and accept the running DSH version, or nothing changes. A Git copy updates
  * to the Git spec `options.spec` names, which must pin a full commit of the repository directory the copy came from;
- * with HMR, a network failure or timeout reaching its repository stops the update before anything changes. pnpm reads
- * a Git package only while installing it, so its bundle and compatibility are checked then. Either target
+ * with HMR, a network failure or timeout reaching its repository stops the update before anything changes. A Git
+ * package is read only while installing it, so its bundle and compatibility are checked then. Either target
  * installation is undone, profile files and modules included, before its bundle loads unless it installs `name` at
  * `version`. With HMR the installed version is removed, so its plugins stop, and the target is installed with the same
  * selection; when that installation fails or is cancelled, the removed version is installed again: a registry copy
@@ -501,10 +506,10 @@ Manage profile files and apply their declared reload lifecycle.
 @Remote setBundleEnabled(name: string, enabled: boolean): Promise<ChangeResult>
 
 /**
- * Install a package using the same pnpm implementation as dsh plugin. GitHub
- * repositories get a connection check bounded by githubConnectionTimeoutMs before pnpm starts;
+ * Install a package using the same package manager as dsh plugin. GitHub
+ * repositories get a connection check bounded by githubConnectionTimeoutMs before the run starts;
  * only network failures or timeouts stop installation, and a stop streams the check's diagnostic
- * as the installation's install-log run under its request id, while pnpm owns authentication and transport fallback. An
+ * as the installation's install-log run under its request id, while the run owns authentication and transport fallback. An
  * HTTP(S) Git URL on another host is installed over SSH instead when access probes bounded by gitTransportTimeoutMs
  * find that only SSH can read it. A run
  * that fails, is cancelled, or adds a package without a bundle patch restores
@@ -525,12 +530,12 @@ Manage profile files and apply their declared reload lifecycle.
 
 /** Stop an installation this manager owns and wait until its files are back.
  * @param requestId The id the installation was started with.
- * @returns `cancelled` once the Git check or pnpm exited and the files are restored, `too-late` once the bundle is being
+ * @returns `cancelled` once the Git check or the run exited and the files are restored, `too-late` once the bundle is being
  * applied, `not-running` for any other id.
  */
 @Remote async cancelInstall(requestId: PluginInstallRequestId): Promise<PluginInstallCancellation>
 
-/** Unload and remove a profile-owned bundle dependency through dsh plugin's pnpm path; a selected name no
+/** Unload and remove a profile-owned bundle dependency through dsh plugin's package path; a selected name no
  * dependency holds is only deselected.
  * @param name Installed dependency or selected bundle name.
  * @returns Removal diagnostics and the remaining profile state.

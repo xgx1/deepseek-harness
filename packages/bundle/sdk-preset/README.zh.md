@@ -42,7 +42,7 @@ dsh --profile sdk-preset
 
 新建的 Session 会记录自己的 preset。恢复 Session 时挂载其日志记录的 preset，与当前默认值无关；没有记录的 Session（例如由 `sdk` profile 写出的）挂载默认 preset，并在下一个回合记录下来。Subagent 加入父 Agent 的 preset。默认值或已记录的 preset 没有任何配置项声明时，请求失败；服务端不会改用宿主配置项组合这个 Agent。
 
-本 profile 开启配置实时重载，这一点与 Web 应用相同、与 `sdk` profile 不同。`plugin_manager` 的改动，或对本 profile `cordis.patch.yml` 的修改，会应用到正在运行的进程：模型启用的 bundle 从同一回合的下一步起提供它的工具；修改后的 preset 声明用于之后新建的 Session，正在运行的 Session 保留它开始时的组合。
+本 profile 开启配置实时重载，这一点与 Web 应用相同、与 `sdk` profile 不同。`plugin_manager` 的改动，或对本 profile `cordis.patch.toml` 的修改，会应用到正在运行的进程：模型启用的 bundle 从同一回合的下一步起提供它的工具；修改后的 preset 声明用于之后新建的 Session，正在运行的 Session 保留它开始时的组合。
 
 打 patch 时配置项分为两类：
 
@@ -63,7 +63,7 @@ patch 会整体替换所指配置项的 `config`，因此针对 `preset-standard
 <details>
 <summary>实现细节——点击展开</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) 关闭每一个被 preset 声明为子配置项的宿主配置项：其中 22 个是 Web bundle 同样关闭的 `dsh-base` 配置项，另外 6 个由 `dsh-sdk-app` 插入宿主平面（`time-context`、`tool-schedule`、`tool-ask-user`、`present`、`tool-document`、`tool-cordis`）。同时在两个平面启用的配置项会为进程注册一次，又为每个 Session 注册一次。这些配置项注册进去的服务仍留在宿主平面。
+[`cordis.patch.toml`](cordis.patch.toml) 关闭每一个被 preset 声明为子配置项的宿主配置项：其中 22 个是 Web bundle 同样关闭的 `dsh-base` 配置项，另外 6 个由 `dsh-sdk-app` 插入宿主平面（`time-context`、`tool-schedule`、`tool-ask-user`、`present`、`tool-document`、`tool-cordis`）。同时在两个平面启用的配置项会为进程注册一次，又为每个 Session 注册一次。这些配置项注册进去的服务仍留在宿主平面。
 
 同一个文件还让其余的宿主配置项尽量与 Web 组合一致，只要该配置项不需要浏览器就能运行：它恢复 `dsh-base` 为 `hmr` 设置、又被 `dsh-sdk-app` 改成 `true` 的条件，并插入 Web bundle 挂载的 `subagent-model-selection-settings` 配置项。仍然不同的每个宿主配置项都在 [`parity-exceptions.ts`](../../../apps/cli/tests/profiles/sdk/parity-exceptions.ts) 中登记了原因。
 
@@ -75,7 +75,7 @@ bundle 只能列出自己包内的 patch 文件，所以 `presets/` 下的文件
 
 | 文件 | 作用 |
 |---|---|
-| [`cordis.patch.yml`](cordis.patch.yml) | 关闭的宿主配置项、实时重载、子 Agent 路由设置、registry 默认值和 profile 名称 |
+| [`cordis.patch.toml`](cordis.patch.toml) | 关闭的宿主配置项、实时重载、子 Agent 路由设置、registry 默认值和 profile 名称 |
 | [`presets/`](presets/) | Web bundle preset 声明的生成拷贝 |
 | [`src/index.ts`](src/index.ts) | Bundle 包入口 |
 | [`tests/sdk-preset.spec.ts`](tests/sdk-preset.spec.ts) | 自身 patch 的内容，以及 preset 配置项的依赖列表 |
@@ -101,11 +101,11 @@ bundle 只能列出自己包内的 patch 文件，所以 `presets/` 下的文件
 
 #### 模型看到的内容
 
-与所选 preset 的 Desktop Agent 相同的系统提示词段落、工具名和 schema、运行时上下文、skill 目录和注入消息，顺序也相同，但有两点差异。只有图形化宿主才会添加的 Web GUI 与 Harness checkout 上下文（`app:web-surface`、`harness:source`）不出现。primary runtime 沿用 SDK 应用的规则：只有 `DSH_PRIMARY_RUNTIME` 指定了运行时，`workspace-dependencies` 才加载、Office skill 才使用它的 Python，而 Desktop 总是选用自带的运行时。比较测试在两侧都不带 primary runtime 的条件下运行。`plugin_manager` 的改动返回 `applied`，它增加或移除的工具从下一步起变化。启动 patch 对它的影响与其他 profile patch 相同。
+与所选 preset 的 Desktop Agent 相同的系统提示词段落、工具名和 schema、运行时上下文、skill 目录和注入消息，顺序也相同，但有两点差异。只有图形化宿主才会添加的 Web GUI 与 Harness checkout 上下文（`app:web-surface`、`harness:source`）不出现。primary runtime 沿用 SDK 应用的规则：只有 `DSH_PRIMARY_RUNTIME` 指定了运行时，`workspace-dependencies` 才加载、Office skill 才使用它的 Python，而 Desktop 总是选用自带的运行时。比较测试在两侧都不带 primary runtime 的条件下运行。`plugin_manager` 的改动返回 `applied`，它增加或移除的工具从下一步起变化。启动 patch 对它的影响与其他 profile patch 相同。`chat` 预设在运行时上下文中省略[工作目录这一行](../../context/working-directory-context/README.zh.md#use-this-package)，`minimal` 预设保留这一行。
 
 #### Token 影响
 
-取决于所选 preset：`standard` 和 `cordis` 发送完整的工具列表，`ptc` 发送 `run_code` 和生成的工具 SDK 段落，`chat` 和 `minimal` 发送完整 persona 和各自的少量工具。
+取决于所选 preset：`standard` 和 `cordis` 发送完整的工具列表，`ptc` 发送 `run_code` 和生成的工具 SDK 段落，`chat` 和 `minimal` 发送完整 persona 和各自的少量工具。即便 Host 增加了其他工具，[聊天预设](../web-app/README.zh.md#use-this-package)也将 SDK Agent 可调用的工具限制为相同的网页工具。
 
 #### KV Cache 影响
 
@@ -115,7 +115,7 @@ bundle 只能列出自己包内的 patch 文件，所以 `presets/` 下的文件
 
 <a id="known-limitations-and-deferred-work"></a>
 
-- **会重启 agent loop 的重载会终止连接上已有的 Session**——实时重载会重启配置发生变化的插件，以及所有依赖它的插件。其中包含 agent loop 时（例如修改 `system-prompt.includeHarnessIdentity` 之后），进行中的回合以 aborted 结束，之后对这些 Session 的请求以 [`session agent was disposed outside the server`](../../sdk/server/README.zh.md) 失败。之后新建的 Session 可以正常使用，原有的 Session 在运行时重启后才能恢复。用启动 patch 把 `hmr` 配置项设为 `disabled: true`，可以像 `sdk` profile 那样让配置在进程存续期间保持不变。
+- **会重启 agent loop 的重载会终止连接上已有的 Session**——实时重载会重启配置发生变化的插件，以及所有依赖它的插件。其中包含 agent loop 时（例如 profile 的修改停用或移除了 agent loop 所依赖的配置项之后），进行中的回合以 aborted 结束，之后对这些 Session 的请求以 [`session agent was disposed outside the server`](../../sdk/server/README.zh.md) 失败。之后新建的 Session 可以正常使用，原有的 Session 在运行时重启后才能恢复。用启动 patch 把 `hmr` 配置项设为 `disabled: true`，可以像 `sdk` profile 那样让配置在进程存续期间保持不变。
 - **每个进程一个默认值**——SDK 协议不携带 preset 选择；一个进程创建的每个 Session 都挂载 registry 默认值。
 - **不能按 id 给子配置项打 patch**——启动 patch 要重写其 preset 声明的整个 `config`。
 - **只包含随发行版交付的声明**——Web profile 通过自身 patch 或已安装 bundle 添加的 preset 不属于本 profile；请用启动 patch 添加。

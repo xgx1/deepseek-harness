@@ -13,8 +13,10 @@
 
 import { clearedProxyEnv } from '@deepseek-ai/dsh-http-proxy'
 import { mkdtemp, rm } from 'node:fs/promises'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { execa } from 'execa'
 
 export {
@@ -24,6 +26,11 @@ export {
 } from './agent-turn.ts'
 
 const DEFAULT_PROCESS_TIMEOUT_MS = 30_000
+
+/** Resolve a package entry from this module's install location, independent of the runner's import.meta.resolve support. */
+function resolvePackageUrl(specifier: string): string {
+  return pathToFileURL(createRequire(import.meta.url).resolve(specifier)).href
+}
 
 /** Vitest deadline that leaves room for the subprocess-owned 30-second diagnostic timeout. */
 export const LOADER_SMOKE_TEST_TIMEOUT_MS = DEFAULT_PROCESS_TIMEOUT_MS + 15_000
@@ -121,8 +128,8 @@ export function resolveExampleLaunch(options: ExampleLaunchOptions): ExampleLaun
       throw new Error("resolveExampleLaunch: 'src' mode needs tsconfigPath for the workspace paths map.")
     }
     const tsxLoader = options.sourceImport === 'tsx/esm'
-      ? import.meta.resolve('tsx/esm')
-      : import.meta.resolve('tsx')
+      ? resolvePackageUrl('tsx/esm')
+      : resolvePackageUrl('tsx')
     env.TSX_TSCONFIG_PATH = options.tsconfigPath
     return { command: process.execPath, args: ['--import', tsxLoader, options.srcBin, ...configArgs], env }
   }

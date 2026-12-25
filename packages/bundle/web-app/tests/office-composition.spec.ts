@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { loadOverlayPatches } from '@deepseek-ai/dsh-app-boot'
 import { expect, test } from 'vitest'
 
-const rows = loadOverlayPatches('office-composition', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+const rows = loadOverlayPatches('office-composition', fileURLToPath(new URL('../cordis.patch.toml', import.meta.url)))
   .flatMap(patch => patch.insert ?? [])
 
 test('every profile retains PDF conversion and no shipped row starts native Office preview', () => {

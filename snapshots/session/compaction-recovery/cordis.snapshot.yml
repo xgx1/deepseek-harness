@@ -15,7 +15,6 @@
   config:
     auto: false
     thresholdRatio: 0.99
-    retainTokens: 20
     maxTokens: 32
 
 - insert:

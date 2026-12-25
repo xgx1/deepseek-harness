@@ -16,7 +16,7 @@ The recommended specifier for values, types, and `declare module` augmentations 
 - **TypeScript.** Code may import types from the package root and augment it with `declare module '<package>'`, alone or mixed with the `/client` spelling in one file or across files: the published root `types` and `./client` types are one declaration file, so every spelling reads one merged interface. [`verify-client-package-consumer-types`](../../../../scripts/verify-client-package-consumer-types.ts) compiles the [external consumer fixtures](../../../../scripts/fixtures/client-package-consumer/) under NodeNext and Bundler resolution.
 - **Browser.** A built plugin's `require('<package>')` returns the same exports as `require('<package>/client')` from the module table ([unit test](../../../../packages/client/modules/tests/loader.client.spec.ts), [browser test](../../../../apps/web/tests/client-package-specifiers.e2e.ts)).
 
-Everything else follows the new form. In Node the package root is the Host entry `lib/index.js`, which exports only an empty `apply` and no other values; the `__$dsh_client_module_manifest` export no longer exists; the Web client has these packages only when its composition lists their rows. Their exported APIs remain pre-stable. The [Agent Note](../../../../.agents/notes/implemented/architecture/2026-11-27-client-packages-as-immediately-dynamic-plugins.md) records the decision.
+Everything else follows the new form. In Node the package root is the Host entry `lib/index.js`, which exports only an empty `apply` and no other values; the `__$dsh_client_module_manifest` export no longer exists; the Web client has these packages only when its composition lists their rows. Their exported APIs remain pre-stable. The [Agent Note](../../../../.agents/notes/archived/architecture/2026-11-27-client-packages-as-immediately-dynamic-plugins.md) records the decision.
 
 This affects tests and tools that run these packages' code in Node or read the manifest export, and custom `cordis.yml` files that compose the full Web client.
 
@@ -24,7 +24,7 @@ This affects tests and tools that run these packages' code in Node or read the m
 
 1. Name these packages through `<package>/client`, for example `import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'` and `declare module '@deepseek-ai/dsh-client-ui-slots/client'`. Existing package-root imports and augmentations keep compiling and loading in the browser.
 2. Tests that run browser code in Node import these packages' values from `<package>/client` and resolve it to `src/client/index.ts`, as the repository's tsconfig paths do, or alias the exact package root to `<package>/client`.
-3. A custom `cordis.yml` that replaces the bundled Web client composition adds these rows before `ui-renderer`, as [`packages/bundle/web-app/cordis.patch.yml`](../../../../packages/bundle/web-app/cordis.patch.yml) does:
+3. A custom `cordis.yml` that replaces the bundled Web client composition adds these rows before `ui-renderer`, as [`packages/bundle/web-app/cordis.patch.toml`](../../../../packages/bundle/web-app/cordis.patch.toml) does:
 
    ```yaml
    - id: ui-slots

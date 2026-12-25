@@ -1,19 +1,7 @@
 /**
- * Service Definition and drive registry for the session-projection capability seam: the merge-extensible client-view type
- * table, the `ProjectionDefinition` state-driven computation unit contract,
- * and the `ctx.sessionProjections` registry that DRIVES every registered unit
- * forward eagerly over committed session events. Domain host plugins
- * contribute pure folds and optional client views; the framework owns the
- * subscription, the per-session state cells (held by `sessionData`), and change notification;
- * carriers consume the snapshot read face and the change feed. Neither side
- * knows the other
- * (capability-seam three-way split). Design authority: the session-projection
- * RFC (.agents/notes/proposed/architecture/2026-07-27-session-projection-and-command-log.md).
- *
- * Whole-value event rule (load-bearing): a state-carrying log event MUST
- * carry the complete post-change state, never a bare delta — it keeps every
- * unit's transition trivially cheap and every served value self-describing.
- *
+ * Advances registered projection units over committed Session events and publishes their optional client
+ * views. State updates must carry the complete resulting value so replay needs no external state.
+ * @see [Session projection](../../../../docs/subsystems/session-projection.md)
  * @module @deepseek-ai/dsh-session-projection
  */
 
@@ -265,17 +253,8 @@ interface ViewCell {
 }
 
 /**
- * One shared unit and its per-session view cells. After the final release the entry
- * stays in the table as a released predecessor until its key registers again,
- * keeping its definition closures referenced; acquired readers retain it beyond
- * that replacement.
- *
- * `refs` exists because one unit definition already serves every session — the
- * cells are keyed by each session's data view — while registrants are per-session:
- * an agent preset mounts the same tool package once per agent, so N sessions
- * on one preset register the same key N times. Without a count the first
- * registrant would own the disposer, and its session ending would strip the
- * projection from every other live session.
+ * Share a definition across Session registrations and count each holder. Keep the released predecessor
+ * until replacement. Existing readers can still hold it after a new registration.
  */
 /** Cached Zod-validated state and wire view for one in-memory checkpoint row object. */
 interface ParsedCheckpointRow {
@@ -316,6 +295,18 @@ function cursorBefore(offset: SessionLogOffset): SessionSeqCursor {
 }
 
 /**
+/** Optional runtime tuning for {@link SessionProjectionRegistry}. */
+export interface SessionProjectionConfig {
+  /**
+   * Trust persisted checkpoint rows whose `ver` matches the unit's `stateVersion`
+   * without repeating full Zod `stateSchema`/`viewSchema` parsing; falls back to
+   * full schema validation if folding or viewing throws.
+   * @default false
+   */
+  trustCachedVersion?: boolean
+}
+
+/**
  * `ctx.sessionProjections`: the projection unit table and its drive. Each
  * unit's state is registered on `sessionData`, whose prepended `session/event`
  * listener folds it over committed events before this service's own listener
@@ -337,17 +328,6 @@ function cursorBefore(offset: SessionLogOffset): SessionSeqCursor {
  * again and the new unit refolds the log; retained handles still fold new
  * events on demand using the original unit.
  */
-/** Optional runtime tuning for {@link SessionProjectionRegistry}. */
-export interface SessionProjectionConfig {
-  /**
-   * Trust persisted checkpoint rows whose `ver` matches the unit's `stateVersion`
-   * without repeating full Zod `stateSchema`/`viewSchema` parsing; falls back to
-   * full schema validation if folding or viewing throws.
-   * @default false
-   */
-  trustCachedVersion?: boolean
-}
-
 export class SessionProjectionRegistry extends Service {
   static inject = ['sessionData']
 
@@ -708,14 +688,11 @@ export class SessionProjectionRegistry extends Service {
   }
 
   /**
-   * View pass of the eager drive: compare each client-visible unit's state
-   * with the reference this pass last compared — a unit without one publishes
-   * its current view once — notify per-key listeners on each changed raw view
-   * reference, then event listeners once. It runs only on the event whose seq
-   * is the log's folded watermark, so a published seq is the watermark its
-   * values reflect through. Stopped units publish nothing and are not warned
-   * again. When a per-key listener throws, event listeners still receive the
-   * changes collected before the throw, and the error then propagates.
+   * Return the earliest log offset from which active units can resume a restore:
+   * the minimum row seq among units whose checkpoint row matches its state version,
+   * or 0 when any active unit needs a full fold.
+   * @param checkpoint - checkpoint rows to inspect.
+   * @returns the resume offset, or `undefined` when no active unit is selected.
    */
   restoreFloor(checkpoint: ProjectionCheckpoint): SessionLogOffset | undefined {
     let floor: number | undefined
@@ -730,6 +707,14 @@ export class SessionProjectionRegistry extends Service {
     return floor === undefined ? undefined : SessionLogOffset(Math.max(floor - 1, 0))
   }
 
+  /**
+   * View a checkpoint's client-visible state without opening the log: decode each
+   * selected active unit's row through its schema and `view`, skipping rows whose
+   * version or validation fails, and reuse parsed rows across calls.
+   * @param checkpoint - persisted checkpoint rows to view.
+   * @param keys - optional key selection; only these units are viewed.
+   * @returns the decoded client-visible values for usable rows.
+   */
   viewCheckpoint(
     checkpoint: ProjectionCheckpoint,
     keys?: ProjectionKeySelection,
@@ -783,6 +768,18 @@ export class SessionProjectionRegistry extends Service {
     return values as Partial<SessionProjectionMap>
   }
 
+  /**
+   * Restore a projection snapshot and refreshed checkpoint from persisted rows
+   * and a log suffix: seed each active unit from its usable row or `init`, fold
+   * events from `baseSeq` through the log end, and write refreshed rows. Throws
+   * when a unit has no usable row at a nonzero base or the event suffix has gaps.
+   * @param checkpoint - persisted entries to seed from.
+   * @param events - log events starting at `baseSeq`.
+   * @param baseSeq - log offset of `events[0]`.
+   * @param header - Session header used by `init` for units without a usable row.
+   * @param inheritedEventCount - inherited event cut passed to `init`.
+   * @returns the resulting snapshot and refreshed checkpoint.
+   */
   restore(
     checkpoint: ProjectionCheckpoint,
     events: readonly SessionEvent[],

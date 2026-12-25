@@ -80,6 +80,26 @@ fallbackMaxBytes = 40
 maxTitleBytes = 80
 
 [[entry.insert]]
+id = "auxiliary-model"
+name = "@deepseek-ai/dsh-auxiliary-model"
+
+[[entry.insert]]
+id = "auxiliary-model-session-title"
+name = "@deepseek-ai/dsh-auxiliary-model/slot"
+
+[[entry.insert]]
+id = "auxiliary-model-timeline-report"
+name = "@deepseek-ai/dsh-auxiliary-model/slot"
+
+[[entry.insert]]
+id = "auxiliary-model-translation"
+name = "@deepseek-ai/dsh-auxiliary-model/slot"
+
+[[entry.insert]]
+id = "auxiliary-model-auto-review"
+name = "@deepseek-ai/dsh-auxiliary-model/slot"
+
+[[entry.insert]]
 id = "session-title-llm"
 name = "@deepseek-ai/dsh-session-title-first-prompt-llm"
 
@@ -282,7 +302,8 @@ id = "session-telemetry-otel"
 name = "@deepseek-ai/dsh-session-telemetry-otel"
 
 [entry.insert.config]
-mode = "js:process.env.DSH_TELEMETRY_MODE || 'FEEDBACK_ONLY'"
+        # The launcher applies DSH_TELEMETRY_MODE after overlays.
+mode = "FEEDBACK_ONLY"
 shutdownTimeoutMillis = 3000
 maxRequestBytes = 4000000
 
@@ -321,6 +342,12 @@ name = "@deepseek-ai/dsh-sandbox-policy"
 [entry.insert.config]
 mode = "js:process.env.DSH_PERMISSION_MODE ?? 'workspace-write'"
 workspaceRoot = "js:process.cwd()"
+
+    # Where a workspace registry is mounted, the row records the saved environment a Session follows at the
+    # first step of a turn, and makes that environment's other directories writable and model-visible.
+[[entry.insert]]
+id = "session-environment"
+name = "@deepseek-ai/dsh-session-environment"
 
 [[entry.insert]]
 id = "bash-sandbox"
@@ -506,8 +533,7 @@ toolName = "subagent"
 
     # Fork omits model-selection arguments for KV Cache reuse. Parent and child
     # share the messaging tools; return guidance follows the inherited history.
-    # See packages/subagent/tool-subagent/README.md
-    # and .agents/notes/implemented/architecture/2026-08-10-fork-children-stay-one-shot.md.
+    # See packages/subagent/tool-subagent/README.md.
 [[entry.insert]]
 id = "tool-subagent-fork"
 name = "@deepseek-ai/dsh-tool-subagent"
@@ -519,17 +545,6 @@ toolName = "subagent_fork"
 [[entry.insert]]
 id = "ptc-runtime"
 name = "@deepseek-ai/dsh-ptc-runtime-node"
-
-[[entry.insert]]
-id = "workflow-ptc"
-name = "@deepseek-ai/dsh-workflow-ptc"
-
-[entry.insert.config]
-provider = "spawn"
-
-[[entry.insert]]
-id = "tool-workflow"
-name = "@deepseek-ai/dsh-tool-workflow"
 
 [[entry.insert]]
 id = "timeout-policy"

@@ -234,7 +234,7 @@ class ManagerRuntime {
     const link = this.link(workerId, managerId)
     const workspace = this.ctx.workspaceRegistry.get(link.workspaceId)
     if (workspace === undefined) throw new Error('The work conversation’s workspace no longer exists')
-    return workspace.path
+    return this.ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)
   }
 
   private async addWorkspace(agent: Agent, raw: string): Promise<ReturnType<typeof jsonResult>> {
@@ -251,7 +251,11 @@ class ManagerRuntime {
       const existing = await this.ctx.workspaceRegistry.resolveByPath(path).catch(() => undefined)
       if (existing !== undefined) {
         return jsonResult({
-          workspaceId: existing.id, title: existing.title, path: existing.path, created: false, createdDirectory: false,
+          workspaceId: existing.id,
+          title: existing.title,
+          path: this.ctx.workspaceRegistry.environments.mainDirectory(existing.defaultEnvironmentId),
+          created: false,
+          createdDirectory: false,
         })
       }
       // One call should stand up a brand-new project folder, which is how the
@@ -263,7 +267,11 @@ class ManagerRuntime {
       }
       const workspace = await this.ctx.workspaceRegistry.create(path)
       return jsonResult({
-        workspaceId: workspace.id, title: workspace.title, path: workspace.path, created: true, createdDirectory,
+        workspaceId: workspace.id,
+        title: workspace.title,
+        path: this.ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId),
+        created: true,
+        createdDirectory,
       })
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error)
@@ -281,7 +289,9 @@ class ManagerRuntime {
         this.requireManager(agent)
         return Promise.resolve(jsonResult({
           workspaces: this.ctx.workspaceRegistry.list().map(workspace => ({
-            id: workspace.id, title: workspace.title, path: workspace.path,
+            id: workspace.id,
+            title: workspace.title,
+            path: this.ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId),
           })),
           workerPresets: this.config.workerPresets,
         }))

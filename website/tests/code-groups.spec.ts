@@ -2,6 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import { JSDOM } from 'jsdom'
 import { createMarkdownRenderer } from 'vitepress'
 import { expect, it } from 'vitest'
@@ -45,7 +47,7 @@ it('keeps the page selection when a search excerpt selects the same named radio'
 
 it('exposes both commands without client handlers in MPA output', async () => {
   const md = await createMarkdownRenderer(import.meta.dirname, { config: isolateCodeGroupRadios })
-  const nativeStyles = readFileSync(new URL('../node_modules/vitepress/dist/client/theme-default/styles/components/vp-code-group.css', import.meta.url), 'utf8')
+  const nativeStyles = readFileSync(join(dirname(createRequire(import.meta.url).resolve('vitepress/package.json')), 'dist/client/theme-default/styles/components/vp-code-group.css'), 'utf8')
   const fallback = codeGroupFallbackHead(true)
   const dom = new JSDOM(`<style>${nativeStyles}</style>${md.render(source)}`)
   try {
