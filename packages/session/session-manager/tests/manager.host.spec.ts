@@ -132,10 +132,11 @@ describe('native management composition', () => {
     expect(added).toMatchObject({ isError: false, value: { path: canonical, created: true } })
     const workspaceId = z.object({ workspaceId: z.string() }).parse(added?.value).workspaceId
     expect(ctx.workspaceRegistry.list().map(workspace => workspace.id)).toContain(workspaceId)
-    expect(await host.execute(manager, 'manager_workspaces')).toMatchObject({
-      isError: false,
-      value: { workspaces: expect.arrayContaining([expect.objectContaining({ id: workspaceId, path: canonical })]) },
-    })
+    const listedWorkspaces = await host.execute(manager, 'manager_workspaces')
+    expect(listedWorkspaces).toMatchObject({ isError: false })
+    expect(z.object({ workspaces: z.array(z.object({ id: z.string(), path: z.string() })) })
+      .parse(listedWorkspaces?.value).workspaces)
+      .toContainEqual(expect.objectContaining({ id: workspaceId, path: canonical }))
 
     // 幂等：同一目录再加一次不产生第二条登记。
     expect(await host.execute(manager, 'manager_add_workspace', { path: directory })).toMatchObject({

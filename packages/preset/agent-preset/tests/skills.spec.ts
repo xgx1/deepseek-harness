@@ -208,7 +208,7 @@ describe('the shipped dsh-doc skill', () => {
     const root = resolve(realpathSync(skill), '../../../../..')
     expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))).toMatchObject({ name: '@deepseek-ai/dsh-root' })
     expect(JSON.parse(readFileSync(join(root, 'apps/cli/package.json'), 'utf8'))).toMatchObject({ name: '@deepseek-ai/dsh' })
-    expect(statSync(join(root, 'pnpm-workspace.yaml')).isFile()).toBe(true)
+    expect(statSync(join(root, 'nub.lock')).isFile()).toBe(true)
     expect(statSync(join(root, 'docs/user/index.md')).isFile()).toBe(true)
     expect(statSync(join(root, 'packages/README.md')).isFile()).toBe(true)
   })
