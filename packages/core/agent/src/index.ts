@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto'
 import { isPromise } from 'node:util/types'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import { HarnessError } from '@deepseek-ai/dsh-llm'
+import type { UserMessage } from '@deepseek-ai/dsh-llm'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import type { Scoped } from '@deepseek-ai/dsh-scope'
 import type { Session, SessionHeaderMeta, SessionId } from '@deepseek-ai/dsh-session'
@@ -204,11 +205,40 @@ interface FactorySlot {
  * boundaries. Returned Promise boundaries drain during teardown, except a
  * nested lineage that starts an owning-fiber unload is excluded from its own drain.
  */
+/** Request to wake an idle live Agent when an external state fingerprint changes. */
+export interface WakeOnChangeRequest {
+  /** Target live Agent's session id. */
+  readonly sessionId: SessionId
+  /** Opaque state fingerprint; repeated calls with the same fingerprint are deduplicated. */
+  readonly fingerprint: string
+  /** Optional logical channel key (defaults to `'default'`) isolating independent callers. */
+  readonly key?: string
+  /** Build the wakeup message only when delivery actually fires; returning `undefined` skips waking. */
+  readonly buildMessage: (agent: Agent) => UserMessage | undefined
+  /** When true (default), coalesce updates while running and deliver once the Agent becomes idle. */
+  readonly deferWhileRunning?: boolean
+}
+
+/** Result of one {@link AgentRegistry.wakeOnChange} call. */
+export type WakeOnChangeOutcome =
+  | 'woken'
+  | 'deferred'
+  | 'unchanged'
+  | 'busy'
+  | 'not-found'
+  | 'skipped'
+
+interface WakeupChannelState {
+  lastDelivered?: string | undefined
+  pending?: WakeOnChangeRequest | undefined
+}
+
 export class AgentRegistry extends Service {
   static inject = ['sessionProjections']
 
   private turnBoundaryProjectionHandle!: ProjectionHandle<TurnBoundaryProjection>
   private store = new Map<SessionId, AgentEntry>()
+  private readonly wakeups = new WeakMap<Agent, Map<string, WakeupChannelState>>()
   private factory: FactorySlot | undefined
   private readonly initiators = new AsyncLocalStorage<Agent | undefined>()
   private readonly initiatorRuns = new AsyncLocalStorage<InitiatorRun>()
@@ -247,6 +277,12 @@ export class AgentRegistry extends Service {
     // Archive admission: the Workspace registry asks what still runs for a
     // Session before hiding it; a running turn answers here, for every Agent.
     installTurnArchiveAdmission(ctx, sessionId => this.get(sessionId))
+    ctx.on('agent/status', ({ agent, status }) => {
+      if (status === 'idle') this.flushPendingWakeups(agent)
+    })
+    ctx.on('agent/disposed', ({ agent }) => {
+      this.wakeups.delete(agent)
+    })
   }
 
   protected async [Service.init](): Promise<void> {
@@ -604,6 +640,78 @@ export class AgentRegistry extends Service {
       this.releaseInitiatorRun(run)
     }
     return result
+  }
+
+  /**
+   * Wake an idle live Agent via `followup()` only when `fingerprint` differs
+   * from the last delivered fingerprint on `key`. When the Agent is running
+   * and `deferWhileRunning` is not false, the latest request is coalesced and
+   * delivered as soon as the Agent returns to `idle`.
+   * @param request - target session, state fingerprint, channel key, and lazy message builder.
+   * @returns outcome describing whether the Agent was woken, deferred, or deduplicated.
+   */
+  wakeOnChange(request: WakeOnChangeRequest): WakeOnChangeOutcome {
+    const agent = this.get(request.sessionId)
+    if (agent === undefined) return 'not-found'
+    const key = request.key ?? 'default'
+    let channels = this.wakeups.get(agent)
+    if (channels === undefined) {
+      channels = new Map()
+      this.wakeups.set(agent, channels)
+    }
+    let state = channels.get(key)
+    if (state === undefined) {
+      state = {}
+      channels.set(key, state)
+    }
+    if (state.lastDelivered === request.fingerprint) {
+      state.pending = undefined
+      return 'unchanged'
+    }
+    if (agent.status !== 'idle') {
+      if (request.deferWhileRunning === false) return 'busy'
+      state.pending = request
+      return 'deferred'
+    }
+    state.pending = undefined
+    const message = request.buildMessage(agent)
+    state.lastDelivered = request.fingerprint
+    if (message === undefined) return 'skipped'
+    agent.followup(message)
+    return 'woken'
+  }
+
+  /**
+   * Clear stored wakeup fingerprint(s) and cancel any deferred wakeup for a live Agent.
+   * @param sessionId - target live Agent's session id.
+   * @param key - optional logical channel key; omit to clear all channels for that Agent.
+   */
+  clearWakeupFingerprint(sessionId: SessionId, key?: string): void {
+    const agent = this.get(sessionId)
+    if (agent === undefined) return
+    if (key === undefined) {
+      this.wakeups.delete(agent)
+      return
+    }
+    this.wakeups.get(agent)?.delete(key)
+  }
+
+  private flushPendingWakeups(agent: Agent): void {
+    if (this.get(agent.id) !== agent || agent.status !== 'idle') return
+    const channels = this.wakeups.get(agent)
+    if (channels === undefined) return
+    for (const state of channels.values()) {
+      const pending = state.pending
+      if (pending === undefined) continue
+      state.pending = undefined
+      if (state.lastDelivered === pending.fingerprint) continue
+      const message = pending.buildMessage(agent)
+      state.lastDelivered = pending.fingerprint
+      if (message !== undefined) {
+        agent.followup(message)
+        break
+      }
+    }
   }
 
   /** Whether one unloading fiber owns this service's lifecycle. */

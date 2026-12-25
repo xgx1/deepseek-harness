@@ -127,6 +127,7 @@ export function apply(ctx: Context, config: Config = {}): void {
   // A root mode change reaches every descendant; a disposed root leaves its children without Team mode.
   ctx.on('session/event', (_session, event) => { if (event.type === 'team/mode') syncAll() }, { global: true })
   ctx.on('agent/disposed', syncAll)
+  ctx.agentTeams.onSuppressionChange(syncAll)
   ctx.systemPrompt.section({
     name: 'team:policy',
     retirement: 'The shared task board is no longer available. Its instructions no longer apply.',

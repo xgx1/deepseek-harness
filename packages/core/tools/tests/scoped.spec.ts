@@ -180,6 +180,21 @@ describe('restrict()', () => {
     expect(await run(ctx, 'mcp__unit__scan', key)).toBe('Error: unknown tool "mcp__unit__scan"')
   })
 
+  it('allows naming scope-local tools in allow when includeScoped is true and masks unlisted local tools', async () => {
+    const ctx = await mount()
+    const { scope, key } = await mintAgentScope(ctx, 'a')
+    ctx.tools.register(tool('read'))
+    scope.ctx.tools.register(tool('local_keep'))
+    scope.ctx.tools.register(tool('local_drop'))
+    const lift = scope.ctx.tools.restrict({ allow: ['read', 'local_keep'], includeScoped: true })
+    expect(ctx.tools.getAll(key).map(t => t.name).sort()).toEqual(['local_keep', 'read'])
+    expect(ctx.tools.getRegistration('local_drop', key)).toBeUndefined()
+    expect(await run(ctx, 'local_drop', key)).toBe('Error: unknown tool "local_drop"')
+    expect(await run(ctx, 'local_keep', key)).toBe('ran:local_keep')
+    lift()
+    expect(ctx.tools.getAll(key).map(t => t.name).sort()).toEqual(['local_drop', 'local_keep', 'read'])
+  })
+
   it('composes multiple restrictions by intersection and lifts each independently', async () => {
     const ctx = await mount()
     const { scope, key } = await mintAgentScope(ctx, 'a')

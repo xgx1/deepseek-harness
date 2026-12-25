@@ -1128,4 +1128,32 @@ describe('dsh-tool-team', () => {
     expect(toolTeam.name).toBe('tool-agent-team')
     expect(toolTeam.inject).toEqual(['agentTeams', 'subagents', 'tools', 'systemPrompt', 'agents'])
   })
+
+  it('hides team_task_* tools and team:policy across an entire suppressed root tree without mutating mode history', async () => {
+    const { ctx, lead } = await setup([])
+    const childHandle = await ctx.agents.create({
+      sessionId: brandString<SessionId>('suppressed-child'),
+      setup: (_ctx, agent) => { bindSubagentActivation(ctx, agent, lead) },
+    })
+    await ctx.agentTeams.setEnabled(lead, true)
+    expect(ctx.tools.getAll(lead).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+    expect(ctx.tools.getAll(childHandle.agent).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+
+    let suppressed = true
+    const lift = ctx.agentTeams.suppress(root => suppressed && root.id === lead.id)
+    expect(ctx.agentTeams.isEnabled(lead)).toBe(false)
+    expect(ctx.agentTeams.isEnabled(childHandle.agent)).toBe(false)
+    for (const name of TEAM_TOOLS) {
+      expect(ctx.tools.getAll(lead).map(t => t.name)).not.toContain(name)
+      expect(ctx.tools.getAll(childHandle.agent).map(t => t.name)).not.toContain(name)
+    }
+    expect(renderPrompt(await assembly(ctx, lead))).not.toContain('team_task_')
+
+    suppressed = false
+    ctx.agentTeams.refreshSuppression()
+    expect(ctx.agentTeams.isEnabled(lead)).toBe(true)
+    expect(ctx.tools.getAll(lead).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+    expect(ctx.tools.getAll(childHandle.agent).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+    lift()
+  })
 })
