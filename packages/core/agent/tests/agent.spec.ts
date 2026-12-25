@@ -4,6 +4,7 @@ import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest'
 import { Context, Service, symbols } from '@deepseek-ai/cordis'
 import { buildSessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { MessageId } from '@deepseek-ai/dsh-llm'
 import type { SessionData } from '@deepseek-ai/dsh-session-data'
 import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
@@ -552,7 +553,7 @@ describe('AgentRegistry factory seam', () => {
     })
     await registerTestAgent(ctx, agent)
     const msg = (label: string) => ({
-      id: brandString('m-' + label),
+      id: brandString<MessageId>('m-' + label),
       role: 'user' as const,
       content: [{ type: 'text' as const, text: label }],
       source: { kind: 'user' as const },
@@ -607,7 +608,7 @@ describe('AgentRegistry factory seam', () => {
 
     // Transitioning to idle flushes only the latest coalesced wakeup.
     ;(agent as { status: AgentStatus }).status = 'idle'
-    agentEvents(ctx, agent).emit('agent/status', { agent, status: 'idle' })
+    agentEvents(ctx, agent).emit('agent/status', { status: 'idle' })
     expect(followups).toEqual(['wake-1', 'latest-3'])
 
     // Returning undefined skips waking while recording the fingerprint.

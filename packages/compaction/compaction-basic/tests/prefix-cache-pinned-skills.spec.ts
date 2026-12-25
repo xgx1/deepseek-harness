@@ -72,7 +72,7 @@ function skillBlock(name: string, body: string): string {
 function appendAssistant(session: Session, turn: number, step: number, content: Parameters<typeof createAssistantMessage>[0]['content']) {
   session.append('step/start', { turn, step })
   const ev = session.append('assistant/message', {
-    turn, step, message: createAssistantMessage({ content }),
+    turn, step, message: createAssistantMessage({ content, source: { provider: MODEL, model: MODEL } }), stream: [],
   }, { surfaceOp: 'append' })
   session.append('step/end', { turn, step })
   return ev
