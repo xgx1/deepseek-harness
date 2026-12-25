@@ -3,17 +3,27 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PtcRuntime } from '@deepseek-ai/dsh-ptc-runtime'
 import type { ScopeKey } from '@deepseek-ai/dsh-scope'
+import type { Session } from '@deepseek-ai/dsh-session'
 import { RUN_CODE_NAME } from '@deepseek-ai/dsh-tools'
 import type { ToolDefinition, ToolHostMode, ToolRegistry, ToolStep } from '@deepseek-ai/dsh-tools'
 import { ToolEntries, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { errorMessage } from '@deepseek-ai/dsh-error'
 import { createRunCodeTransport, requirePtcRuntime, requireRuntimeLanguage } from './ptc.ts'
-import { projectBindingSchema, renderToolsSdk } from './ts-types.ts'
+import { projectBindingSchema, renderToolSdkDeclaration, renderToolsSdk, renderToolsSdkDelta, type ToolSdkSchema } from './ts-types.ts'
 import { Config } from './config.ts'
 import { PtcCalls } from './ptc-calls.ts'
 import { CodeResetFailedError } from './errors.ts'
 
 const PTC_ONLY_INSTRUCTION = `\`${RUN_CODE_NAME}\` is the only tool you can call directly — a tool call naming any other tool fails. Reach every tool the SDK declares below from inside the program.`
+
+const PTC_SDK_HEADER = '## Writing code for run_code\n\n'
+const PTC_TOOL_MARKER = '\n\nAvailable `run_code` tool `'
+const PTC_TOOL_SIGNATURE = /^```ts\ntools(?:\.([A-Za-z_$][\w$]*)|\[("(?:[^"\\]|\\.)*")\]): \(/mu
+
+interface SessionSdkBaseline {
+  readonly text: string
+  readonly declarations: ReadonlyMap<string, string>
+}
 
 const offersBinding = Symbol('PTC SDK binding lookup')
 interface ProgramTool extends ToolDefinition {
@@ -46,6 +56,7 @@ export class PtcToolRegistry implements ToolRegistry {
 
   private readonly bindingEntries: ToolEntries
   private readonly stepBindings = new WeakMap<ToolStep, ReadonlyMap<string, ToolDefinition>>()
+  private sessionBaselines = new WeakMap<Session, SessionSdkBaseline>()
   private readonly pipeline: ToolExecutionPipeline
   private readonly calls: PtcCalls
   private readonly entry: ProgramTool
@@ -139,13 +150,37 @@ export class PtcToolRegistry implements ToolRegistry {
    * @returns the SDK section text.
    * @throws ToolContextUnavailableError when no TypeScript runtime is available.
    */
-  renderSdk(toolStep: ToolStep): string {
+  renderSdk(toolStep: ToolStep, session?: Session): string {
     const runtime = this.options.runtime ?? requirePtcRuntime(this.ctx)
-    const confine = runtime.sandboxMode !== undefined
-    return renderToolsSdk(this.bindings(toolStep.agent, toolStep).map(definition => ({
-      ...projectBindingSchema(definition, false, confine),
-      output: definition.output.schema,
-    })), runtime.programFormat)
+    const schemas = this.sdkSchemas(toolStep, runtime)
+    if (session === undefined) return renderToolsSdk(schemas, runtime.programFormat)
+    return this.sessionBaseline(session, schemas, runtime).text
+  }
+
+  /**
+   * Render only the incremental PTC SDK changes relative to `session`'s pinned
+   * `tools:sdk` baseline, keeping Layer 0 static prefix bytes stable when tools
+   * are added or removed mid-session.
+   */
+  renderSdkDelta(toolStep: ToolStep, session?: Session): string {
+    if (session === undefined) return ''
+    const runtime = this.options.runtime ?? requirePtcRuntime(this.ctx)
+    const schemas = this.sdkSchemas(toolStep, runtime)
+    const baseline = this.sessionBaseline(session, schemas, runtime)
+    const currentNames = new Set<string>()
+    const added: ToolSdkSchema[] = []
+    for (const schema of schemas) {
+      currentNames.add(schema.name)
+      const previous = baseline.declarations.get(schema.name)
+      if (previous === undefined || previous !== renderToolSdkDeclaration(schema)) {
+        added.push(schema)
+      }
+    }
+    const removed: string[] = []
+    for (const name of baseline.declarations.keys()) {
+      if (!currentNames.has(name)) removed.push(name)
+    }
+    return renderToolsSdkDelta({ added, removed })
   }
 
   /**
@@ -182,6 +217,7 @@ export class PtcToolRegistry implements ToolRegistry {
     // oxlint-disable-next-line typescript/no-misused-promises -- synchronous disposers; preserve the Cordis disposer identity
     return ctx.effect(function* () {
       yield ctx.tools.setRoot(registry)
+      yield () => { registry.sessionBaselines = new WeakMap() }
       yield ctx.systemPrompt.section({
         name: 'tools:ptc-only',
         order: ctx.systemPrompt.getSectionOrder('PTC_ONLY'),
@@ -192,9 +228,36 @@ export class PtcToolRegistry implements ToolRegistry {
         name: 'tools:sdk',
         order: ctx.systemPrompt.getSectionOrder('TOOLS_SDK'),
         interpolate: false,
-        text: ({ toolStep }) => toolStep !== undefined && registry.declaredBy(toolStep) ? registry.renderSdk(toolStep) : '',
+        text: ({ session, toolStep }) => toolStep !== undefined && registry.declaredBy(toolStep)
+          ? registry.renderSdk(toolStep, session)
+          : '',
+      })
+      yield ctx.systemPrompt.section({
+        name: 'tools:sdk:delta',
+        order: ctx.systemPrompt.getSectionOrder('TOOLS_SDK') + 1,
+        interpolate: false,
+        text: ({ session, toolStep }) => toolStep !== undefined && registry.declaredBy(toolStep)
+          ? registry.renderSdkDelta(toolStep, session)
+          : '',
       })
     }, 'ptc-tool-registry.root')
+  }
+
+  private sdkSchemas(toolStep: ToolStep, runtime: PtcRuntime): ToolSdkSchema[] {
+    const confine = runtime.sandboxMode !== undefined
+    return this.bindings(toolStep.agent, toolStep).map(definition => ({
+      ...projectBindingSchema(definition, false, confine),
+      output: definition.output.schema,
+    }))
+  }
+
+  private sessionBaseline(session: Session, schemas: readonly ToolSdkSchema[], runtime: PtcRuntime): SessionSdkBaseline {
+    let baseline = this.sessionBaselines.get(session)
+    if (baseline === undefined) {
+      baseline = recoverCommittedSdkBaseline(this.ctx, session) ?? createSdkBaseline(schemas, runtime.programFormat)
+      this.sessionBaselines.set(session, baseline)
+    }
+    return baseline
   }
 
   private binding(name: string, scope: ScopeKey | undefined, toolStep: ToolStep | undefined): ToolDefinition | undefined {
@@ -218,7 +281,7 @@ export { CodeRunFailedError, CodeResetFailedError } from './errors.ts'
 export type { CodeRunErrorCode } from './errors.ts'
 export type { PtcDispatchLog } from './runtime-types.ts'
 export type { PtcDispatchStartEventData, PtcDispatchEventData } from './types.ts'
-export { jsonSchemaToTs, renderToolsSdk, type ToolSdkSchema } from './ts-types.ts'
+export { jsonSchemaToTs, renderToolsSdk, renderToolsSdkDelta, type ToolSdkDelta, type ToolSdkSchema } from './ts-types.ts'
 
 /** Cordis plugin name. */
 export const name = 'ptc-tool-registry'
@@ -234,6 +297,56 @@ export const inject = ['tools', 'systemPrompt', 'ptcRuntime']
 export function apply(ctx: Context, config: Config): void {
   // A program acts on the machine its run_code call runs on.
   new PtcToolRegistry(ctx, { name: RUN_CODE_NAME, config, host: 'bound' }).mountRoot()
+}
+
+/** Pin a session's initial `tools:sdk` baseline text and per-tool declaration map. */
+function createSdkBaseline(schemas: readonly ToolSdkSchema[], programFormat: PtcRuntime['programFormat']): SessionSdkBaseline {
+  const declarations = new Map<string, string>()
+  for (const schema of schemas) {
+    declarations.set(schema.name, renderToolSdkDeclaration(schema))
+  }
+  return {
+    text: renderToolsSdk(schemas, programFormat),
+    declarations,
+  }
+}
+
+/** Parse per-tool declarations out of an already-committed `tools:sdk` section. */
+function parseSdkDeclarations(sdkText: string): Map<string, string> {
+  const declarations = new Map<string, string>()
+  let pos = sdkText.indexOf(PTC_TOOL_MARKER)
+  while (pos !== -1) {
+    const start = pos + 2
+    const next = sdkText.indexOf(PTC_TOOL_MARKER, start)
+    const block = next === -1 ? sdkText.slice(start) : sdkText.slice(start, next)
+    const match = PTC_TOOL_SIGNATURE.exec(block)
+    if (match !== null) {
+      const quoted = match[2]
+      const name = match[1] ?? (quoted === undefined ? undefined : JSON.parse(quoted) as string)
+      if (name !== undefined) declarations.set(name, block)
+    }
+    pos = next
+  }
+  return declarations
+}
+
+/** Recover a session's already-committed `tools:sdk` baseline from the `systemSections` projection. */
+function recoverCommittedSdkBaseline(ctx: Context, session: Session): SessionSdkBaseline | undefined {
+  const projections = (ctx as { get(name: string): unknown }).get('sessionProjections') as { stateOf?(session: Session, key: string): unknown } | undefined
+  if (projections?.stateOf === undefined) return undefined
+  let state: unknown
+  try {
+    state = projections.stateOf(session, 'systemSections')
+  } catch {
+    return undefined
+  }
+  if (typeof state !== 'object' || state === null || !('sections' in state) || !Array.isArray(state.sections)) {
+    return undefined
+  }
+  const section = (state.sections as readonly { name?: unknown; text?: unknown }[])
+    .find(entry => entry.name === 'tools:sdk')
+  if (typeof section?.text !== 'string' || !section.text.startsWith(PTC_SDK_HEADER)) return undefined
+  return { text: section.text, declarations: parseSdkDeclarations(section.text) }
 }
 
 /** Whether an entry is `definition` or was derived from it through `origin`. */

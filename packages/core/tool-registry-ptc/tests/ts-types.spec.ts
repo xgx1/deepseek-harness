@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { jsonSchemaToTs, omitSandboxParameters, renderToolsSdk } from '@deepseek-ai/dsh-tool-registry-ptc/src/ts-types.ts'
+import { jsonSchemaToTs, omitSandboxParameters, renderToolsSdk, renderToolsSdkDelta } from '@deepseek-ai/dsh-tool-registry-ptc/src/ts-types.ts'
 import { ESCALATION_SCHEMA_FIELDS } from '@deepseek-ai/dsh-sandbox'
 import type { ToolSdkSchema } from '@deepseek-ai/dsh-tool-registry-ptc/src/ts-types.ts'
 import type { JsonSchemaNode } from '@deepseek-ai/dsh-tools/src/json-schema.ts'
@@ -345,5 +345,43 @@ describe('omitSandboxParameters', () => {
     expect(omitSandboxParameters(arrayProperties)).toBe(arrayProperties)
 
     expect(omitSandboxParameters(null as never)).toBeNull()
+  })
+})
+
+describe('renderToolsSdkDelta', () => {
+  it('returns an empty string when neither added nor removed tools are present', () => {
+    expect(renderToolsSdkDelta({ added: [] })).toBe('')
+    expect(renderToolsSdkDelta({ added: [], removed: [] })).toBe('')
+  })
+
+  it('renders only added tool declarations in deterministic order without repeating the SDK preamble', () => {
+    const zeta: ToolSdkSchema = {
+      name: 'zeta',
+      description: 'Zeta tool.',
+      parameters: { type: 'object', properties: { q: { type: 'string' } }, required: ['q'] },
+      output: { type: 'string' },
+    }
+    const alpha: ToolSdkSchema = {
+      name: 'alpha',
+      description: 'Alpha tool.',
+      parameters: { type: 'object', properties: {} },
+      output: { type: 'boolean' },
+    }
+    const text = renderToolsSdkDelta({ added: [zeta, alpha] })
+    expect(text).not.toContain('## Writing code for run_code')
+    expect(text).not.toContain('declare class ToolCallError')
+    expect(text.indexOf('tools.alpha:')).toBeGreaterThan(-1)
+    expect(text.indexOf('tools.zeta:')).toBeGreaterThan(text.indexOf('tools.alpha:'))
+  })
+
+  it('renders concise one-line withdrawal notices for removed baseline tools', () => {
+    const text = renderToolsSdkDelta({
+      added: [],
+      removed: ['zeta', 'alpha`tick'],
+    })
+    expect(text).toBe([
+      'Removed `run_code` tool `alpha\\`tick` — no longer available in this session.',
+      'Removed `run_code` tool `zeta` — no longer available in this session.',
+    ].join('\n\n'))
   })
 })

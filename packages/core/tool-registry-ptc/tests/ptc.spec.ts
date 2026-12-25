@@ -567,7 +567,7 @@ describe('mode-aware wire contribution', () => {
     const assembly = await assembleStep(ctx)
     const names = assembly.sections.map(section => section.name)
     const rule = assembly.sections.find(section => section.name === 'tools:ptc-only')
-    expect(rule?.text).toContain(`\`${RUN_CODE_NAME}\` 是你唯一能直接调用的工具`)
+    expect(rule?.text).toContain(`\`${RUN_CODE_NAME}\` is the only tool you can call directly`)
     // The rule is worthless after the guidance it qualifies.
     expect(names.indexOf('tools:ptc-only')).toBeLessThan(names.indexOf('tool:echo'))
     expect(names.indexOf('tools:ptc-only')).toBeLessThan(names.indexOf('tools:sdk'))
@@ -4553,6 +4553,178 @@ it('keeps the latest idle release tracked when a prior workspace-root release fa
     agent, messages: [], turn: 1, step: 1, signal: testToolSignal, modelSelection: { provider: 'mock', model: 'mock' },
   }, async () => ({ kind: 'enter', messages: [] }))).toEqual({ kind: 'enter', messages: [] })
   expect(release).toHaveBeenCalledTimes(1)
+})
+
+describe('session-pinned tools:sdk baseline and incremental tools:sdk:delta', () => {
+  it('keeps baseline tools:sdk byte-identical when tools are added mid-session and emits only new declarations in tools:sdk:delta', async () => {
+    const { ctx } = await setup({ mode: 'ptc' })
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    registerEcho(ctx, 'echo')
+
+    const agentA = await stepAgent(ctx, 'sdk-split-a')
+    const agentB = await stepAgent(ctx, 'sdk-split-b')
+
+    const firstA = await commitPrompt(ctx, agentA.session, agentA)
+    const firstB = await commitPrompt(ctx, agentB.session, agentB)
+    const baselineTextA = firstA.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
+    const baselineTextB = firstB.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
+
+    // Cross-session Layer 0 baseline bytes are 100% identical, and empty tools:sdk:delta is not admitted.
+    expect(baselineTextA).toBe(baselineTextB)
+    expect(baselineTextA).toContain('tools.echo:')
+    expect(firstA.sections.find(section => section.name === 'tools:sdk:delta')?.text).toBe('')
+    expect(admittedMessages(firstA).flatMap(message => message.source.sections ?? []).map(section => section.name))
+      .not.toContain('tools:sdk:delta')
+
+    // Simulate load_group adding a new MCP/cold tool mid-session.
+    const disposeMcp = ctx.tools.register(defineTool({
+      name: 'mcp_search',
+      description: 'Search remote index after load_group.',
+      parameters: { query: { type: 'string' } },
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      execute: async args => args.query ?? '',
+    }))
+
+    const secondA = await commitPrompt(ctx, agentA.session, agentA)
+    // Baseline tools:sdk stays byte-identical (never re-emitted or replaced).
+    expect(secondA.sections.find(section => section.name === 'tools:sdk')?.text).toBe(baselineTextA)
+    const deltaAfterAdd = secondA.sections.find(section => section.name === 'tools:sdk:delta')?.text ?? ''
+    expect(deltaAfterAdd).toContain('tools.mcp_search:')
+    expect(deltaAfterAdd).not.toContain('tools.echo:')
+    expect(deltaAfterAdd).not.toContain('## Writing code for run_code')
+
+    const secondAdmitted = admittedMessages(secondA)
+    expect(secondAdmitted).toHaveLength(1)
+    expect(secondAdmitted[0]?.source.sections?.map(section => section.name)).toEqual(['tools:sdk:delta'])
+
+    // A second incremental addition still leaves baseline untouched and does not repeat baseline tools.
+    const disposeFetch = ctx.tools.register(defineTool({
+      name: 'mcp_fetch',
+      description: 'Fetch a document.',
+      parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      execute: async () => 'doc',
+    }))
+
+    const thirdA = await commitPrompt(ctx, agentA.session, agentA)
+    expect(thirdA.sections.find(section => section.name === 'tools:sdk')?.text).toBe(baselineTextA)
+    const deltaAfterSecondAdd = thirdA.sections.find(section => section.name === 'tools:sdk:delta')?.text ?? ''
+    expect(deltaAfterSecondAdd).toContain('tools.mcp_fetch:')
+    expect(deltaAfterSecondAdd).toContain('tools.mcp_search:')
+    expect(deltaAfterSecondAdd).not.toContain('tools.echo:')
+    expect(admittedMessages(thirdA).flatMap(message => message.source.sections ?? []).map(section => section.name))
+      .toEqual(['tools:sdk:delta'])
+
+    disposeFetch()
+    disposeMcp()
+  })
+
+  it('emits a concise one-line withdrawal in tools:sdk:delta when a baseline tool is removed without altering tools:sdk', async () => {
+    const { ctx } = await setup({ mode: 'ptc' })
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    const disposeBase = ctx.tools.register(defineTool({
+      name: 'base_tool',
+      description: 'Initial baseline tool.',
+      parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      execute: async () => 'ok',
+    }))
+
+    const agent = await stepAgent(ctx, 'sdk-split-remove')
+    const first = await commitPrompt(ctx, agent.session, agent)
+    const baselineText = first.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
+    expect(baselineText).toContain('tools.base_tool:')
+
+    disposeBase()
+    const second = await commitPrompt(ctx, agent.session, agent)
+    expect(second.sections.find(section => section.name === 'tools:sdk')?.text).toBe(baselineText)
+    const deltaText = second.sections.find(section => section.name === 'tools:sdk:delta')?.text ?? ''
+    expect(deltaText).toBe('Removed `run_code` tool `base_tool` — no longer available in this session.')
+    expect(admittedMessages(second).flatMap(message => message.source.sections ?? []).map(section => section.name))
+      .toEqual(['tools:sdk:delta'])
+  })
+
+  it('preserves both baseline tools:sdk and incremental tools:sdk:delta across compaction and registry recovery', async () => {
+    const { ctx, executor } = await setup({ mode: 'ptc' })
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    registerEcho(ctx, 'echo')
+
+    const agent = await stepAgent(ctx, 'sdk-split-compact')
+    const session = agent.session
+    const first = await commitPrompt(ctx, session, agent)
+    const baselineText = first.sections.find(section => section.name === 'tools:sdk')?.text ?? ''
+
+    const appendTurn = (text: string) => session.append('user/message', createUserMessage({
+      content: [{ type: 'text', text }],
+      source: { kind: 'user' },
+    }), { surfaceOp: 'append' }).seq
+    const appendSummary = (data: Record<string, unknown>) => {
+      ;(session as unknown as { append(type: string, payload: unknown): void }).append('compaction/summary', data)
+    }
+
+    // Turn 1 user message, then load_group adds mcp_search -> appended tools:sdk:delta system/message.
+    const u1 = appendTurn('turn 1')
+    ctx.tools.register(defineTool({
+      name: 'mcp_search',
+      description: 'Search tool loaded mid-session.',
+      parameters: {},
+      output: { schema: { type: 'string' }, render: (_args, value) => [{ type: 'text', text: value }] },
+      execute: async () => 'found',
+    }))
+    await commitPrompt(ctx, session, agent)
+    const deltaSeq = session.surface.systemNodes.at(-1)!.seq
+    const u2 = appendTurn('turn 2')
+
+    // Compaction 1: only shadows turns after deltaSeq (no system/message shadowed) -> no rebuild, both stay intact.
+    const u3 = appendTurn('turn 3')
+    appendSummary({
+      compactionId: 'c-after-delta',
+      summary: [{ type: 'text', text: 'Summary of turn 2-3.' }],
+      shadowedRange: { start: u2, end: u3 },
+      shadowedSeqs: [u2, u3],
+      shadowedTokenCount: 20,
+      provider: 'mock',
+      model: 'mock',
+    })
+    const afterIntactCompact = await commitPrompt(ctx, session, agent)
+    expect(admittedMessages(afterIntactCompact)).toEqual([])
+    expect(afterIntactCompact.sections.find(section => section.name === 'tools:sdk')?.text).toBe(baselineText)
+    expect(afterIntactCompact.sections.find(section => section.name === 'tools:sdk:delta')?.text).toContain('tools.mcp_search:')
+
+    // Compaction 2: shadows the mid-conversation tools:sdk:delta message -> triggers rebuild preserving both baseline and delta.
+    appendSummary({
+      compactionId: 'c-with-delta',
+      summary: [{ type: 'text', text: 'Summary covering mid-session delta.' }],
+      shadowedRange: { start: u1, end: deltaSeq },
+      shadowedSeqs: [u1, deltaSeq],
+      shadowedTokenCount: 40,
+      provider: 'mock',
+      model: 'mock',
+    })
+    const afterShadowCompact = await commitPrompt(ctx, session, agent)
+    const rebuiltMessages = admittedMessages(afterShadowCompact)
+    const rebuiltHead = rebuiltMessages.at(-1)!
+    const rebuiltSections = rebuiltHead.source.sections ?? []
+    const rebuiltSdk = rebuiltSections.find(section => section.name === 'tools:sdk')
+    const rebuiltDelta = rebuiltSections.find(section => section.name === 'tools:sdk:delta')
+    expect(rebuiltSdk?.state).toBe('active')
+    expect(rebuiltDelta?.state).toBe('active')
+    const rebuiltSdkText = rebuiltSdk?.state === 'active' ? (rebuiltHead.content[rebuiltSdk.contentIndex] as { text: string }).text : ''
+    const rebuiltDeltaText = rebuiltDelta?.state === 'active' ? (rebuiltHead.content[rebuiltDelta.contentIndex] as { text: string }).text : ''
+    expect(rebuiltSdkText).toBe(baselineText)
+    expect(rebuiltDeltaText).toContain('tools.mcp_search:')
+    expect(rebuiltDeltaText).not.toContain('tools.echo:')
+
+    // Fresh PtcToolRegistry instance (simulating session resume) recovers the committed baseline from systemSections projection.
+    const resumed = new PtcToolRegistry(ctx, { name: RUN_CODE_NAME })
+    for (const binding of (ctx.tools.get(RUN_CODE_NAME) ? (executor as PtcToolRegistry).bindings(agent) : [])) {
+      resumed.register(binding)
+    }
+    const resumedStep = ToolStep.capture(resumed, agent)
+    expect(resumed.renderSdk(resumedStep, session)).toBe(baselineText)
+    expect(resumed.renderSdkDelta(resumedStep, session)).toContain('tools.mcp_search:')
+    expect(resumed.renderSdkDelta(resumedStep, session)).not.toContain('tools.echo:')
+  })
 })
 
 function admittedMessages(assembly: import('@deepseek-ai/dsh-system-prompt').PromptAssembly) {
