@@ -398,7 +398,6 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     }
     ensurePackageRootIndices(join(composed.profile.dir, 'node_modules'))
     ensurePackageRootIndices(join(resolveDshHome(), 'node_modules'))
-    const ctx = await boot(NAME, rootConfig, readProfilePatches(NAME, profileContext, composed.profile), async (hostCtx) => {
     const patches = readProfilePatches(NAME, profileContext, composed.profile, console.warn)
     const ctx = await boot(NAME, rootConfig, patches, async (hostCtx) => {
       app.current = hostCtx
