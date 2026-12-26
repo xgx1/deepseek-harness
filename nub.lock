@@ -52,6 +52,9 @@ patchedDependencies:
   node-pty@1.2.0-beta.15:
     hash: 9d30053266d0f39d3debe894c675867f6782da6bcadbc94a693b3cfb9eff8ed0
     path: patches/node-pty@1.2.0-beta.15.patch
+  tsx@4.23.16:
+    hash: 5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70
+    path: patches/tsx@4.23.16.patch
 
 importers:
 
@@ -371,7 +374,7 @@ importers:
         version: 7.1.0-beta.tsrs5
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -1136,7 +1139,7 @@ importers:
         version: 4.1.330(supports-color@9.4.0)
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
       zod:
         specifier: 4.6.6
         version: 4.6.6
@@ -1176,7 +1179,7 @@ importers:
         version: 7.8.0
       tsx:
         specifier: ^4.22.4
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
 
   apps/web:
     dependencies:
@@ -1495,7 +1498,7 @@ importers:
         version: 26.6.12
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
@@ -11987,7 +11990,7 @@ importers:
         version: link:../../core/tools
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
 
   packages/experimental/claude-code-mods:
     dependencies:
@@ -14644,7 +14647,7 @@ importers:
         version: 19.3.1
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
 
   packages/experimental/inspector-profile:
     dependencies:
@@ -15472,7 +15475,7 @@ importers:
         version: link:../../subprocess/subprocess-local
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
 
   packages/experimental/subagent-oar:
     dependencies:
@@ -17834,7 +17837,7 @@ importers:
         version: link:../../../vendor/cordis
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
 
   packages/host/frontend-static:
     dependencies:
@@ -23947,7 +23950,7 @@ importers:
         version: 10.2.1
       tsx:
         specifier: ^4.23.13
-        version: 4.23.16
+        version: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -41460,7 +41463,7 @@ snapshots:
       verkit: 0.3.2
     optionalDependencies:
       publint: 0.3.25
-      tsx: 4.23.16
+      tsx: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
       typescript: 6.0.3
     transitivePeerDependencies:
       - '@typescript/native-preview'
@@ -41483,7 +41486,7 @@ snapshots:
       '@tsrs/win32-arm64': 7.1.0-beta.tsrs5
       '@tsrs/win32-x64': 7.1.0-beta.tsrs5
 
-  tsx@4.23.16:
+  tsx@4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70):
     dependencies:
       esbuild: 0.28.2
     optionalDependencies:
@@ -41780,7 +41783,7 @@ snapshots:
       fsevents: 2.3.3
       jiti: 2.7.0
       lightningcss: 1.33.0
-      tsx: 4.23.16
+      tsx: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
       yaml: 2.9.1
 
   vite@8.2.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.0):
@@ -41795,7 +41798,7 @@ snapshots:
       esbuild: 0.28.2
       fsevents: 2.3.3
       jiti: 2.7.0
-      tsx: 4.23.16
+      tsx: 4.23.16(patch_hash=5d15f30265f5a928cea1b14740e8bec7e7fcfcb9cf3349bbf9929ed72cceca70)
       yaml: 2.9.0
 
   vitepress-plugin-mermaid@2.0.17(@algolia/client-search@5.68.0)(@types/node@22.20.8)(@types/react@19.3.4)(lightningcss@1.33.0)(mermaid@11.17.2)(react@19.3.1)(react-dom@19.3.1(react@19.3.1))(search-insights@2.17.3)(typescript@6.0.3)(vitepress@1.6.4(postcss@8.5.35)):

@@ -400,7 +400,8 @@
     "mdast-util-gfm-autolink-literal@2.0.1": "patches/mdast-util-gfm-autolink-literal@2.0.1.patch",
     "micromark-extension-gfm-autolink-literal@2.1.0": "patches/micromark-extension-gfm-autolink-literal@2.1.0.patch",
     "node-pty@1.2.0-beta.15": "patches/node-pty@1.2.0-beta.15.patch",
-    "@earendil-works/pi-ai@1.11.0": "patches/@earendil-works__pi-ai@1.11.0.patch"
+    "@earendil-works/pi-ai@1.11.0": "patches/@earendil-works__pi-ai@1.11.0.patch",
+    "tsx@4.23.16": "patches/tsx@4.23.16.patch"
   },
   "allowScripts": {
     "esbuild": true,
