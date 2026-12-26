@@ -54,6 +54,10 @@ import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
 
+/** Local pstool doc service (systemd mdview.service, port 10011): renders markdown as HTML. */
+const DOC_VIEW_ORIGIN = 'http://127.0.0.1:10011'
+const MARKDOWN_FILE = /\.(?:md|markdown)$/i
+
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
   hooks: {
@@ -298,6 +302,11 @@ export function apply(ctx: Context): void {
           openFile: async (path, options) => {
             const directory = session.workingDirectory()
             const resolved = resolveWorkspacePath(directory, path)
+            if (MARKDOWN_FILE.test(resolved)) {
+              // Markdown opens in the local rendered-doc service, in a new tab.
+              window.open(`${DOC_VIEW_ORIGIN}/f?p=${encodeURIComponent(resolved)}`, '_blank', 'noopener,noreferrer')
+              return
+            }
             if (classifyFileType(resolved) === 'pdf') {
               // PDF links stay in the right Sidebar PDF preview instead of the
               // Host default handler, which can switch to an existing browser

@@ -376,6 +376,31 @@ describe('Chat inject API', () => {
     }
   })
 
+  it('opens markdown files in the local rendered-doc service in a new tab', async () => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(b.rootReference)
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null)
+    try {
+      await injected.openFile('docs/My Notes.md')
+      expect(openWindow).toHaveBeenLastCalledWith(
+        `http://127.0.0.1:10011/f?p=${encodeURIComponent('/proj/docs/My Notes.md')}`,
+        '_blank',
+        'noopener,noreferrer',
+      )
+      expect(b.open).not.toHaveBeenCalled()
+      expect(b.sidebarRight.openResource).not.toHaveBeenCalled()
+      await injected.openFile('/proj/README.MARKDOWN')
+      expect(openWindow).toHaveBeenLastCalledWith(
+        `http://127.0.0.1:10011/f?p=${encodeURIComponent('/proj/README.MARKDOWN')}`,
+        '_blank',
+        'noopener,noreferrer',
+      )
+    } finally {
+      openWindow.mockRestore()
+      await b.runtime.dispose()
+    }
+  })
+
   it('resolves relative file paths against the Session\'s current working directory', async () => {
     const b = await bench()
     // 桌面优先的 openFile 在 Host 接受时不会走 Sidebar；本测试断言的是产品内地址解析，先让 Host 拒绝。
