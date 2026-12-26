@@ -43,8 +43,11 @@ Existing configurations replace the module name `@deepseek-ai/cordis-plugin-hmr`
 | `root` | `["."]` | Module watch roots; `[]` retains only explicit configuration watches. |
 | `ignored` | `["**/node_modules", "**/.*", "cache", "data"]` | Excluded module paths. |
 | `debounce` | `100` | Milliseconds for combining module changes. |
+| `idlePollMs` | `2000` | Milliseconds between checks while a profile reload waits for running sessions to finish. |
 
 Chokidar options, including polling, retain their existing meaning. Exact configuration watches also observe additions, removals and initially missing parent directories. They default to `awaitWriteFinish: true`: edits wait for Chokidar's 2-second write-stability window, avoiding its lossy change-event throttle. Configure `awaitWriteFinish` to adjust that window; disabling it can miss rapid consecutive edits. Direct Plugin Manager operations apply without waiting for file events.
+
+A profile change observed by HMR's profile watches waits while any live Agent is running, checking every `idlePollMs`; it applies once no Agent is mid-turn or at the next restart. Plugin Manager and Config Editor operations are not deferred.
 
 Profile recompositions run by HMR's profile watches and by Plugin Manager also replace plugins whose loaded files below the profile directory changed on disk. This covers installed packages below `node_modules` and the targets of linked packages. A package whose files changed in place, such as a linked package whose build output changed or a dependency another installation upgraded, therefore takes effect without a restart at the next such recomposition; source watching through `root` is not required. A replacement that fails to load stops the previous plugin and is reported as `failed` with its load error instead of as a restart, which would load the same files; every later recomposition imports it again, so it starts once its files or dependencies are corrected.
 

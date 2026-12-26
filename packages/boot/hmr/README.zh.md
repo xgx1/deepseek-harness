@@ -43,8 +43,11 @@ kind: "package-reference"
 | `root` | `["."]` | 模块监听目录；`[]` 仅保留显式注册的配置监听。 |
 | `ignored` | `["**/node_modules", "**/.*", "cache", "data"]` | 排除的模块路径。 |
 | `debounce` | `100` | 合并模块变化的毫秒数。 |
+| `idlePollMs` | `2000` | 等待运行中会话结束时，profile 重载的检查间隔毫秒数。 |
 
 Chokidar 选项（包括轮询）保持原有含义。精确配置监听同时观察新增、删除及初始不存在的父目录。它们默认使用 `awaitWriteFinish: true`：编辑后等待 Chokidar 的 2 秒写入稳定窗口，避免其变化事件节流丢失通知。可通过 `awaitWriteFinish` 调整窗口；禁用它可能漏掉快速连续编辑。直接通过 Plugin Manager 发起的操作无需等待文件事件即可应用。
+
+HMR 的 profile 监听发现 profile 变化时，若有 Agent 正在运行则等待，每隔 `idlePollMs` 检查一次；全部 Agent 空闲后或下次重启时生效。Plugin Manager 与 Config Editor 的操作不延迟。
 
 HMR 的 profile 监听和 Plugin Manager 执行的 profile 重新组合，还会替换 profile 目录下已加载文件在磁盘上发生变化的插件。这包括 `node_modules` 之下的已安装包，以及已链接包的目标。因此，文件被原地更改的包，例如构建输出发生变化的已链接包，或被另一次安装升级的依赖，会在下一次此类重新组合时生效，无需重启；不要求通过 `root` 监听源码。替换版本加载失败时，原插件被停止，并以 `failed` 及其加载错误报告，而不是报告为需要重启，因为重启会加载相同的文件；此后每次重新组合都会再次导入它，因此其文件或依赖被修正后它即启动。
 
