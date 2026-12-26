@@ -222,6 +222,9 @@ importers:
       '@deepseek-ai/dsh-working-directory':
         specifier: workspace:*
         version: link:packages/session/working-directory
+      '@deepseek-ai/libreoffice-kit':
+        specifier: 0.2.5
+        version: 0.2.5
       '@stylistic/eslint-plugin':
         specifier: ^5.10.0
         version: 5.10.0(eslint@10.17.0(jiti@2.7.0))(supports-color@9.4.0)
@@ -288,6 +291,9 @@ importers:
       fflate:
         specifier: ^0.8.2
         version: 0.8.2
+      istanbul-lib-coverage:
+        specifier: ^3.2.2
+        version: 3.2.2
       istanbul-lib-report:
         specifier: ^3.0.1
         version: 3.0.1

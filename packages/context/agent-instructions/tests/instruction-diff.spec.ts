@@ -24,7 +24,7 @@ describe('lineDiff', () => {
     expect(diff.hunks[0]?.after).toHaveLength(2)
   })
 
-  it('falls back to an unordered approximation past the exact edit limit', () => {
+  it('falls back to a complete replacement past the exact edit limit', () => {
     const wide = Array.from({ length: 700 }, (_, index) => `old ${index}`).join('\n')
     const rewritten = Array.from({ length: 700 }, (_, index) => `new ${index}`).join('\n')
     const diff = lineDiff(wide, rewritten)
@@ -35,6 +35,43 @@ describe('lineDiff', () => {
 })
 
 describe('renderLineDiff', () => {
+  it('renders pure insertions and deletions at file edges', () => {
+    const inserted = lineDiff('a\nb', 'a\nb\nc')
+    expect(inserted.kind).toBe('exact')
+    expect(inserted.hunks).toHaveLength(1)
+    expect(inserted.hunks[0]?.added).toEqual(['c'])
+    const deleted = lineDiff('a\nb\nc', 'a\nb')
+    expect(deleted.kind).toBe('exact')
+    expect(deleted.hunks).toHaveLength(1)
+    expect(deleted.hunks[0]?.removed).toEqual(['c'])
+    const removedHead = lineDiff('a\nb\nc', 'c')
+    expect(removedHead.hunks[0]?.removed).toEqual(['a', 'b'])
+    const addedHead = lineDiff('c', 'a\nb\nc')
+    expect(addedHead.hunks[0]?.added).toEqual(['a', 'b'])
+  })
+
+  it('replaces a small file exactly when no lines are shared', () => {
+    const diff = lineDiff('a\nb', 'd\nc\nc\nc')
+    expect(diff.kind).toBe('exact')
+    expect(diff.hunks).toHaveLength(1)
+    expect(diff.hunks[0]?.removed).toEqual(['a', 'b'])
+    expect(diff.hunks[0]?.added).toEqual(['d', 'c', 'c', 'c'])
+    const replaced = lineDiff('old', 'new')
+    expect(replaced.hunks[0]?.removed).toEqual(['old'])
+    expect(replaced.hunks[0]?.added).toEqual(['new'])
+    expect(renderLineDiff('a\nb', 'd\nc\nc\nc')).toContain('- b\n+ d\n+ c\n+ c\n+ c')
+  })
+
+  it('renders multiple hunks with their context anchors', () => {
+    const before = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].join('\n')
+    const after = ['a', 'B', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'J'].join('\n')
+    const body = renderLineDiff(before, after)
+    expect(body).toContain('# hunk 1')
+    expect(body).toContain('# hunk 2')
+    expect(body).toContain('- b\n+ B')
+    expect(body).toContain('- j\n+ J')
+  })
+
   it('renders the changed lines and is far smaller than the file', () => {
     const body = renderLineDiff(V1, V2)
     expect(body).toContain('- - rule 30: keep the workspace tidy')
@@ -46,13 +83,50 @@ describe('renderLineDiff', () => {
     expect(renderLineDiff(V1, V1)).toBeUndefined()
   })
 
-  it('returns nothing when an approximated change has no differing lines', () => {
+  it('renders a complete replacement when the exact edit distance is exceeded', () => {
     const wide = Array.from({ length: 700 }, (_, index) => `line ${index}`)
     const reordered = [...wide].reverse()
     const diff = lineDiff(wide.join('\n'), reordered.join('\n'))
     expect(diff.kind).toBe('approx')
-    expect(diff.hunks).toHaveLength(0)
-    expect(renderLineDiff(wide.join('\n'), reordered.join('\n'))).toBeUndefined()
+    expect(diff.hunks).toHaveLength(1)
+    expect(diff.hunks[0]?.removed).toEqual(wide)
+    expect(diff.hunks[0]?.added).toEqual(reordered)
+    const body = renderLineDiff(wide.join('\n'), reordered.join('\n'))
+    expect(body).toContain('- line 699')
+    expect(body).toContain('+ line 699')
+  })
+})
+
+describe('lineDiff past the exact limit', () => {
+  it('keeps exact diffs at the edit limit and switches to replacement past it', () => {
+    const base = Array.from({ length: 1_000 }, (_, index) => `line ${index}`)
+    const atLimit = base.map((line, index) => index < 500 ? `${line} changed` : line)
+    expect(lineDiff(base.join('\n'), atLimit.join('\n')).kind).toBe('exact')
+    const overLimit = base.map((line, index) => index < 501 ? `${line} changed` : line)
+    const diff = lineDiff(base.join('\n'), overLimit.join('\n'))
+    expect(diff.kind).toBe('approx')
+    expect(diff.hunks).toHaveLength(1)
+    expect(diff.hunks[0]?.removed).toEqual(base)
+    expect(diff.hunks[0]?.added).toEqual(overLimit)
+  })
+
+  it('keeps a repeated added line and prefers the full file over an incomplete diff', () => {
+    const previousLines = Array.from({ length: 2_000 }, (_, index) => `rule ${index}`)
+    const nextLines = previousLines.map((line, index) => index < 501 ? `${line} changed` : line)
+    const repeated = previousLines[previousLines.length - 1]!
+    nextLines.push(repeated)
+    const previous = previousLines.join('\n')
+    const next = nextLines.join('\n')
+    const diff = lineDiff(previous, next)
+    expect(diff.kind).toBe('approx')
+    expect(diff.hunks[0]?.removed).toEqual(previousLines)
+    expect(diff.hunks[0]?.added).toEqual(nextLines)
+    expect(diff.hunks[0]?.added).toContain(repeated)
+    expect(diff.hunks[0]?.added).toContain('rule 0 changed')
+    const rendered = renderInstructionChanges([item('replace', next)], 1_000_000, undefined, () => previous)
+    expect(rendered.text).toContain('Use the following content instead of the previously loaded instructions')
+    expect(rendered.text).not.toContain('Below is a line diff')
+    expect(rendered.text).toContain(`${repeated}\n${repeated}`)
   })
 })
 

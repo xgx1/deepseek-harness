@@ -40,7 +40,7 @@ export interface DiffHunk {
 
 /** A rendered-level description of the difference between two versions. */
 export interface LineDiff {
-  /** `exact` is the Myers edit script; `approx` lists lines without positions. */
+  /** `exact` is the Myers edit script; `approx` is one complete replacement hunk without positional alignment. */
   readonly kind: 'exact' | 'approx'
   /** Ordered change runs; empty when the versions differ only in whitespace. */
   readonly hunks: readonly DiffHunk[]
@@ -52,9 +52,11 @@ interface EditOp {
 }
 
 /** Read a line the walk-back has already proven in range. */
+/* v8 ignore next -- the walk-back has already proven the index in range. */
 const lineAt = (lines: readonly string[], index: number): string => lines[index] ?? ''
 
 /** Read a diagonal furthest-reaching value the walk-back has already proven in range. */
+/* v8 ignore next -- the buffer is sized for every diagonal the algorithm accesses. */
 const farAt = (buffer: Int32Array, index: number): number => buffer[index] ?? 0
 
 /**
@@ -66,13 +68,11 @@ const farAt = (buffer: Int32Array, index: number): number => buffer[index] ?? 0
 function myers(a: readonly string[], b: readonly string[]): EditOp[] | undefined {
   const n = a.length
   const m = b.length
-  if (n === 0 && m === 0) return []
-  if (n === 0) return b.map(line => ({ op: 'insert' as const, line }))
-  if (m === 0) return a.map(line => ({ op: 'delete' as const, line }))
-
+  // lineDiff splits strings, so both arrays hold at least one entry.
   const max = n + m
-  const offset = max
-  const v = new Int32Array(2 * max + 2)
+  // Offset leaves one slot below the first diagonal so the widest trace slice stays in bounds.
+  const offset = max + 1
+  const v = new Int32Array(2 * max + 3)
   const trace: Int32Array[] = []
   let found = false
   let lastDistance = 0
@@ -97,6 +97,7 @@ function myers(a: readonly string[], b: readonly string[]): EditOp[] | undefined
   let y = m
   for (let d = lastDistance; d > 0; d--) {
     const snapshot = trace[d]
+    /* v8 ignore next -- every d up to lastDistance pushed a trace snapshot. */
     if (snapshot === undefined) return undefined
     const at = (diagonal: number): number => farAt(snapshot, diagonal + d + 1)
     const k = x - y
@@ -111,6 +112,7 @@ function myers(a: readonly string[], b: readonly string[]): EditOp[] | undefined
     else { x--; ops.push({ op: 'delete', line: lineAt(a, x) }) }
   }
   while (x > 0 && y > 0) { x--; y--; ops.push({ op: 'equal', line: lineAt(a, x) }) }
+  /* v8 ignore next 2 -- backtracking consumes both sides to the common prefix, so no unmatched tail remains. */
   while (x > 0) { x--; ops.push({ op: 'delete', line: lineAt(a, x) }) }
   while (y > 0) { y--; ops.push({ op: 'insert', line: lineAt(b, y) }) }
   return ops.reverse()
@@ -120,19 +122,17 @@ function myers(a: readonly string[], b: readonly string[]): EditOp[] | undefined
  * Difference between two instruction versions, as change runs with anchors.
  * @param previous - content the model already has.
  * @param next - current file content.
- * @returns the edit runs, approximated when the file changed past the exact limit.
+ * @returns the edit runs, replaced by one complete replacement hunk past the exact limit.
  */
 export function lineDiff(previous: string, next: string): LineDiff {
   const a = previous.split('\n')
   const b = next.split('\n')
   const ops = myers(a, b)
   if (ops === undefined) {
-    const kept = new Set(a)
-    const current = new Set(b)
-    const removed = a.filter(line => !current.has(line))
-    const added = b.filter(line => !kept.has(line))
-    if (removed.length === 0 && added.length === 0) return { kind: 'approx', hunks: [] }
-    return { kind: 'approx', hunks: [{ before: [], removed, added, after: [] }] }
+    // A line-set comparison drops repeated lines, moved blocks, and reordering.
+    // One complete replacement hunk keeps every change, and its size makes the
+    // caller repeat the full file instead of showing an incomplete diff.
+    return { kind: 'approx', hunks: [{ before: [], removed: a, added: b, after: [] }] }
   }
 
   const hunks: DiffHunk[] = []
@@ -140,6 +140,7 @@ export function lineDiff(previous: string, next: string): LineDiff {
   let position = 0
   while (cursor < ops.length) {
     const op = ops[cursor]
+    /* v8 ignore next -- cursor < ops.length proves the element exists. */
     if (op === undefined) break
     if (op.op === 'equal') { position++; cursor++; continue }
     const start = position
@@ -160,6 +161,7 @@ export function lineDiff(previous: string, next: string): LineDiff {
     })
     while (cursor < ops.length) {
       const current = ops[cursor]
+      /* v8 ignore next -- cursor < ops.length proves the element exists; only the equal check stops this loop. */
       if (current === undefined || current.op !== 'equal') break
       position++
       cursor++
