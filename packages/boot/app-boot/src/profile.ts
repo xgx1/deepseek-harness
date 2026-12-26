@@ -343,19 +343,24 @@ function collectInstallationScopePackages(
 } {
   // Real declaring paths keep workspace symlinks under node_modules from disabling tsx path mappings.
   let canonicalAnchor: string
-  try {
-    canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
-    if (!existsSync(canonicalAnchor)) {
+  let appManifest: ProfileManifest
+  if (typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined') {
+    try {
+      canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
+      if (!existsSync(canonicalAnchor)) {
+        return { packageNames: new Set(), packageDirs: new Map(), declarers: new Map(), versions: new Map() }
+      }
+    } catch {
       return { packageNames: new Set(), packageDirs: new Map(), declarers: new Map(), versions: new Map() }
     }
-  } catch {
-    return { packageNames: new Set(), packageDirs: new Map(), declarers: new Map(), versions: new Map() }
-  }
-  let appManifest: ProfileManifest
-  try {
+    try {
+      appManifest = readPackageManifest(canonicalAnchor)
+    } catch {
+      return { packageNames: new Set(), packageDirs: new Map(), declarers: new Map(), versions: new Map() }
+    }
+  } else {
+    canonicalAnchor = join(realModuleDirectory(dirname(installAnchor)), basename(installAnchor))
     appManifest = readPackageManifest(canonicalAnchor)
-  } catch {
-    return { packageNames: new Set(), packageDirs: new Map(), declarers: new Map(), versions: new Map() }
   }
   const links = new Map<string, string>()
   const declarers = new Map<string, string>()

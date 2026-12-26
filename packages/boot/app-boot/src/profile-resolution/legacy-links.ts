@@ -19,8 +19,10 @@ function isPackagedExecutable(): boolean {
 export function realModuleDirectory(path: string): string {
   try {
     return isPackagedExecutable() ? realpathSync(path) : realpathSync.native(path)
-  } catch {
-    return path
+  } catch (error) {
+    // Compiled Bun binaries / Bun runtimes may lack deep realpath support; Node keeps strict behavior.
+    if (typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined') return path
+    throw error
   }
 }
 

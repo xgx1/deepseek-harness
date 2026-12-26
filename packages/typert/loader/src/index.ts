@@ -365,6 +365,13 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
       pkg = resolvedPackage?.manifest
     } catch (cause) {
       if (configured.has(pkgName)) {
+        // Compiled Bun binaries have no package manifest on disk for builtin packages:
+        // the embedded module plugin resolves `${pkgName}/typert` when the manifest loads.
+        if (typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined') {
+          const artifact = { packageName: pkgName, path: '' }
+          artifactPath.set(pkgName, artifact)
+          return artifact
+        }
         throw new Error(
           `typert-loader: configured package "${pkgName}" cannot be resolved from the config tree — add it to the composition package dependencies or remove it from packages`,
           { cause },

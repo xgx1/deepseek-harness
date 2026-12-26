@@ -79,7 +79,10 @@ export function resolvePluginResource(specifier: string, parentURL: string): str
       : loader.resolveSync(specifier, parentURL, {})
     return fileURLToPath(result.url)
   }
-  // Fallback for Bun / standalone runtime:
+  if (typeof (globalThis as { Bun?: unknown }).Bun === 'undefined') {
+    throw new Error('Plugin metadata requires the Node module resolver')
+  }
+  // Fallback for Bun / standalone runtime only.
   for (const base of [parentURL, join(process.cwd(), 'package.json'), import.meta.url]) {
     try {
       const parentPath = base.startsWith('file:') ? fileURLToPath(base) : base

@@ -33,7 +33,10 @@ declare module '@deepseek-ai/cordis' {
 }
 
 
-const { version: HARNESS_VERSION } = createRequire(import.meta.url)('../package.json') as { version: string }
+let HARNESS_VERSION = '0.4.0-alpha.2'
+try {
+  HARNESS_VERSION = (createRequire(import.meta.url)('../package.json') as { version: string }).version
+} catch {}
 const KEY = credentialKey('deepseek-account-platform', 'default')
 const DEVICE = credentialKey('deepseek-account-platform', 'device')
 const grant = z.object({ version: z.literal(1), token: z.string().min(1), issuer: z.url() })
