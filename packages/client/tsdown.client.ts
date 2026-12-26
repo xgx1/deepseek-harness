@@ -203,7 +203,18 @@ export function clientBundle(
     const face = buildFace(env?.DSH_BUILD_FACE)
     const clientEntry = resolveClientEntry(packageDir, face)
     const client = clientConfig(manifest, packageDir, clientEntry, face === undefined, options.clientBanner, options.dualClient === true, options.provides)
-    const node = [lib, ...(options.companions ?? [])]
+    const mapEntry = (entry: unknown): unknown => {
+      if (typeof entry === 'string') return resolveEntry(packageDir, entry)
+      if (Array.isArray(entry)) return entry.map(mapEntry)
+      if (entry !== null && typeof entry === 'object') {
+        return Object.fromEntries(Object.entries(entry as Record<string, unknown>).map(([k, v]) => [k, mapEntry(v)]))
+      }
+      return entry
+    }
+    const companions = (options.companions ?? []).map(companion => companion.entry === undefined
+      ? companion
+      : { ...companion, entry: mapEntry(companion.entry) as typeof companion.entry })
+    const node = [lib, ...companions]
     const clientFaces = options.dualClient === true
       ? [nodeClientConfig(manifest, clientEntry), client]
       : [client]
