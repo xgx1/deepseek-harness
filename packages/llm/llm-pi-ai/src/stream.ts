@@ -57,6 +57,9 @@ function transportCode(message: string): Extract<BuiltinLlmFailureCode, 'TIMEOUT
   // upstream as the terse `stream interrupted`. The connection dropped
   // mid-response, so this is a transport truncation, not a model-level error.
   if (/stream ended (?:before|without)\b|stream interrupted\b/i.test(message)) return 'TRANSPORT'
+  // The OpenAI SDK fails a response stream cut mid-record by parsing that partial
+  // SSE data as JSON; the connection dropped, so it is a transport truncation.
+  if (/malformed server-sent event JSON|malformed newline-delimited JSON/i.test(message)) return 'TRANSPORT'
   if (/\b(?:network|connection|socket|fetch)\b|\bECONN[A-Z]+\b/i.test(message)
     || /\b(?:other side closed|HTTP2 request did not get a response|WebSocket closed unexpectedly)\b/i.test(message)
     || /\bupstream\s+connect\b|reset before headers|getaddrinfo|ENOTFOUND|EAI_AGAIN/i.test(message)

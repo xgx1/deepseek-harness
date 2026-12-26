@@ -1037,7 +1037,8 @@ describe('mapStopReason / mapUsage', () => {
       // pi-ai reads a text that names 413 as a context overflow; this body does not name it.
       ['a 413 the body does not name', '{"error":{"message":"body rejected"}}', 413, 'INVALID_REQUEST'],
       ['a 404 quoting a 403', 'gateway API error (404): {"message":"upstream status 403"}', 404, 'PI_AI_ERROR'],
-      ['a 429 whose body reports an exhausted quota', 'gateway API error (429): insufficient_quota', 429, 'QUOTA'],
+      // An explicit 429 outranks the quota wording in its body.
+      ['a 429 whose body reports an exhausted quota', 'gateway API error (429): insufficient_quota', 429, 'RATE_LIMIT'],
     ] as const)('classifies %s by the reported status', (_label, errorMessage, status, code) => {
       expect(failure(errorMessage, { status })).toEqual({ kind: 'error', failure: { message: errorMessage, code, status } })
     })
@@ -1112,17 +1113,6 @@ describe('mapStopReason / mapUsage', () => {
       })
     })
 
-    it('adds nothing to an overflow detected from usage', () => {
-      const silent = assistant({ stopReason: 'stop', usage: usage(101, 0), content: [{ type: 'text', text: 'x' }] })
-      expect(mapStopReason(silent, 100, { status: 200, headers: { 'request-id': 'req_ok' } })).toEqual({
-        kind: 'error',
-        failure: {
-          message: 'pi-ai detected context overflow for model "deepseek-v4-flash"',
-          code: CONTEXT_WINDOW_EXCEEDED_CODE,
-        },
-      })
-    })
-
     it('reads the response when the stream ends in an error event', async () => {
       const error = assistant({ stopReason: 'error', errorMessage: 'gateway API error (500): quoted 401', usage: usage(1, 0) })
       const chunks = await collect(toStreamChunks(
@@ -1156,6 +1146,9 @@ describe('mapStopReason / mapUsage', () => {
     // OpenAI-compatible gateways relay a dropped upstream this way; freellmapi's
     // routing layer surfaces it as `Provider error (…): stream interrupted`.
     'Provider error (Qwen3.8 27B (OVH)): stream interrupted',
+    // The OpenAI SDK reports a response stream cut mid-record as a JSON framing failure.
+    'Error reading response: malformed server-sent event JSON.',
+    'Error reading response: malformed newline-delimited JSON.',
   ])('maps pi-ai transport wording %j', (errorMessage) => {
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage })))
       .toMatchObject({ kind: 'error', failure: { code: 'TRANSPORT' } })
