@@ -157,6 +157,12 @@ describe('parseTags', () => {
     expect([...parsed.params]).toEqual([['a', 'value']])
     expect(parsed.returns).toBe('result')
   })
+
+  it('joins a continuation line onto an empty @param or @returns description', () => {
+    const parsed = parseTags(lines('/**', ' * @param a', ' *   first line', ' * @returns', ' *   result line', ' */'))
+    expect([...parsed.params]).toEqual([['a', 'first line']])
+    expect(parsed.returns).toBe('result line')
+  })
 })
 
 describe('checkParams', () => {

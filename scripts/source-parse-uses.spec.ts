@@ -113,6 +113,16 @@ describe('collectSourcePackageUses', () => {
     )
     expect([...collectSourcePackageUses('index.ts', source)]).toEqual([])
   })
+
+  it('ignores require and import calls whose specifier is not a string literal', () => {
+    const source = lines(
+      "const name = 'pkg-a'",
+      'const a = require(name)',
+      'const b = () => import(name)',
+      'const c = require()',
+    )
+    expect([...collectSourcePackageUses('index.ts', source)]).toEqual([])
+  })
 })
 
 describe('runtime source uses', () => {
