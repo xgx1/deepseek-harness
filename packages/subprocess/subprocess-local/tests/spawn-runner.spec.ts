@@ -36,6 +36,7 @@ import {
   consumeRunnerSelection,
   parseRunnerTargetArgv,
   runnerEnvironment,
+  runnerTargetArgs,
   runnerInvocationAvailable,
   runnerStdio,
   resolveWindowsExecutable,
@@ -279,9 +280,11 @@ describe('runner launch inputs', () => {
     expect(consumeRunnerSelection({})).toBeUndefined()
     expect(parseRunnerTargetArgv(['--', 'node', 'a'])).toEqual(['node', 'a'])
     expect(() => parseRunnerTargetArgv(['node'])).toThrow('private -- delimiter')
+    expect(runnerTargetArgs(['node', 'a'], false)).toEqual(['--', 'node', 'a'])
+    expect(runnerTargetArgs(['node', 'a'], true)).toEqual(['--', '--', 'node', 'a'])
     expect(runnerStdio(spec, false)).toEqual(['pipe', 'pipe', 'inherit'])
     const withControl = { ...spec, stdio: { ...spec.stdio, control: 'pipe' as const } }
-    expect(runnerStdio(withControl, false)).toEqual(['pipe', 'pipe', 'inherit', 'ignore', 'ignore', 'ignore', 'ignore', 'overlapped'])
+    expect(runnerStdio(withControl, false)).toEqual(['pipe', 'pipe', 'inherit', 'ignore', 'ignore', 'ignore', 'ignore', process.platform === 'win32' ? 'overlapped' : 'pipe'])
     expect(runnerStdio(withControl, true)).toEqual(['ignore', 'ignore', 'ignore', 'ipc', 'pipe', 'pipe', 2, 'overlapped'])
     expect(runnerStdio(spec, true)).toEqual([
       'ignore', 'ignore', 'ignore', 'ipc', 'pipe', 'pipe', 2,

@@ -543,6 +543,35 @@ describe('client bundle activation', () => {
     },
   )
 
+  it('resolves built-in Client packages when the Loader base is a user profile', () => {
+    root ??= realpathSync(mkdtempSync(join(tmpdir(), 'dsh-client-modules-')))
+    const profile = join(root, 'profile')
+    mkdirSync(profile, { recursive: true })
+    const profilePackage = join(profile, 'package.json')
+    writeFileSync(profilePackage, '{}')
+    const packageNames = [
+      '@deepseek-ai/dsh-client-ui-react',
+      '@deepseek-ai/dsh-client-ui-slots',
+      '@deepseek-ai/dsh-client-ui-primitives',
+      '@deepseek-ai/dsh-client-ui-dockkit',
+    ]
+    const profileBase = pathToFileURL(profilePackage).href
+    const { service } = constructWithRoute(packageNames, {
+      contextBaseUrl: profileBase,
+      entryBaseUrl: profileBase,
+    })
+
+    expect(service.graph().entries.map(entry => entry.id)).toEqual(packageNames)
+    for (const [name, relativeClientPath] of [
+      [packageNames[0]!, 'packages/client/ui-react/lib/client.js'],
+      [packageNames[1]!, 'packages/client/ui-slots/lib/client.js'],
+      [packageNames[2]!, 'packages/client/ui-primitives/lib/client.js'],
+      [packageNames[3]!, 'packages/client/ui-dockkit/lib/client.js'],
+    ] as const) {
+      expect(service.clientPath(name)).toBe(realpathSync(join(process.cwd(), relativeClientPath)))
+    }
+  })
+
   it.each(['v1', 'v2', 'worker'] as const)(
     'derives a file entry package id through the %s Loader resolver',
     (version) => {

@@ -1006,6 +1006,10 @@ export class ClientModuleRegistry extends Service {
       const baseCandidates = [
         baseUrl,
         join(process.cwd(), 'package.json'),
+        // Built-in workspace entries can be imported from the CLI's dependency map while the Loader tree itself
+        // is rooted in a user profile. The profile intentionally lacks workspace packages, so anchor a resolver at
+        // the CLI package root as well. In installed layouts this source-relative candidate simply does not exist.
+        join(dirname(fileURLToPath(import.meta.url)), '../../../../apps/cli/package.json'),
         import.meta.url,
         join(dirname(process.execPath), 'package.json'),
         join(dirname(process.execPath), '..', 'package.json'),
@@ -1013,12 +1017,26 @@ export class ClientModuleRegistry extends Service {
         join(dshHome, 'profiles', 'web', 'package.json'),
       ]
       for (const base of baseCandidates) {
-        if (!existsSync(base.startsWith('file:') ? fileURLToPath(base) : base)) continue
+        const basePath = base.startsWith('file:') ? fileURLToPath(base) : base
+        if (!existsSync(basePath)) continue
         try {
-          const entryPath = createRequire(base).resolve(expectedPackageName)
-          const located = this.nearestPackage(pathToFileURL(entryPath).href, expectedPackageName)
-          if (located !== undefined) return located
-        } catch {}
+          // Loader bases are often directory URLs (notably a profile root). createRequire expects a filename;
+          // using a directory directly makes Node resolve from its parent and silently misses that directory's packages.
+          const requireBase = statSync(basePath).isDirectory() ? join(basePath, '__dsh_client_modules_resolver__.cjs') : basePath
+          const resolve = createRequire(requireBase).resolve
+          // A Client package always exports `./client`, while a package root need not export `.` at all.
+          for (const specifier of [
+            expectedPackageName,
+            `${expectedPackageName}/client`,
+            `${expectedPackageName}/package.json`,
+          ]) {
+            try {
+              const entryPath = resolve(specifier)
+              const located = this.nearestPackage(pathToFileURL(entryPath).href, expectedPackageName)
+              if (located !== undefined) return located
+            } catch (error) { void error }
+          }
+        } catch (error) { void error }
       }
       return undefined
     }

@@ -25,6 +25,7 @@ import {
   runnerEnvironment,
   runnerInvocationAvailable,
   runnerStdio,
+  runnerTargetArgs,
   spawnRunnerInvocation,
 } from './runner-launch.ts'
 import type { RunnerInvocation } from './runner-launch.ts'
@@ -617,8 +618,7 @@ function scopeArgs(
     `--unit=${unitBase}`,
     '--',
     ...invocation,
-    '--',
-    ...argv,
+    ...runnerTargetArgs(argv),
   ]
 }
 

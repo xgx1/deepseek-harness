@@ -22,6 +22,7 @@ import {
   runnerEnvironment,
   runnerInvocationAvailable,
   runnerStdio,
+  runnerTargetArgs,
   spawnRunnerInvocation,
   WINDOWS_RUNNER_SELECTION,
 } from './runner-launch.ts'
@@ -145,8 +146,7 @@ export function launchWindowsJob(
   try {
     child = (internals.spawn ?? spawn)(command, [
       ...prefix,
-      '--',
-      ...spec.argv,
+      ...runnerTargetArgs(spec.argv),
     ], {
       cwd: process.cwd(),
       windowsHide: true,

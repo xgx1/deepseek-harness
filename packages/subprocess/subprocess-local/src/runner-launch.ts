@@ -97,6 +97,19 @@ export function consumeRunnerSelection(env: NodeJS.ProcessEnv = process.env): st
 }
 
 /**
+ * Add the private separator before target argv, preserving it through the Bun CLI.
+ * @param argv - target executable and arguments.
+ * @param bunRuntime - whether the runner will execute under Bun, which consumes one post-script `--`.
+ * @returns runner arguments with one delimiter for Node or a doubled delimiter for Bun.
+ */
+export function runnerTargetArgs(
+  argv: readonly string[],
+  bunRuntime = typeof process.versions.bun === 'string',
+): string[] {
+  return [...(bunRuntime ? ['--', '--'] : ['--']), ...argv]
+}
+
+/**
  * Require the private argv delimiter and at least one target argv entry.
  * @param argv - private runner arguments.
  * @returns copied target argv after the private delimiter.
@@ -129,7 +142,7 @@ export function runnerStdio(
   if (!ipc) {
     if (spec.stdio.control === 'pipe') {
       while (targetStdio.length < SUBPROCESS_CONTROL_FD) targetStdio.push('ignore')
-      targetStdio.push('overlapped')
+      targetStdio.push(process.platform === 'win32' ? 'overlapped' : 'pipe')
     }
     return targetStdio
   }

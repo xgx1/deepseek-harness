@@ -1,7 +1,8 @@
 /** Inherited byte-channel protocol shared by subprocess launchers and Node children. */
 
+import { closeSync, createReadStream, createWriteStream } from 'node:fs'
 import { Socket } from 'node:net'
-import type { Duplex } from 'node:stream'
+import { Duplex } from 'node:stream'
 
 /** Child descriptor reserved for the optional subprocess control channel. */
 export const SUBPROCESS_CONTROL_FD = 7
@@ -20,5 +21,34 @@ export function openInheritedControlChannel(): Duplex {
   const marker = process.env[SUBPROCESS_CONTROL_ENV]
   Reflect.deleteProperty(process.env, SUBPROCESS_CONTROL_ENV)
   if (marker !== 'pipe') throw new Error('subprocess control channel was not inherited')
+  if (typeof process.versions.bun === 'string') return openBunInheritedControlChannel()
   return new Socket({ fd: SUBPROCESS_CONTROL_FD, readable: true, writable: true, allowHalfOpen: true })
+}
+
+/** Bun's `node:net.Socket({ fd })` does not read inherited socket FDs; use fs streams on the same duplex descriptor. */
+function openBunInheritedControlChannel(): Duplex {
+  const readable = createReadStream('', { fd: SUBPROCESS_CONTROL_FD, autoClose: false })
+  const writable = createWriteStream('', { fd: SUBPROCESS_CONTROL_FD, autoClose: false })
+  let fdClosed = false
+  const closeFd = (): void => {
+    if (fdClosed) return
+    fdClosed = true
+    try { closeSync(SUBPROCESS_CONTROL_FD) } catch (_alreadyClosed) { /* Another stream/runtime may have closed it. */ }
+  }
+  const channel = new Duplex({
+    read: () => { readable.resume() },
+    write: (chunk, encoding, callback) => { writable.write(chunk, encoding, callback) },
+    final: (callback) => { writable.end(callback) },
+    destroy: (error, callback) => {
+      readable.destroy()
+      writable.destroy()
+      closeFd()
+      callback(error)
+    },
+  })
+  readable.on('data', (chunk: string | Buffer) => { if (!channel.push(chunk)) readable.pause() })
+  readable.on('end', () => { channel.push(null) })
+  readable.on('error', (error) => { channel.destroy(error) })
+  writable.on('error', (error) => { channel.destroy(error) })
+  return channel
 }
