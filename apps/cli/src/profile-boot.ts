@@ -38,10 +38,12 @@ import { DSH_LAUNCH_ENVIRONMENT_KEY, type LaunchEnvironmentSnapshot } from '@dee
 import { provideCmdline, type AppReady } from '@deepseek-ai/dsh-cmdline'
 import { createProcessShutdown, type ProcessShutdown } from './process-shutdown.ts'
 import { BUILTIN_MODULES, BUILTIN_PLUGINS } from './builtin-plugins.generated.ts'
-import { registerBuiltinModules } from './builtin-modules.ts'
 
 const isCompiled = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined' && !basename(process.execPath).toLowerCase().startsWith('bun')
-if (isCompiled) registerBuiltinModules(BUILTIN_MODULES)
+if (isCompiled) {
+  const { registerBuiltinModules } = await import('./builtin-modules.ts')
+  registerBuiltinModules(BUILTIN_MODULES)
+}
 
 const NAME = 'dsh'
 
@@ -97,8 +99,9 @@ function getInstallAnchor(): string {
     for (const candidate of candidates) {
       if (existsSync(candidate)) {
         try {
-          const pkg = JSON.parse(readFileSync(candidate, 'utf8'))
-          if (pkg.name?.startsWith('@deepseek-ai/')) return candidate
+          const pkg: unknown = JSON.parse(readFileSync(candidate, 'utf8'))
+          if (typeof pkg === 'object' && pkg !== null && 'name' in pkg
+            && typeof pkg.name === 'string' && pkg.name.startsWith('@deepseek-ai/')) return candidate
         } catch {}
       }
     }
@@ -378,13 +381,14 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
 
     const rootConfig = join(composed.profile.dir, PROFILE_ROOT_FILENAME)
     const defaultCmd = isCompiled ? process.execPath : 'bun'
-    const defaultPm: ProfileContext['packageManager'] = {
+    const packageManager = options.packageManager ?? {
       command: defaultCmd,
-      env: isCompiled ? { BUN_BE_BUN: '1' } : undefined,
+      args: [],
+      env: isCompiled ? { BUN_BE_BUN: '1' } : {},
     }
     const profileContext: ProfileContext = {
       name: options.profile, runtimeVersion: getDshRuntimeVersion(),
-      packageManager: options.packageManager ?? defaultPm,
+      packageManager,
       dir: composed.profile.dir, patchPath: composed.profile.patchPath,
       installAnchor: options.resolvedProfile?.installAnchor ?? INSTALL_ANCHOR,
       startedBundles: composed.profile.layers.map(layer => layer.packageName),
@@ -401,9 +405,8 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     const patches = readProfilePatches(NAME, profileContext, composed.profile, console.warn)
     const ctx = await boot(NAME, rootConfig, patches, async (hostCtx) => {
       app.current = hostCtx
-      if (hostCtx.loader?.builtins) {
-        Object.assign(hostCtx.loader.builtins, BUILTIN_PLUGINS)
-      }
+      const loader = hostCtx.get('loader') as { builtins?: Record<string, unknown> } | undefined
+      if (loader?.builtins !== undefined) Object.assign(loader.builtins, BUILTIN_PLUGINS)
       hostCtx.provide('profileContext', profileContext)
       // Before any config-tree entry mounts, so plugins resolve all launch-time
       // environment values from the same immutable launch snapshot.

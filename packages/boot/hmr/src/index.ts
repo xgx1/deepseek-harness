@@ -228,7 +228,7 @@ class Hmr extends Service {
   public baseDir: string
 
   private readonly ownerContext: Context
-  private internal: ModuleLoader
+  private internal: ModuleLoader | undefined
   private watcher: FSWatcher | undefined
 
   /**
@@ -308,12 +308,12 @@ class Hmr extends Service {
     super(ctx, 'hmr')
     this.ownerContext = ctx
     if (!this.ctx.loader.internal) {
-      // SAFETY: Bun's loader exposes no Node ModuleLoader. Typing the field nullable needs a
-      // guard at each of its readers, which not all have yet.
-      // oxlint-disable-next-line typescript/no-explicit-any, typescript/no-unsafe-assignment
-      this.internal = null as any
-      this.baseDir = ''
-      return
+      if (typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined') {
+        this.internal = undefined
+        this.baseDir = ''
+        return
+      }
+      throw new Error('--expose-internals is required for HMR service')
     }
     this.internal = this.ctx.loader.internal
     this.baseDir = fileURLToPath(new URL(config.base || '.', ctx.baseUrl))
@@ -324,7 +324,7 @@ class Hmr extends Service {
    * retains this cache even when asynchronous module hooks run in a separate thread.
    */
   private esmJob(url: string): ModuleJob | undefined {
-    return this.hasEsmCache() ? this.internal.loadCache.get(url) : undefined
+    return this.internal !== undefined && this.hasEsmCache() ? this.internal.loadCache.get(url) : undefined
   }
 
   /** Whether this thread keeps a Node ES module cache; the packed worker loader keeps none. */
@@ -336,12 +336,15 @@ class Hmr extends Service {
 
   /** Whether the ES module cache holds a job for a URL; `false` when this thread keeps no ES module cache. */
   private esmHas(url: string, type?: string): boolean {
-    return this.hasEsmCache() && (type === undefined ? this.internal.loadCache.has(url) : this.internal.loadCache.has(url, type))
+    return this.internal !== undefined && this.hasEsmCache()
+      && (type === undefined ? this.internal.loadCache.has(url) : this.internal.loadCache.has(url, type))
   }
 
   /** ES module cache keys, empty when this thread keeps no ES module cache. */
   private esmUrls(): string[] {
-    return this.hasEsmCache() ? [...Map.prototype.keys.call(this.internal.loadCache) as Iterable<string>] : []
+    return this.internal !== undefined && this.hasEsmCache()
+      ? [...Map.prototype.keys.call(this.internal.loadCache) as Iterable<string>]
+      : []
   }
 
   /** ES module cache keys and CommonJS cache filenames as URLs. */
@@ -599,6 +602,7 @@ class Hmr extends Service {
 
     const pending = new Map<ModuleJob, Plugin>()
     const reloads = new Map<Plugin, Reload>()
+    if (this.internal === undefined) return
     const moduleUrls = EntryNamespaces.getModuleUrls(this.internal)
 
     // Build a map of plugin names per config tree URL.
@@ -770,6 +774,8 @@ class Hmr extends Service {
    * @returns Restores the removed cache entries.
    */
   private evict(urls: Iterable<string>): () => void {
+    const internal = this.internal
+    if (internal === undefined) return () => {}
     const esmBackup = new Map<string, unknown>()
     const cjsBackup = new Map<string, NodeJS.Module>()
     const cache = commonJsCache()
@@ -778,8 +784,8 @@ class Hmr extends Service {
     const cached = new Set(this.esmUrls())
     for (const url of list) {
       if (cached.has(url)) {
-        esmBackup.set(url, Map.prototype.get.call(this.internal.loadCache, url))
-        Map.prototype.delete.call(this.internal.loadCache, url)
+        esmBackup.set(url, Map.prototype.get.call(internal.loadCache, url))
+        Map.prototype.delete.call(internal.loadCache, url)
       }
     }
     for (const filepath of list.filter(url => url.startsWith('file:')).map(url => fileURLToPath(url))) {
@@ -790,7 +796,7 @@ class Hmr extends Service {
       }
     }
     return () => {
-      for (const [url, job] of esmBackup) Map.prototype.set.call(this.internal.loadCache, url, job)
+      for (const [url, job] of esmBackup) Map.prototype.set.call(internal.loadCache, url, job)
       for (const [filepath, module] of cjsBackup) cache[filepath] = module
     }
   }
@@ -806,11 +812,13 @@ class Hmr extends Service {
 
   /** Static import edges between loaded modules, across ES module links and CommonJS `require` children. */
   private async moduleGraph(): Promise<Map<string, Set<string>>> {
+    const internal = this.internal
+    if (internal === undefined) return new Map()
     const importers = new Map<string, Set<string>>()
     const add = (parent: string, child: string) => {
       importers.set(child, (importers.get(child) ?? new Set()).add(parent))
     }
-    await Promise.all([...moduleJobs(this.internal)].map(async (job) => {
+    await Promise.all([...moduleJobs(internal)].map(async (job) => {
       for (const child of await linkedJobs(job)) add(job.url, child.url)
     }))
     for (const [filename, module] of Object.entries(commonJsCache())) {

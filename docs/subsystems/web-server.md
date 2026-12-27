@@ -422,6 +422,12 @@ The browser HTTP carrier service. Activation loads any configured TLS material, 
 
 ```ts cordis-catalog
 /**
+ * Return the origin URL this listener answers on.
+ * @returns origin URL using the bound port, or the configured port before listening.
+ */
+getOriginSafe(): string
+
+/**
  * The root URL local clients use to reach the bound listener: the protocol,
  * the {@link bindUrlHost} form of the bind address, and the listening port.
  * @returns the origin, for example `http://127.0.0.1:3080`.

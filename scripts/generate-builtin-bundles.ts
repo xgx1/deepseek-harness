@@ -56,7 +56,8 @@ const lines = [
 ]
 for (const { manifest, patches } of entries) {
   lines.push(`  ${JSON.stringify(manifest.name)}: {`)
-  lines.push(`    manifest: ${JSON.stringify(manifest, null, 2).replace(/\n/g, '\n    ')},`)
+  const slimManifest = { name: manifest.name, version: manifest.version, ...manifest.dsh === undefined ? {} : { dsh: manifest.dsh } }
+  lines.push(`    manifest: ${JSON.stringify(slimManifest, null, 2).replace(/\n/g, '\n    ')},`)
   lines.push('    patches: [')
   for (const patch of patches) {
     lines.push(`      { file: ${JSON.stringify(patch.file)}, content: ${JSON.stringify(patch.content)} },`)

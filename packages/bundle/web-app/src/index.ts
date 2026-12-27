@@ -276,22 +276,24 @@ export function apply(ctx: Context, config: Config): void {
         for (const entry of entries) console.log(`${entry.label}: ${entry.url}`)
       }
       // Give the event loop 1 tick to settle, then purge initialization memory
-      setTimeout(async () => {
-        const globalBun = (globalThis as unknown as { Bun?: { gc?: (sync?: boolean) => void } }).Bun
-        if (typeof globalBun !== 'undefined' && typeof globalBun.gc === 'function') {
-          globalBun.gc(true) // Synchronous JSC GC + mimalloc heap sweep
-        }
-        if (process.platform === 'win32' && 'Bun' in globalThis) {
-          try {
-            const { dlopen, FFIType } = await import('bun:ffi')
-            const kernel32 = dlopen('kernel32.dll', {
-              GetCurrentProcess: { args: [], returns: FFIType.ptr },
-              SetProcessWorkingSetSize: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
-            })
-            kernel32.symbols.SetProcessWorkingSetSize(kernel32.symbols.GetCurrentProcess(), -1, -1)
-            kernel32.close()
-          } catch {}
-        }
+      setTimeout(() => {
+        void (async () => {
+          const globalBun = (globalThis as unknown as { Bun?: { gc?: (sync?: boolean) => void } }).Bun
+          if (typeof globalBun !== 'undefined' && typeof globalBun.gc === 'function') {
+            globalBun.gc(true) // Synchronous JSC GC + mimalloc heap sweep
+          }
+          if (process.platform === 'win32' && 'Bun' in globalThis) {
+            try {
+              const { dlopen, FFIType } = await import('bun:ffi')
+              const kernel32 = dlopen('kernel32.dll', {
+                GetCurrentProcess: { args: [], returns: FFIType.ptr },
+                SetProcessWorkingSetSize: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+              })
+              kernel32.symbols.SetProcessWorkingSetSize(kernel32.symbols.GetCurrentProcess(), -1n, -1n)
+              kernel32.close()
+            } catch {}
+          }
+        })()
       }, 1500)
       const entry = entries.find(entry => entry.open)
       if (handoffBrowser && entry !== undefined) {

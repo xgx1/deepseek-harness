@@ -1,6 +1,14 @@
 /** Bounded RFC 5545 recurrence over UTC or explicit local wall time. */
 import { Temporal } from '@js-temporal/polyfill'
-import { Weekday, rrulestr } from 'rrule'
+import * as rruleNamespace from 'rrule'
+
+type RruleModule = typeof rruleNamespace
+
+// Node's native ESM linker exposes a CJS package only through its default export; Vite and Bun expose named exports.
+const rrule: RruleModule = 'Weekday' in rruleNamespace
+  ? rruleNamespace
+  : Reflect.get(rruleNamespace, 'default')
+const { Weekday, rrulestr } = rrule
 import { MAX_FOUR_DIGIT_YEAR_MS, canonicalizeTimeZone, isFourDigitYearInstant, resolveLocalInstant } from './instant.ts'
 import { RecurrenceInputError, parseRecurrence, recurrenceDecision } from './recurrence.ts'
 import type { RecurrenceOccurrence, RecurrenceResult } from './recurrence.ts'

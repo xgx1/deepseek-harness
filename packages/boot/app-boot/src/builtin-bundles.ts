@@ -16,56 +16,11 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
   "@deepseek-ai/dsh-acp-app": {
     manifest: {
       "name": "@deepseek-ai/dsh-acp-app",
-      "description": "The dsh ACP profile bundle: automation-only JSON-RPC stdio and process lifecycle over dsh-base",
       "version": "0.4.0-alpha.2",
-      "publishConfig": {
-        "access": "public"
-      },
-      "repository": {
-        "type": "git",
-        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-        "directory": "packages/bundle/acp-app"
-      },
-      "type": "module",
-      "main": "lib/index.js",
-      "types": "lib/types/index.d.ts",
-      "exports": {
-        ".": {
-          "bun": "./src/index.ts",
-          "types": "./lib/types/index.d.ts",
-          "default": "./lib/index.js"
-        },
-        "./cordis.patch.yml": "./cordis.patch.yml",
-        "./src/*": "./src/*",
-        "./locale/*.json": "./locale/*.json",
-        "./package.json": "./package.json"
-      },
-      "files": [
-        "locale/*.json",
-        "lib/index.js",
-        "cordis.patch.yml",
-        "lib/types/**/*.d.ts",
-        "lib/types/**/*.d.ts.map",
-        "lib/**/*.js.map",
-        "src"
-      ],
-      "license": "MIT",
       "dsh": {
         "bundle": {
           "patch": "./cordis.patch.yml"
         }
-      },
-      "dependencies": {
-        "@deepseek-ai/dsh-acp": "workspace:*",
-        "@deepseek-ai/dsh-cmdline": "workspace:*",
-        "commander": "^15.0.0"
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "workspace:~"
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis-plugin-include": "workspace:~",
-        "@deepseek-ai/cordis": "workspace:~"
       }
     },
     patches: [
@@ -75,155 +30,11 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
   "@deepseek-ai/dsh-base": {
     manifest: {
       "name": "@deepseek-ai/dsh-base",
-      "description": "The shared dsh core as a profile bundle: the first patch layer of base-backed profiles, inserting core rows over the empty profile root",
       "version": "0.4.0-alpha.2",
-      "publishConfig": {
-        "access": "public"
-      },
-      "repository": {
-        "type": "git",
-        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-        "directory": "packages/bundle/base"
-      },
-      "type": "module",
-      "main": "lib/index.js",
-      "types": "lib/types/index.d.ts",
-      "exports": {
-        ".": {
-          "bun": "./src/index.ts",
-          "types": "./lib/types/index.d.ts",
-          "default": "./lib/index.js"
-        },
-        "./cordis.patch.yml": "./cordis.patch.yml",
-        "./src/*": "./src/*",
-        "./package.json": "./package.json"
-      },
-      "files": [
-        "lib/index.js",
-        "cordis.patch.yml",
-        "lib/types/**/*.d.ts",
-        "lib/types/**/*.d.ts.map",
-        "lib/**/*.js.map",
-        "src"
-      ],
-      "license": "MIT",
       "dsh": {
         "bundle": {
           "patch": "./cordis.patch.yml"
         }
-      },
-      "dependencies": {
-        "@deepseek-ai/cordis-plugin-timer": "workspace:~",
-        "@deepseek-ai/dsh-agent": "workspace:*",
-        "@deepseek-ai/dsh-agent-default-model": "workspace:*",
-        "@deepseek-ai/dsh-agent-instructions": "workspace:*",
-        "@deepseek-ai/dsh-agent-loop": "workspace:*",
-        "@deepseek-ai/dsh-agent-preset-registry": "workspace:*",
-        "@deepseek-ai/dsh-agent-team": "workspace:*",
-        "@deepseek-ai/dsh-api-gateway": "workspace:*",
-        "@deepseek-ai/dsh-api-remote-access": "workspace:*",
-        "@deepseek-ai/dsh-attachment-local": "workspace:*",
-        "@deepseek-ai/dsh-authorization": "workspace:*",
-        "@deepseek-ai/dsh-bash-sandbox": "workspace:*",
-        "@deepseek-ai/dsh-cli-account": "workspace:*",
-        "@deepseek-ai/dsh-command-compact": "workspace:*",
-        "@deepseek-ai/dsh-command-feedback": "workspace:*",
-        "@deepseek-ai/dsh-command-goal": "workspace:*",
-        "@deepseek-ai/dsh-commands": "workspace:*",
-        "@deepseek-ai/dsh-compaction-basic": "workspace:*",
-        "@deepseek-ai/dsh-compaction-image-offload": "workspace:*",
-        "@deepseek-ai/dsh-compaction-tool-result-pruner": "workspace:*",
-        "@deepseek-ai/dsh-config-editor": "workspace:*",
-        "@deepseek-ai/dsh-credentials-local": "workspace:*",
-        "@deepseek-ai/dsh-deepseek-account": "workspace:*",
-        "@deepseek-ai/dsh-deepseek-auth": "workspace:*",
-        "@deepseek-ai/dsh-deepseek-llm-api-extensions": "workspace:*",
-        "@deepseek-ai/dsh-fs-local": "workspace:*",
-        "@deepseek-ai/dsh-fs-observation-policy": "workspace:*",
-        "@deepseek-ai/dsh-fs-sandbox": "workspace:*",
-        "@deepseek-ai/dsh-goal": "workspace:*",
-        "@deepseek-ai/dsh-goal-round-driver": "workspace:*",
-        "@deepseek-ai/dsh-hmr": "workspace:*",
-        "@deepseek-ai/dsh-jobs-local": "workspace:*",
-        "@deepseek-ai/dsh-auxiliary-model": "workspace:*",
-        "@deepseek-ai/dsh-llm": "workspace:*",
-        "@deepseek-ai/dsh-llm-deepseek-account": "workspace:*",
-        "@deepseek-ai/dsh-llm-deepseek-api-key": "workspace:*",
-        "@deepseek-ai/dsh-llm-pi-ai": "workspace:*",
-        "@deepseek-ai/dsh-llm-retry": "workspace:*",
-        "@deepseek-ai/dsh-mcp-resources": "workspace:*",
-        "@deepseek-ai/dsh-otel": "workspace:*",
-        "@deepseek-ai/dsh-permission-presets": "workspace:*",
-        "@deepseek-ai/dsh-plan-mode": "workspace:*",
-        "@deepseek-ai/dsh-plugin-manager": "workspace:*",
-        "@deepseek-ai/dsh-plugin-package-inventory-deepseek": "workspace:*",
-        "@deepseek-ai/dsh-ptc-runtime-node": "workspace:*",
-        "@deepseek-ai/dsh-pwsh-sandbox": "workspace:*",
-        "@deepseek-ai/dsh-repeat-tool-reminder": "workspace:*",
-        "@deepseek-ai/dsh-sandbox-local": "workspace:*",
-        "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
-        "@deepseek-ai/dsh-session-checkpoint-policy": "workspace:*",
-        "@deepseek-ai/dsh-session-data-persisted": "workspace:*",
-        "@deepseek-ai/dsh-session-environment": "workspace:*",
-        "@deepseek-ai/dsh-session-log-deepseek": "workspace:*",
-        "@deepseek-ai/dsh-session-persistence-jsonl": "workspace:*",
-        "@deepseek-ai/dsh-session-projection": "workspace:*",
-        "@deepseek-ai/dsh-session-projection-cache": "workspace:*",
-        "@deepseek-ai/dsh-session-query-sqlite": "workspace:*",
-        "@deepseek-ai/dsh-session-store": "workspace:*",
-        "@deepseek-ai/dsh-session-telemetry-otel": "workspace:*",
-        "@deepseek-ai/dsh-session-title": "workspace:*",
-        "@deepseek-ai/dsh-session-title-first-prompt-llm": "workspace:*",
-        "@deepseek-ai/dsh-settings": "workspace:*",
-        "@deepseek-ai/dsh-shell-env": "workspace:*",
-        "@deepseek-ai/dsh-skill": "workspace:*",
-        "@deepseek-ai/dsh-skill-filesystem": "workspace:*",
-        "@deepseek-ai/dsh-spill-local": "workspace:*",
-        "@deepseek-ai/dsh-spill-policy": "workspace:*",
-        "@deepseek-ai/dsh-storage": "workspace:*",
-        "@deepseek-ai/dsh-storage-domain": "workspace:*",
-        "@deepseek-ai/dsh-storage-json": "workspace:*",
-        "@deepseek-ai/dsh-subagent": "workspace:*",
-        "@deepseek-ai/dsh-subagent-fork-in-process": "workspace:*",
-        "@deepseek-ai/dsh-subagent-spawn-in-process": "workspace:*",
-        "@deepseek-ai/dsh-subprocess-local": "workspace:*",
-        "@deepseek-ai/dsh-system-prompt": "workspace:*",
-        "@deepseek-ai/dsh-token-meter": "workspace:*",
-        "@deepseek-ai/dsh-tool-agent-team": "workspace:*",
-        "@deepseek-ai/dsh-tool-bash": "workspace:*",
-        "@deepseek-ai/dsh-tool-call-timeout-policy": "workspace:*",
-        "@deepseek-ai/dsh-tool-registry-native": "workspace:*",
-        "@deepseek-ai/dsh-tool-registry-ptc": "workspace:*",
-        "@deepseek-ai/dsh-tool-fs": "workspace:*",
-        "@deepseek-ai/dsh-tool-fs-search": "workspace:*",
-        "@deepseek-ai/dsh-tool-goal": "workspace:*",
-        "@deepseek-ai/dsh-tool-jobs": "workspace:*",
-        "@deepseek-ai/dsh-tool-present": "workspace:*",
-        "@deepseek-ai/dsh-tool-pwsh": "workspace:*",
-        "@deepseek-ai/dsh-tool-skill": "workspace:*",
-        "@deepseek-ai/dsh-tool-subagent": "workspace:*",
-        "@deepseek-ai/dsh-tool-subagent-control": "workspace:*",
-        "@deepseek-ai/dsh-tool-todo": "workspace:*",
-        "@deepseek-ai/dsh-tool-web": "workspace:*",
-        "@deepseek-ai/dsh-tools": "workspace:*",
-        "@deepseek-ai/dsh-typert-loader": "workspace:*",
-        "@deepseek-ai/dsh-typert-registry": "workspace:*",
-        "@deepseek-ai/dsh-upstream-skills": "workspace:*",
-        "@deepseek-ai/dsh-user-approval": "workspace:*",
-        "@deepseek-ai/dsh-user-questions": "workspace:*",
-        "@deepseek-ai/dsh-web": "workspace:*",
-        "@deepseek-ai/dsh-web-deepseek-api": "workspace:*",
-        "@deepseek-ai/dsh-web-fetch-http": "workspace:*",
-        "@deepseek-ai/dsh-web-search-deepseek": "workspace:*",
-        "@deepseek-ai/dsh-working-directory": "workspace:*",
-        "@deepseek-ai/dsh-working-directory-context": "workspace:*",
-        "@deepseek-ai/dsh-session-search-sqlite": "workspace:*"
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "workspace:~"
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "workspace:~"
       }
     },
     patches: [
@@ -233,100 +44,10 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
   "@deepseek-ai/dsh-headless": {
     manifest: {
       "name": "@deepseek-ai/dsh-headless",
-      "description": "The dsh one-shot bundle: a direct core Agent/Session runner over dsh-base with no Host, HTTP, or browser layer",
       "version": "0.4.0-alpha.2",
-      "publishConfig": {
-        "access": "public"
-      },
-      "repository": {
-        "type": "git",
-        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-        "directory": "packages/bundle/headless"
-      },
-      "type": "module",
-      "main": "lib/index.js",
-      "types": "lib/types/index.d.ts",
-      "exports": {
-        ".": {
-          "bun": "./src/index.ts",
-          "types": "./lib/types/index.d.ts",
-          "default": "./lib/index.js"
-        },
-        "./startup": {
-          "bun": "./src/startup.ts",
-          "types": "./lib/types/startup.d.ts",
-          "default": "./lib/startup.js"
-        },
-        "./cordis.patch.yml": "./cordis.patch.yml",
-        "./src/*": "./src/*",
-        "./locale/*.json": "./locale/*.json",
-        "./package.json": "./package.json"
-      },
-      "files": [
-        "locale/*.json",
-        "lib/index.js",
-        "lib/startup.js",
-        "cordis.patch.yml",
-        "lib/json-stream-*.js",
-        "lib/types/**/*.d.ts",
-        "lib/types/**/*.d.ts.map",
-        "lib/**/*.js.map",
-        "src"
-      ],
-      "license": "MIT",
       "dsh": {
         "bundle": {
           "patch": "./cordis.patch.yml"
-        }
-      },
-      "dependencies": {
-        "@deepseek-ai/dsh-agent-preset-registry": "workspace:*",
-        "@deepseek-ai/dsh-brand": "workspace:*",
-        "@deepseek-ai/dsh-cmdline": "workspace:*",
-        "@deepseek-ai/dsh-util-values": "workspace:*",
-        "@deepseek-ai/schemastery": "workspace:~",
-        "commander": "^15.0.0"
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "workspace:~",
-        "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-        "@deepseek-ai/dsh-agent": "workspace:*",
-        "@deepseek-ai/dsh-agent-default-model": "workspace:*",
-        "@deepseek-ai/dsh-llm": "workspace:*",
-        "@deepseek-ai/dsh-session": "workspace:*",
-        "@deepseek-ai/dsh-session-query": "workspace:*",
-        "@deepseek-ai/dsh-fs": "workspace:*",
-        "@deepseek-ai/dsh-permission-presets": "workspace:*",
-        "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
-        "@deepseek-ai/dsh-subagent": "workspace:*",
-        "@deepseek-ai/dsh-user-approval": "workspace:*"
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "workspace:~",
-        "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-        "@deepseek-ai/dsh-agent": "workspace:*",
-        "@deepseek-ai/dsh-agent-default-model": "workspace:*",
-        "@deepseek-ai/dsh-agent-loop": "workspace:*",
-        "@deepseek-ai/dsh-agent-loop-testkit": "workspace:*",
-        "@deepseek-ai/dsh-llm": "workspace:*",
-        "@deepseek-ai/dsh-session": "workspace:*",
-        "@deepseek-ai/dsh-session-store": "workspace:*",
-        "@deepseek-ai/dsh-session-query": "workspace:*",
-        "@deepseek-ai/dsh-fs": "workspace:*",
-        "@deepseek-ai/dsh-permission-presets": "workspace:*",
-        "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
-        "@deepseek-ai/dsh-subagent": "workspace:*",
-        "@deepseek-ai/dsh-user-approval": "workspace:*"
-      },
-      "peerDependenciesMeta": {
-        "@deepseek-ai/dsh-permission-presets": {
-          "optional": true
-        },
-        "@deepseek-ai/dsh-sandbox-policy": {
-          "optional": true
-        },
-        "@deepseek-ai/dsh-subagent": {
-          "optional": true
         }
       }
     },
@@ -337,80 +58,11 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
   "@deepseek-ai/dsh-sdk-app": {
     manifest: {
       "name": "@deepseek-ai/dsh-sdk-app",
-      "description": "The dsh SDK profile bundle: stdio JSON-RPC serving and process lifecycle over dsh-base",
       "version": "0.4.0-alpha.2",
-      "publishConfig": {
-        "access": "public"
-      },
-      "repository": {
-        "type": "git",
-        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-        "directory": "packages/bundle/sdk-app"
-      },
-      "type": "module",
-      "main": "lib/index.js",
-      "types": "lib/types/index.d.ts",
-      "exports": {
-        ".": {
-          "bun": "./src/index.ts",
-          "types": "./lib/types/index.d.ts",
-          "default": "./lib/index.js"
-        },
-        "./cordis.patch.yml": "./cordis.patch.yml",
-        "./src/*": "./src/*",
-        "./locale/*.json": "./locale/*.json",
-        "./package.json": "./package.json"
-      },
-      "files": [
-        "locale/*.json",
-        "lib/index.js",
-        "cordis.patch.yml",
-        "lib/types/**/*.d.ts",
-        "lib/types/**/*.d.ts.map",
-        "lib/**/*.js.map",
-        "src"
-      ],
-      "license": "MIT",
       "dsh": {
         "bundle": {
           "patch": "./cordis.patch.yml"
         }
-      },
-      "dependencies": {
-        "@deepseek-ai/dsh-action-cards": "workspace:*",
-        "@deepseek-ai/dsh-agent-preset": "workspace:*",
-        "@deepseek-ai/dsh-cmdline": "workspace:*",
-        "@deepseek-ai/dsh-creation-recommendations": "workspace:*",
-        "@deepseek-ai/dsh-office-kit": "workspace:*",
-        "@deepseek-ai/dsh-plugin-recommendations": "workspace:*",
-        "@deepseek-ai/dsh-progress-updates": "workspace:*",
-        "@deepseek-ai/dsh-sdk-jsonrpc-server": "workspace:*",
-        "@deepseek-ai/dsh-tool-document": "workspace:*",
-        "@deepseek-ai/schemastery": "workspace:~",
-        "commander": "^15.0.0",
-        "@deepseek-ai/dsh-skill-office": "workspace:*",
-        "@deepseek-ai/dsh-tool-workspace-dependencies": "workspace:*",
-        "@deepseek-ai/dsh-client-connection": "workspace:*",
-        "@deepseek-ai/dsh-client-file-upload": "workspace:*",
-        "@deepseek-ai/dsh-workspace": "workspace:*",
-        "@deepseek-ai/dsh-schedule": "workspace:*",
-        "@deepseek-ai/dsh-time-context": "workspace:*",
-        "@deepseek-ai/dsh-tool-schedule": "workspace:*",
-        "@deepseek-ai/dsh-tool-ask-user": "workspace:*",
-        "@deepseek-ai/dsh-tool-present": "workspace:*",
-        "@deepseek-ai/dsh-file-reference": "workspace:*",
-        "@deepseek-ai/dsh-file-reference-local": "workspace:*",
-        "@deepseek-ai/dsh-deliverable-file-references": "workspace:*",
-        "@deepseek-ai/dsh-cordis-host-runner": "workspace:*",
-        "@deepseek-ai/dsh-tool-cordis": "workspace:*",
-        "@deepseek-ai/dsh-mcp-manager": "workspace:*"
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "workspace:~"
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis-plugin-include": "workspace:~",
-        "@deepseek-ai/cordis": "workspace:~"
       }
     },
     patches: [
@@ -420,88 +72,11 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
   "@deepseek-ai/dsh-sdk-minimal": {
     manifest: {
       "name": "@deepseek-ai/dsh-sdk-minimal",
-      "description": "The standalone minimal SDK profile bundle: JSON-RPC, one DeepSeek adapter, persistent shell, and JSONL sessions",
       "version": "0.4.0-alpha.2",
-      "publishConfig": {
-        "access": "public"
-      },
-      "repository": {
-        "type": "git",
-        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-        "directory": "packages/bundle/sdk-minimal"
-      },
-      "type": "module",
-      "main": "lib/index.js",
-      "types": "lib/types/index.d.ts",
-      "exports": {
-        ".": {
-          "bun": "./src/index.ts",
-          "types": "./lib/types/index.d.ts",
-          "default": "./lib/index.js"
-        },
-        "./cordis.patch.yml": "./cordis.patch.yml",
-        "./src/*": "./src/*",
-        "./package.json": "./package.json"
-      },
-      "files": [
-        "lib/index.js",
-        "cordis.patch.yml",
-        "lib/types/**/*.d.ts",
-        "lib/types/**/*.d.ts.map",
-        "lib/**/*.js.map",
-        "src"
-      ],
-      "license": "MIT",
       "dsh": {
         "bundle": {
           "patch": "./cordis.patch.yml"
         }
-      },
-      "dependencies": {
-        "@deepseek-ai/cordis-plugin-timer": "workspace:~",
-        "@deepseek-ai/dsh-agent": "workspace:*",
-        "@deepseek-ai/dsh-agent-loop": "workspace:*",
-        "@deepseek-ai/dsh-attachment-local": "workspace:*",
-        "@deepseek-ai/dsh-compaction-basic": "workspace:*",
-        "@deepseek-ai/dsh-compaction-image-offload": "workspace:*",
-        "@deepseek-ai/dsh-deepseek-llm-api-extensions": "workspace:*",
-        "@deepseek-ai/dsh-jobs-local": "workspace:*",
-        "@deepseek-ai/dsh-llm": "workspace:*",
-        "@deepseek-ai/dsh-llm-deepseek-api-key": "workspace:*",
-        "@deepseek-ai/dsh-llm-retry": "workspace:*",
-        "@deepseek-ai/dsh-mcp-resources": "workspace:*",
-        "@deepseek-ai/dsh-plugin-package-inventory-deepseek": "workspace:*",
-        "@deepseek-ai/dsh-sandbox-local": "workspace:*",
-        "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
-        "@deepseek-ai/dsh-sdk-app": "workspace:*",
-        "@deepseek-ai/dsh-sdk-jsonrpc-server": "workspace:*",
-        "@deepseek-ai/dsh-session-checkpoint-policy": "workspace:*",
-        "@deepseek-ai/dsh-session-data-persisted": "workspace:*",
-        "@deepseek-ai/dsh-session-log-deepseek": "workspace:*",
-        "@deepseek-ai/dsh-session-persistence-jsonl": "workspace:*",
-        "@deepseek-ai/dsh-session-projection": "workspace:*",
-        "@deepseek-ai/dsh-session-store": "workspace:*",
-        "@deepseek-ai/dsh-session-title": "workspace:*",
-        "@deepseek-ai/dsh-subprocess-local": "workspace:*",
-        "@deepseek-ai/dsh-system-prompt": "workspace:*",
-        "@deepseek-ai/dsh-terminal": "workspace:*",
-        "@deepseek-ai/dsh-terminal-bash": "workspace:*",
-        "@deepseek-ai/dsh-token-meter": "workspace:*",
-        "@deepseek-ai/dsh-tool-bash-persistent": "workspace:*",
-        "@deepseek-ai/dsh-tool-registry-native": "workspace:*",
-        "@deepseek-ai/dsh-tool-fs": "workspace:*",
-        "@deepseek-ai/dsh-tool-pwsh-persistent": "workspace:*",
-        "@deepseek-ai/dsh-tools": "workspace:*",
-        "@deepseek-ai/dsh-working-directory": "workspace:*",
-        "@deepseek-ai/dsh-working-directory-context": "workspace:*",
-        "@deepseek-ai/dsh-fs-local": "workspace:*",
-        "@deepseek-ai/dsh-deepseek-auth": "workspace:*"
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "workspace:~"
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "workspace:~"
       }
     },
     patches: [
@@ -511,56 +86,7 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
   "@deepseek-ai/dsh-web-app": {
     manifest: {
       "name": "@deepseek-ai/dsh-web-app",
-      "description": "The dsh browser-surface bundle: the web patch layer over dsh-base plus the runtime glue plugin (frontend dist serving, bash runtime variables, URL line)",
       "version": "0.4.0-alpha.2",
-      "publishConfig": {
-        "access": "public"
-      },
-      "repository": {
-        "type": "git",
-        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-        "directory": "packages/bundle/web-app"
-      },
-      "type": "module",
-      "main": "lib/index.js",
-      "types": "lib/types/index.d.ts",
-      "exports": {
-        ".": {
-          "bun": "./src/index.ts",
-          "types": "./lib/types/index.d.ts",
-          "default": "./lib/index.js"
-        },
-        "./startup": {
-          "types": "./lib/types/startup.d.ts",
-          "default": "./lib/startup.js"
-        },
-        "./cua.patch.yml": "./cua.patch.yml",
-        "./cordis.patch.yml": "./cordis.patch.yml",
-        "./presets/*.patch.yml": "./presets/*.patch.yml",
-        "./src/*": "./src/*",
-        "./package.json": "./package.json",
-        "./startup/locale/*.json": "./locale/startup/*.json",
-        "./locale/*.json": "./locale/*.json"
-      },
-      "files": [
-        "locale/*.json",
-        "locale/startup/*.json",
-        "lib/index.js",
-        "lib/startup.js",
-        "cordis.patch.yml",
-        "cua.patch.yml",
-        "presets/standard.patch.yml",
-        "presets/chat.patch.yml",
-        "presets/ptc.patch.yml",
-        "presets/minimal.patch.yml",
-        "presets/cordis.patch.yml",
-        "lib/public-url-*.js",
-        "lib/types/**/*.d.ts",
-        "lib/types/**/*.d.ts.map",
-        "lib/**/*.js.map",
-        "src"
-      ],
-      "license": "MIT",
       "dsh": {
         "bundle": {
           "patch": [
@@ -573,216 +99,6 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
             "./presets/cordis.patch.yml"
           ]
         }
-      },
-      "dependencies": {
-        "@deepseek-ai/dsh-frame-forwarding": "workspace:*",
-        "@deepseek-ai/dsh-cua": "workspace:*",
-        "@deepseek-ai/dsh-computer-use": "workspace:*",
-        "@deepseek-ai/dsh-app-cast": "workspace:*",
-        "@deepseek-ai/dsh-cua-animations": "workspace:*",
-        "@deepseek-ai/dsh-host-authentication-token": "workspace:*",
-        "@deepseek-ai/dsh-agent-instructions": "workspace:*",
-        "@deepseek-ai/dsh-agent-preset": "workspace:*",
-        "@deepseek-ai/dsh-agent-preset-registry": "workspace:*",
-        "@deepseek-ai/dsh-api-job-controller": "workspace:*",
-        "@deepseek-ai/dsh-api-remotes": "workspace:*",
-        "@deepseek-ai/dsh-api-session-controller": "workspace:*",
-        "@deepseek-ai/dsh-api-settings-controller": "workspace:*",
-        "@deepseek-ai/dsh-api-terminal-controller": "workspace:*",
-        "@deepseek-ai/dsh-api-workspace-controller": "workspace:*",
-        "@deepseek-ai/dsh-api-workspace-files": "workspace:*",
-        "@deepseek-ai/dsh-app-boot": "workspace:*",
-        "@deepseek-ai/dsh-client-commands": "workspace:*",
-        "@deepseek-ai/dsh-client-connection": "workspace:*",
-        "@deepseek-ai/dsh-client-file-upload": "workspace:*",
-        "@deepseek-ai/dsh-client-hmr": "workspace:*",
-        "@deepseek-ai/dsh-client-locale": "workspace:*",
-        "@deepseek-ai/dsh-client-modules": "workspace:*",
-        "@deepseek-ai/dsh-client-product-analytics": "workspace:*",
-        "@deepseek-ai/dsh-client-resources": "workspace:*",
-        "@deepseek-ai/dsh-client-script-realm": "workspace:*",
-        "@deepseek-ai/dsh-client-script-realm-iframe": "workspace:*",
-        "@deepseek-ai/dsh-client-shortcuts": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-account-notifications": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-agent-preset": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-agent-team": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-approval": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-attachment": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-brand-official": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-chat": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-code-viewer": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-commands": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-connector-account": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-context-menu": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-conversation": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-cordis": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-deliverables": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-directory-picker-browse": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-directory-picker-native": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-entry-customization": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-file-actions": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-file-drag": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-goal": "workspace:*",
-        "@deepseek-ai/dsh-client-input-trigger": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-input-trigger": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-jobs": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-layout": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-message-feedback": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-model-selection": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-open-in-app": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-permission-presets": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-plan": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-plugin-manager": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-reference": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-renderer": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-responsive": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-schedule": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-session-panel": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-secret-mask": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-session": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-session-status": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-account": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-agent-loop": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-general": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-models": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-session-log": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-shell": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-subagent": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-settings-web-search": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-shortcuts": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-sidebar": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-sidebar-documentpreview": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-sidebar-files": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-sidebar-right": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-sidebar-terminal": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-skill": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-subagent": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-theme": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-tool": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-trajectory": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-user-questions": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
-        "@deepseek-ai/dsh-cmdline": "workspace:*",
-        "@deepseek-ai/dsh-command-compact": "workspace:*",
-        "@deepseek-ai/dsh-command-goal": "workspace:*",
-        "@deepseek-ai/dsh-compaction-basic": "workspace:*",
-        "@deepseek-ai/dsh-compaction-tool-result-pruner": "workspace:*",
-        "@deepseek-ai/dsh-cordis-client-runner": "workspace:*",
-        "@deepseek-ai/dsh-cordis-host-runner": "workspace:*",
-        "@deepseek-ai/dsh-deliverable-file-references": "workspace:*",
-        "@deepseek-ai/dsh-file-reference": "workspace:*",
-        "@deepseek-ai/dsh-file-reference-local": "workspace:*",
-        "@deepseek-ai/dsh-harness-dev-context": "workspace:*",
-        "@deepseek-ai/dsh-host-directory-picker-auto": "workspace:*",
-        "@deepseek-ai/dsh-host-directory-picker-browse": "workspace:*",
-        "@deepseek-ai/dsh-host-directory-picker-native": "workspace:*",
-        "@deepseek-ai/dsh-host-frontend-static": "workspace:*",
-        "@deepseek-ai/dsh-host-open-in-app": "workspace:*",
-        "@deepseek-ai/dsh-host-plugin-inventory": "workspace:*",
-        "@deepseek-ai/dsh-host-product-telemetry-otel": "workspace:*",
-        "@deepseek-ai/dsh-host-webserver": "workspace:*",
-        "@deepseek-ai/dsh-latest-reminder": "workspace:*",
-        "@deepseek-ai/dsh-launch-environment": "workspace:*",
-        "@deepseek-ai/dsh-mcp-account": "workspace:*",
-        "@deepseek-ai/dsh-mcp-manager": "workspace:*",
-        "@deepseek-ai/dsh-message-feedback": "workspace:*",
-        "@deepseek-ai/dsh-message-quotes": "workspace:*",
-        "@deepseek-ai/dsh-office-kit": "workspace:*",
-        "@deepseek-ai/dsh-persona": "workspace:*",
-        "@deepseek-ai/dsh-plan-mode": "workspace:*",
-        "@deepseek-ai/dsh-plugin-manager": "workspace:*",
-        "@deepseek-ai/dsh-plugin-market": "workspace:*",
-        "@deepseek-ai/dsh-progress-updates": "workspace:*",
-        "@deepseek-ai/dsh-schedule": "workspace:*",
-        "@deepseek-ai/dsh-session-log-export": "workspace:*",
-        "@deepseek-ai/dsh-session-reference": "workspace:*",
-        "@deepseek-ai/dsh-session-stats": "workspace:*",
-        "@deepseek-ai/dsh-session-turn-outline": "workspace:*",
-        "@deepseek-ai/dsh-shared-texture": "workspace:*",
-        "@deepseek-ai/dsh-skill-filesystem": "workspace:*",
-        "@deepseek-ai/dsh-skill-office": "workspace:*",
-        "@deepseek-ai/dsh-subprocess": "workspace:*",
-        "@deepseek-ai/dsh-terminal": "workspace:*",
-        "@deepseek-ai/dsh-terminal-bash": "workspace:*",
-        "@deepseek-ai/dsh-time-context": "workspace:*",
-        "@deepseek-ai/dsh-tool-ask-user": "workspace:*",
-        "@deepseek-ai/dsh-tool-bash": "workspace:*",
-        "@deepseek-ai/dsh-tool-bash-persistent": "workspace:*",
-        "@deepseek-ai/dsh-tool-cordis": "workspace:*",
-        "@deepseek-ai/dsh-tool-document": "workspace:*",
-        "@deepseek-ai/dsh-tool-registry-native": "workspace:*",
-        "@deepseek-ai/dsh-tool-registry-ptc": "workspace:*",
-        "@deepseek-ai/dsh-tool-fs": "workspace:*",
-        "@deepseek-ai/dsh-tool-fs-search": "workspace:*",
-        "@deepseek-ai/dsh-tool-goal": "workspace:*",
-        "@deepseek-ai/dsh-tool-jobs": "workspace:*",
-        "@deepseek-ai/dsh-tool-present": "workspace:*",
-        "@deepseek-ai/dsh-tool-pwsh": "workspace:*",
-        "@deepseek-ai/dsh-tool-pwsh-persistent": "workspace:*",
-        "@deepseek-ai/dsh-tool-schedule": "workspace:*",
-        "@deepseek-ai/dsh-tool-session-control": "workspace:*",
-        "@deepseek-ai/dsh-tool-skill": "workspace:*",
-        "@deepseek-ai/dsh-tool-subagent": "workspace:*",
-        "@deepseek-ai/dsh-tool-subagent-control": "workspace:*",
-        "@deepseek-ai/dsh-tool-todo": "workspace:*",
-        "@deepseek-ai/dsh-tool-web": "workspace:*",
-        "@deepseek-ai/dsh-tool-workspace-dependencies": "workspace:*",
-        "@deepseek-ai/dsh-web-frontend": "workspace:*",
-        "@deepseek-ai/dsh-working-directory-context": "workspace:*",
-        "@deepseek-ai/dsh-workspace": "workspace:*",
-        "@deepseek-ai/dsh-workspace-changes": "workspace:*",
-        "@deepseek-ai/schemastery": "workspace:~",
-        "commander": "^15.0.0",
-        "open": "^11.0.2",
-        "@deepseek-ai/dsh-device-hub": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-device-info": "workspace:*",
-        "@deepseek-ai/dsh-client-remote-connection": "workspace:*",
-        "@deepseek-ai/dsh-action-cards": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-action-cards": "workspace:*",
-        "@deepseek-ai/dsh-creation-recommendations": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-creation-recommendations": "workspace:*",
-        "@deepseek-ai/dsh-plugin-recommendations": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-plugin-recommendations": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-react": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
-        "@deepseek-ai/dsh-client-ui-dockkit": "workspace:*",
-        "@deepseek-ai/dsh-deepseek-chat-import": "workspace:*"
-      },
-      "optionalDependencies": {
-        "@deepseek-ai/dsh-cua-macos": "workspace:*",
-        "@deepseek-ai/dsh-cua-windows": "workspace:*"
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "workspace:~",
-        "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-        "@deepseek-ai/dsh-shell-env": "workspace:*"
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis": "workspace:~",
-        "@deepseek-ai/cordis-plugin-include": "workspace:~",
-        "@deepseek-ai/cordis-plugin-loader": "workspace:~",
-        "@deepseek-ai/dsh-agent": "workspace:*",
-        "@deepseek-ai/dsh-agent-loop-testkit": "workspace:*",
-        "@deepseek-ai/dsh-brand": "workspace:*",
-        "@deepseek-ai/dsh-fs": "workspace:*",
-        "@deepseek-ai/dsh-fs-local": "workspace:*",
-        "@deepseek-ai/dsh-home-paths": "workspace:*",
-        "@deepseek-ai/dsh-llm": "workspace:*",
-        "@deepseek-ai/dsh-sandbox-policy": "workspace:*",
-        "@deepseek-ai/dsh-session": "workspace:*",
-        "@deepseek-ai/dsh-session-store": "workspace:*",
-        "@deepseek-ai/dsh-session-projection": "workspace:*",
-        "@deepseek-ai/dsh-shell-env": "workspace:*",
-        "@deepseek-ai/dsh-skill": "workspace:*",
-        "@deepseek-ai/dsh-system-prompt": "workspace:*",
-        "@deepseek-ai/dsh-tool-testkit": "workspace:*",
-        "@deepseek-ai/dsh-tools": "workspace:*",
-        "@deepseek-ai/dsh-typert-registry": "workspace:*",
-        "@deepseek-ai/libreoffice-kit": "0.2.5",
-        "@deepseek-ai/dsh-otel": "workspace:*"
       }
     },
     patches: [
@@ -798,44 +114,7 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
   "@deepseek-ai/dsh-sdk-preset": {
     manifest: {
       "name": "@deepseek-ai/dsh-sdk-preset",
-      "description": "The dsh SDK preset profile bundle: the Web agent presets over the SDK application",
       "version": "0.4.0-alpha.2",
-      "publishConfig": {
-        "access": "public"
-      },
-      "repository": {
-        "type": "git",
-        "url": "git+https://github.com/deepseek-ai/deepseek-harness.git",
-        "directory": "packages/bundle/sdk-preset"
-      },
-      "type": "module",
-      "main": "lib/index.js",
-      "types": "lib/types/index.d.ts",
-      "exports": {
-        ".": {
-          "bun": "./src/index.ts",
-          "types": "./lib/types/index.d.ts",
-          "default": "./lib/index.js"
-        },
-        "./cordis.patch.yml": "./cordis.patch.yml",
-        "./presets/*.patch.yml": "./presets/*.patch.yml",
-        "./src/*": "./src/*",
-        "./package.json": "./package.json"
-      },
-      "files": [
-        "lib/index.js",
-        "cordis.patch.yml",
-        "presets/standard.patch.yml",
-        "presets/chat.patch.yml",
-        "presets/ptc.patch.yml",
-        "presets/minimal.patch.yml",
-        "presets/cordis.patch.yml",
-        "lib/types/**/*.d.ts",
-        "lib/types/**/*.d.ts.map",
-        "lib/**/*.js.map",
-        "src"
-      ],
-      "license": "MIT",
       "dsh": {
         "bundle": {
           "patch": [
@@ -847,52 +126,6 @@ export const BUILTIN_BUNDLES: Record<string, BuiltinBundleDef> = {
             "./presets/cordis.patch.yml"
           ]
         }
-      },
-      "dependencies": {
-        "@deepseek-ai/dsh-agent-instructions": "workspace:*",
-        "@deepseek-ai/dsh-agent-preset": "workspace:*",
-        "@deepseek-ai/dsh-command-compact": "workspace:*",
-        "@deepseek-ai/dsh-command-goal": "workspace:*",
-        "@deepseek-ai/dsh-compaction-basic": "workspace:*",
-        "@deepseek-ai/dsh-compaction-tool-result-pruner": "workspace:*",
-        "@deepseek-ai/dsh-latest-reminder": "workspace:*",
-        "@deepseek-ai/dsh-persona": "workspace:*",
-        "@deepseek-ai/dsh-plan-mode": "workspace:*",
-        "@deepseek-ai/dsh-plugin-manager": "workspace:*",
-        "@deepseek-ai/dsh-plugin-market": "workspace:*",
-        "@deepseek-ai/dsh-progress-updates": "workspace:*",
-        "@deepseek-ai/dsh-skill-filesystem": "workspace:*",
-        "@deepseek-ai/dsh-terminal": "workspace:*",
-        "@deepseek-ai/dsh-terminal-bash": "workspace:*",
-        "@deepseek-ai/dsh-time-context": "workspace:*",
-        "@deepseek-ai/dsh-tool-ask-user": "workspace:*",
-        "@deepseek-ai/dsh-tool-bash": "workspace:*",
-        "@deepseek-ai/dsh-tool-bash-persistent": "workspace:*",
-        "@deepseek-ai/dsh-tool-cordis": "workspace:*",
-        "@deepseek-ai/dsh-tool-document": "workspace:*",
-        "@deepseek-ai/dsh-tool-fs": "workspace:*",
-        "@deepseek-ai/dsh-tool-fs-search": "workspace:*",
-        "@deepseek-ai/dsh-tool-goal": "workspace:*",
-        "@deepseek-ai/dsh-tool-jobs": "workspace:*",
-        "@deepseek-ai/dsh-tool-present": "workspace:*",
-        "@deepseek-ai/dsh-tool-pwsh": "workspace:*",
-        "@deepseek-ai/dsh-tool-pwsh-persistent": "workspace:*",
-        "@deepseek-ai/dsh-tool-registry-native": "workspace:*",
-        "@deepseek-ai/dsh-tool-registry-ptc": "workspace:*",
-        "@deepseek-ai/dsh-tool-schedule": "workspace:*",
-        "@deepseek-ai/dsh-tool-skill": "workspace:*",
-        "@deepseek-ai/dsh-tool-subagent": "workspace:*",
-        "@deepseek-ai/dsh-tool-subagent-control": "workspace:*",
-        "@deepseek-ai/dsh-tool-todo": "workspace:*",
-        "@deepseek-ai/dsh-tool-web": "workspace:*",
-        "@deepseek-ai/dsh-working-directory-context": "workspace:*"
-      },
-      "peerDependencies": {
-        "@deepseek-ai/cordis": "workspace:~"
-      },
-      "devDependencies": {
-        "@deepseek-ai/cordis-plugin-include": "workspace:~",
-        "@deepseek-ai/cordis": "workspace:~"
       }
     },
     patches: [

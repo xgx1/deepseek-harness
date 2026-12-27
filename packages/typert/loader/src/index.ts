@@ -398,18 +398,22 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
     if (loading === undefined) {
       const doImport = async () => {
         try {
-          const builtin = (ctx.loader?.builtins as any)?.[`${pkgName}/typert`]
-          if (builtin) {
-            const mod = typeof builtin === 'function' && !builtin.prototype ? await builtin() : builtin
+          const builtins: Readonly<Record<string, unknown>> = ctx.loader.builtins
+          const builtin = builtins[`${pkgName}/typert`]
+          if (builtin !== undefined) {
+            const value: unknown = typeof builtin === 'function' && builtin.prototype === undefined
+              ? await (builtin as () => unknown)()
+              : builtin
+            const mod: Record<string, unknown> = typeof value === 'object' && value !== null
+              ? value as Record<string, unknown>
+              : {}
             return validateTypertManifest(pkgName, mod.TYPERT)
           }
         } catch {}
         try {
-          const mod = await import(`${pkgName}/typert`)
-          return validateTypertManifest(pkgName, mod.TYPERT)
+          return await import(`${pkgName}/typert`).then((mod: Record<string, unknown>) => validateTypertManifest(pkgName, mod.TYPERT))
         } catch {}
-        const mod = await import(pathToFileURL(path).href)
-        return validateTypertManifest(pkgName, mod.TYPERT)
+        return await import(pathToFileURL(path).href).then((mod: Record<string, unknown>) => validateTypertManifest(pkgName, mod.TYPERT))
       }
       loading = doImport().catch((cause: unknown) => {
         throw new Error(

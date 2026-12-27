@@ -29,7 +29,29 @@
     "**/*.js",
     "**/*.mjs",
     "**/*.config.ts", // Tool and app configs are outside the repository TypeScript programs.
-    "packages/client/tsdown.client.ts" // Shared client build preset, also outside a TypeScript program.
+    "packages/client/tsdown.client.ts", // Shared client build preset, also outside a TypeScript program.
+    "apps/cli/src/builtin-plugins.generated.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "packages/boot/app-boot/src/builtin-bundles.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/benchmark.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/build-client-packages.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/check-desktop.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/compiled-flock.test.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/compiled-package-exports.test.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/compiled-runner.test.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/compiled-terminal.test.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/generate-builtin-bundles.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/generate-builtin-registry.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/link-workspace.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/package-builtin-assets.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/package-native-system.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/patch-bun-exports.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/sync-upstream.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/test-boot.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/test-desktop-sidecar.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/verify-clean-binary.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/verify-fixes.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/verify-plugins.ts", // Fork Bun-only script or generated file, outside the Node-typed lint program.
+    "scripts/verify-release-binary.ts" // Fork Bun-only script or generated file, outside the Node-typed lint program.
   ],
   "overrides": [
     {

@@ -1,6 +1,7 @@
 /** Profile package management and explicit, exact-version compatibility approvals. */
 import { runPluginCommand, runProfilePnpm, setProfileVersionExemption, type PackageOperationOptions } from '@deepseek-ai/dsh-plugin-manager/operations'
 import { initProfile, readProfileCompatibility, resolveProfileDir, ensurePackageRootIndices, type ProfileContext } from '@deepseek-ai/dsh-app-boot'
+import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { PROFILE_TEMPLATES, DEFAULT_PROFILE_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { INSTALL_ANCHOR } from './profile-boot.ts'
 import { existsSync } from 'node:fs'
@@ -88,17 +89,18 @@ export async function runPlugin(profile: string, args: readonly string[], packag
   const isBun = typeof (globalThis as Record<string, unknown>).Bun !== 'undefined'
   const isCompiled = isBun && !basename(process.execPath).toLowerCase().startsWith('bun')
   const defaultCmd = isCompiled ? process.execPath : (isBun ? 'bun' : 'pnpm')
+  const env = isCompiled ? { ...packageManager?.env, BUN_BE_BUN: '1' } : packageManager?.env
   const options: PackageOperationOptions = {
     command: defaultCmd,
     ...packageManager,
-    env: isCompiled ? { ...packageManager?.env, BUN_BE_BUN: '1' } : packageManager?.env,
+    ...(env === undefined ? {} : { env }),
     execution: 'cli',
     outputBytes: 16384,
     lockWaitMs: 120000,
     lookupTimeoutMs: 120000,
     onOutput: (text, stream) => { process[stream].write(text) },
   }
-  const context = { profile, installAnchor: INSTALL_ANCHOR, cwd: process.cwd() }
+  const context = { profile, dir, installAnchor: INSTALL_ANCHOR, cwd: process.cwd() }
   const result = profile === 'desktop'
     ? await withFileLock(join(dir, 'package.json'), async () => {
       requireDesktopProfile(dir)

@@ -152,11 +152,12 @@ console.log(`Discovered ${validPlugins.length} verified builtin plugins. Generat
 const lines = [
   '// Auto-generated builtin plugin registry for standalone Bun builds',
   'export const BUILTIN_PLUGINS: Record<string, () => Promise<unknown>> = {',
-  ...validPlugins.map(name => `  ${JSON.stringify(name)}: () => import(${JSON.stringify(name)}),`),
+  // Cast keeps TypeScript from resolving 250+ package specifiers into the CLI project; Bun erases it before bundling.
+  ...validPlugins.map(name => `  ${JSON.stringify(name)}: () => import(${JSON.stringify(name)} as string),`),
   '};\n',
   '/* oxlint-disable typescript/no-require-imports -- Bun object loaders need synchronous exports for require() consumers. */',
   'export const BUILTIN_MODULES: Record<string, () => Record<string, unknown>> = {',
-  ...[...runtimeModules].sort(([a], [b]) => a.localeCompare(b)).map(([name, path]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(path)}),`),
+  ...[...runtimeModules].sort(([a], [b]) => a.localeCompare(b)).map(([name, path]) => `  ${JSON.stringify(name)}: () => require(${JSON.stringify(path)} as string),`),
   '};\n',
   '/* oxlint-enable typescript/no-require-imports */\n',
 ]

@@ -481,9 +481,13 @@ export class WebServer extends Service {
     this.gzip = resolved.compression === 'gzip' ? createGzipMiddleware(resolved) : undefined
   }
 
+  /**
+   * Return the origin URL this listener answers on.
+   * @returns origin URL using the bound port, or the configured port before listening.
+   */
   getOriginSafe(): string {
     const host = bindUrlHost(this.config.host) ?? '127.0.0.1'
-    const port = this.listenedPort ?? this.config.port ?? 3000
+    const port = this.listenedPort ?? this.config.port
     return `${this.protocol}//${host}:${port}`
   }
 
@@ -678,7 +682,7 @@ export class WebServer extends Service {
           headers: req.headers as Record<string, string>,
         })
         const elysiaRes = await this.elysia.handle(elysiaReq)
-        if (elysiaRes && elysiaRes.status !== 404) {
+        if (elysiaRes.status !== 404) {
           res.writeHead(elysiaRes.status, Object.fromEntries(elysiaRes.headers.entries()))
           if (elysiaRes.body) {
             const buf = Buffer.from(await elysiaRes.arrayBuffer())
@@ -801,22 +805,24 @@ export class WebServer extends Service {
           this.listenedPort = (this.server.address() as AddressInfo).port
           resolve()
           // Give the event loop 1 tick to settle, then purge initialization memory
-          setTimeout(async () => {
-            const globalBun = (globalThis as unknown as { Bun?: { gc?: (sync?: boolean) => void } }).Bun
-            if (typeof globalBun !== 'undefined' && typeof globalBun.gc === 'function') {
-              globalBun.gc(true) // Synchronous JSC GC + mimalloc heap sweep
-            }
-            if (process.platform === 'win32' && 'Bun' in globalThis) {
-              try {
-                const { dlopen, FFIType } = await import('bun:ffi')
-                const kernel32 = dlopen('kernel32.dll', {
-                  GetCurrentProcess: { args: [], returns: FFIType.ptr },
-                  SetProcessWorkingSetSize: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
-                })
-                kernel32.symbols.SetProcessWorkingSetSize(kernel32.symbols.GetCurrentProcess(), -1, -1)
-                kernel32.close()
-              } catch {}
-            }
+          setTimeout(() => {
+            void (async () => {
+              const globalBun = (globalThis as unknown as { Bun?: { gc?: (sync?: boolean) => void } }).Bun
+              if (typeof globalBun !== 'undefined' && typeof globalBun.gc === 'function') {
+                globalBun.gc(true) // Synchronous JSC GC + mimalloc heap sweep
+              }
+              if (process.platform === 'win32' && 'Bun' in globalThis) {
+                try {
+                  const { dlopen, FFIType } = await import('bun:ffi')
+                  const kernel32 = dlopen('kernel32.dll', {
+                    GetCurrentProcess: { args: [], returns: FFIType.ptr },
+                    SetProcessWorkingSetSize: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+                  })
+                  kernel32.symbols.SetProcessWorkingSetSize(kernel32.symbols.GetCurrentProcess(), -1n, -1n)
+                  kernel32.close()
+                } catch {}
+              }
+            })()
           }, 1500)
         })
       })

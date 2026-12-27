@@ -62,6 +62,8 @@ async function win32(): Promise<Win32Bindings> {
   if ('Bun' in globalThis) {
     try {
       const { dlopen, FFIType, ptr } = await import('bun:ffi')
+      // Bun's runtime FFIType exposes usize, but bun-types 1.4.3 omits the member from the enum type.
+      const usize = Reflect.get(FFIType, 'usize') as import('bun:ffi').FFIType
       const kernel32 = dlopen('kernel32.dll', {
         MoveFileExW: {
           args: [FFIType.ptr, FFIType.ptr, FFIType.u32],
@@ -69,18 +71,18 @@ async function win32(): Promise<Win32Bindings> {
         },
         CreateSemaphoreW: {
           args: [FFIType.ptr, FFIType.i32, FFIType.i32, FFIType.ptr],
-          returns: FFIType.usize,
+          returns: usize,
         },
         WaitForSingleObject: {
-          args: [FFIType.usize, FFIType.u32],
+          args: [usize, FFIType.u32],
           returns: FFIType.u32,
         },
         ReleaseSemaphore: {
-          args: [FFIType.usize, FFIType.i32, FFIType.ptr],
+          args: [usize, FFIType.i32, FFIType.ptr],
           returns: FFIType.i32,
         },
         CloseHandle: {
-          args: [FFIType.usize],
+          args: [usize],
           returns: FFIType.i32,
         },
         GetLastError: {
@@ -118,8 +120,8 @@ async function win32(): Promise<Win32Bindings> {
   // Node runtime: use koffi if available
   try {
     const koffiModule = await import('koffi')
-    const koffi = koffiModule.default ?? koffiModule
-    if (koffi && typeof koffi.load === 'function') {
+    const koffi = koffiModule.default
+    if (typeof koffi.load === 'function') {
       const kernel32 = koffi.load('kernel32.dll')
       bindings = {
         moveFileExW: kernel32.func('__stdcall', 'MoveFileExW', 'int', ['str16', 'str16', 'uint']) as MoveFileExW,

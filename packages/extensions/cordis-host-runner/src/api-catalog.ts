@@ -6384,6 +6384,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     description: 'The browser HTTP carrier service. Activation loads any configured TLS material, then listens immediately; a material or listen failure rejects initialization, and the boot process reports the failed fiber. Route registration order does not affect requests because configured named routes must be distinct, and a request no named route matches is answered 404 until the fallback owner registers. HTTP and upgrade admission refusals carry `Cache-Control: no-store`.',
     methods: [
       {
+        signature: 'getOriginSafe(): string',
+        description: 'Return the origin URL this listener answers on.',
+        parameters: [],
+        returns: 'origin URL using the bound port, or the configured port before listening.',
+      },
+      {
         signature: 'getOrigin(): string',
         description: 'The root URL local clients use to reach the bound listener: the protocol, the bindUrlHost form of the bind address, and the listening port.',
         parameters: [],
