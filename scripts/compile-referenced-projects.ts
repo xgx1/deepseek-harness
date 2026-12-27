@@ -45,9 +45,6 @@ export function runPnpmCommand(root: string, args: readonly string[]): void {
   }
 }
 
-/** Compatibility alias for callers that still use the nub-prefixed helper name. */
-export const runNubCommand = runPnpmCommand
-
 /**
  * Resolve the compiler arguments that compile one aggregate's project references in build mode.
  * @param root - Repository root containing the aggregate tsconfig.

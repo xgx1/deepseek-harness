@@ -1268,11 +1268,11 @@ export class PluginManager extends TypertRemoteService {
   }
 
   /** The package manager every operation runs: the launcher's own invocation for an application-owned profile, else the
-   * configured command, else `NUB_BIN`, else `nub` from `PATH`.
+   * configured command, else `BUN_BIN`, else `bun` from `PATH`.
    * @returns The executable, its prefix arguments, and the environment that applies only to these subprocesses.
    */
   private packageManager(): { command: string; args?: readonly string[]; env?: Readonly<Record<string, string>> } {
-    return this.profile.packageManager ?? { command: this.packageManagerCommand || process.env.NUB_BIN || defaultPackageManager() }
+    return this.profile.packageManager ?? { command: this.packageManagerCommand || process.env.BUN_BIN || defaultPackageManager() }
   }
 
   /** The rows a bundle's patch inserts and the existing rows it changes; an unreadable patch throws. */

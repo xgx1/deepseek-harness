@@ -19,7 +19,7 @@ import { globSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { releaseFamily, type ReleaseFamily, type ReleaseMember } from './families.ts'
-import { capture, isEntry, nubCommand } from './process.ts'
+import { capture, isEntry, pnpmCommand } from './process.ts'
 
 /** Release types the dsh family accepts besides an explicit version. */
 const RELEASE_TYPES = ['major', 'minor', 'patch'] as const
@@ -397,7 +397,7 @@ function main(): void {
   const dryRun = values['dry-run']
   if (!dryRun) {
     for (const entry of planned) writeVersion(root, entry.manifestPath, entry.from, entry.to)
-    const [pnpm, ...pnpmArgs] = nubCommand()
+    const [pnpm, ...pnpmArgs] = pnpmCommand()
     capture(pnpm, [...pnpmArgs, 'install', '--lockfile-only'])
   }
 

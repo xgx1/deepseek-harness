@@ -31,7 +31,7 @@ export interface PackageOperationContext {
 
 /** Output and cancellation policy for one package-manager operation. */
 export interface PackageOperationOptions {
-  /** The nub executable name or path; resolved through `PATH`. Defaults to `nub`. */
+  /** The package manager executable name or path, resolved through `PATH`. Defaults to `bun`. */
   command?: string
   /** Prefix arguments for an application-owned executable. */
   args?: readonly string[]
@@ -61,7 +61,7 @@ export interface PackageOperationOptions {
   expected?: { readonly name: string; readonly version: string }
 }
 
-/** Default package manager: the Bun runtime executable under Bun, else the nub executable from PATH or NUB_BIN. */
+/** Default package manager: the Bun runtime executable under Bun, else bun from PATH or BUN_BIN. */
 export function defaultPackageManager(): string {
   if (typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined') {
     const basename = process.execPath.toLowerCase().replace(/\\/g, '/').split('/').pop() || ''
@@ -70,7 +70,7 @@ export function defaultPackageManager(): string {
     }
     return 'bun'
   }
-  return process.env.NUB_BIN || 'nub'
+  return process.env.BUN_BIN || 'bun'
 }
 
 /** Which installed package manager CLI dialect a command line uses. */
@@ -181,7 +181,7 @@ const INSTALL_COMMANDS = new Set(['add', 'install', 'i'])
 const LOOKUP_TIMEOUT_MS = 20_000
 
 /** The lockfile the package manager writes beside a profile manifest. */
-export const LOCKFILE = 'nub.lock'
+export const LOCKFILE = 'bun.lock'
 
 /** Package specs an install command names explicitly, in order. */
 function namedSpecs(args: readonly string[]): string[] {
