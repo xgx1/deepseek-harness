@@ -316,9 +316,31 @@ export abstract class EntryTree {
               d = p
             }
             for (const root of candidateRoots) {
-              const candidate = path.join(root, 'node_modules', name)
+              const nodeModulesDir = path.join(root, 'node_modules')
+              let candidate = path.join(nodeModulesDir, name)
+              // Aliased profile links (a package whose manifest name differs from its link
+              // path, e.g. `@scope/name` for `name`) resolve on Node through the profile
+              // router; Bun has no such router, so match the declaring manifest name.
+              if (!fs.existsSync(candidate) && !name.includes('/') && fs.existsSync(nodeModulesDir)) {
+                try {
+                  const dirs = [nodeModulesDir, ...fs.readdirSync(nodeModulesDir, { withFileTypes: true })
+                    .filter(d => d.isDirectory() && d.name.startsWith('@'))
+                    .map(d => path.join(nodeModulesDir, d.name))]
+                  for (const dir of dirs) {
+                    let hit: string | undefined
+                    for (const child of fs.readdirSync(dir, { withFileTypes: true })) {
+                      // A linked profile dependency is a symlink, which `isDirectory()` reports as false.
+                      const full = path.join(dir, child.name)
+                      try {
+                        if (!fs.statSync(full).isDirectory()) continue
+                        if (JSON.parse(fs.readFileSync(path.join(full, 'package.json'), 'utf8')).name === name) { hit = full; break }
+                      } catch {}
+                    }
+                    if (hit !== undefined) { candidate = hit; break }
+                  }
+                } catch {}
+              }
               if (fs.existsSync(candidate)) {
-                const nodeModulesDir = path.join(root, 'node_modules')
                 const pkgJsonPath = path.join(candidate, 'package.json')
                 if (fs.existsSync(pkgJsonPath)) {
                   try {

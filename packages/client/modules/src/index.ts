@@ -997,6 +997,11 @@ export class ClientModuleRegistry extends Service {
           : isAbsolute(loaderName) ? pathToFileURL(loaderName).href : new URL(loaderName, baseUrl).href
         return this.nearestPackage(moduleUrl)
       }
+      // Without Node's ESM loader there is no `resolveSync`, so locate the package
+      // through the resolver itself: resolve its main entry and walk to the manifest
+      // declaring it. Resolving `<package>/package.json` fails for every package that
+      // exports no such subpath, and the walk-up bases are not all real files — a base
+      // that does not exist deadlocks Bun's resolver once it reaches its install cache.
       const dshHome = process.env.DSH_HOME || join(homedir(), '.dsh')
       const baseCandidates = [
         baseUrl,
@@ -1008,11 +1013,11 @@ export class ClientModuleRegistry extends Service {
         join(dshHome, 'profiles', 'web', 'package.json'),
       ]
       for (const base of baseCandidates) {
+        if (!existsSync(base.startsWith('file:') ? fileURLToPath(base) : base)) continue
         try {
-          return {
-            path: createRequire(base).resolve(`${expectedPackageName}/package.json`),
-            packageName: expectedPackageName,
-          }
+          const entryPath = createRequire(base).resolve(expectedPackageName)
+          const located = this.nearestPackage(pathToFileURL(entryPath).href, expectedPackageName)
+          if (located !== undefined) return located
         } catch {}
       }
       return undefined
