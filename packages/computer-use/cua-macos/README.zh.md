@@ -40,7 +40,7 @@ provider 按当前界面语言生成引导和恢复文案，不支持的语言�
 在 macOS 14 及以上版本中，可在 Web 插件页开关 [Computer Use](../cua/README.zh.md)。该开关不会触发辅助程序的构建或签名。也可显式检查源码组合：
 
 ```sh
-pnpm dsh headless --patch packages/computer-use/cua-macos/examples/macos.cordis.yml --dump-config
+nubx dsh headless --patch packages/computer-use/cua-macos/examples/macos.cordis.yml --dump-config
 ```
 
 配置输出命令不发起模型请求。执行真实任务时，将 `--dump-config` 替换为任务提示，并配置该 profile 的模型凭据。配置挂载 computer-use 注册表和本 provider；使用前需移除已有的竞争 provider。helper 需要辅助功能权限来读取 AX 和输入，需要屏幕录制权限来截图；通过 Computer Use 权限页打开系统设置并添加 helper。授权时，开发构建选择 `DSH Computer Use Dev.app`，正式构建选择 `DSH Computer Use.app`。`getCapabilities` 返回提供方声明的平台能力，以及实际查询的权限和锁屏状态。桌面会话锁定或不可用时，界面观察与输入会在分派前拒绝，需由用户解锁 macOS 后继续。`listApps` 列出运行中的应用。`cua.getState().apps` 来自 `listApps()`。`findApps(query)` 按名称、bundle ID 或绝对路径搜索 macOS 标准应用目录。空字符串或 null 列出全部扫描到的安装副本；使用非 null 的 `identity` 区分相同 ID 的副本。`getApp` 按唯一名称、bundle ID、路径或运行中的 PID 选择应用，取得应用许可后，在需要时后台启动尚未运行的应用。授权前从磁盘读取应用的 Bundle ID 和可执行路径，在启动前后重新读取并核对；没有 Bundle ID 的应用使用规范化的可执行路径复用授权。找到指定的安装包后，`getApp` 用可执行文件路径查找已有进程，进程显示名可以是其他语言。需要启动时，macOS 打开指定的安装副本，也可以复用授权期间启动的进程。helper 等待应用完成启动后返回运行状态。启动后验证失败会使待启动句柄失效，但进程可能仍在运行；应先查看运行中的应用，再取得新句柄。返回对象时不读取 AX，也不激活应用。启动被取消时，应用可能已经运行。模型指引要求先在后台观察和输入，不在初始化或每次动作前激活应用。使用 `app.show()` 显示运行中的应用。已经有窗口显示时保持原状，有可恢复的最小化窗口时将其恢复，否则请求应用重新打开一次，返回实际显示的窗口 ID。`window.show()` 只操作原窗口。如果窗口已关闭，调用 `app.show()` 后用返回的 ID 选取窗口。优先在后台显示窗口，临时切换后归还焦点。台前调度开启时，侧栏缩略图需要加入当前窗口组，归还焦点后再核实目标窗口已展开。需要应用持续接收键盘输入时，使用 `app.activate()`。
@@ -180,7 +180,7 @@ AppKit 的 sheet 可以出现在文档窗口的树里，并有独立的窗口 ID
 
 对象接口将应用和窗口方法转换为 JSON 操作。在单个 API 实例内，它按应用句柄保存一份当前辅助功能快照；原生 helper 在该门面之后保留自己的应用快照和可选窗口快照。适配模块通过标准工具链保留授权、嵌套日志和图片接入。同一用户的相同 helper 构建由多个 Agent 和 Host 共享。每条连接独立保存句柄、快照、配置和取消状态，桌面操作通过全局队列执行。受管启动器将服务生命期交给这些连接，最后一条连接清理完成后服务退出。进程锁覆盖构建身份及真实可执行路径，防止重复启动或覆盖运行版本后产生路径冲突。原生句柄绑定进程身份及内核启动时间，快照中的 AX 引用只保存在辅助进程内。
 
-[Zod 操作定义](../cua/src/protocol.ts)负责模型参数，并单独声明 Host 资源字段和内部续接操作。公共数据类型从这些定义推导。`pnpm exec tsx packages/computer-use/cua-macos/native/generate-protocol.ts` 生成原生 JSON Schema 和 Swift 字段、枚举校验表；包测试检查产物是否同步，并验证模型不能提交 Host 专属字段。原生目标验证、资源上限和操作行为仍在执行处检查。
+[Zod 操作定义](../cua/src/protocol.ts)负责模型参数，并单独声明 Host 资源字段和内部续接操作。公共数据类型从这些定义推导。`nub packages/computer-use/cua-macos/native/generate-protocol.ts` 生成原生 JSON Schema 和 Swift 字段、枚举校验表；包测试检查产物是否同步，并验证模型不能提交 Host 专属字段。原生目标验证、资源上限和操作行为仍在执行处检查。
 
 [AX 文本格式化](native/Sources/CuaNative/AXTextFormatter.swift)只接收已读取的节点数据。AX 遍历器独自分配不透明元素 ID 并保存原生引用，格式化不维护另一套快照或目标注册表。
 

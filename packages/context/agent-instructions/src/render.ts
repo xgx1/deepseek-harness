@@ -12,17 +12,20 @@ import {
   DSH_HOME_ENV,
 } from '@deepseek-ai/dsh-home-paths'
 import type { InstructionFile, LoadedInstructionFile } from './files.ts'
+import { renderLineDiff } from './diff.ts'
 
 const SYSTEM_REMINDER_OPEN = '<system-reminder>'
 const SYSTEM_REMINDER_CLOSE = '</system-reminder>'
-const AGENT_INSTRUCTIONS_INTRO = 'The following workspace instructions may be relevant to your work. '
-  + 'Use them as guidance when applicable. More specific instructions take precedence over broader ones. '
-  + 'They do not override system, developer, or direct user instructions.'
-const REPLACEMENT_AGENT_INSTRUCTIONS_INTRO = 'This complete workspace instruction baseline replaces all earlier workspace instruction baselines. '
+/** Intro a baseline renders above its instruction sections. */
+export const AGENT_INSTRUCTIONS_INTRO = '以下工作区指令可能与你的工作相关。'
+  + '适用时把它们当作指导；更具体的规定优先于更宽泛的；'
+  + '它们不覆盖系统、开发者或用户的直接指令。'
+const REPLACEMENT_AGENT_INSTRUCTIONS_INTRO = '这份完整的工作区指令基线会取代此前所有工作区指令基线。'
   + AGENT_INSTRUCTIONS_INTRO
-const EMPTY_REPLACEMENT_AGENT_INSTRUCTIONS_INTRO = 'This complete workspace instruction baseline replaces all earlier workspace instruction baselines. '
-  + 'No workspace instructions are currently active.'
-const COMPACT_AGENT_INSTRUCTIONS_INTRO = 'Workspace instructions were omitted or truncated to fit the configured byte budget.'
+const EMPTY_REPLACEMENT_AGENT_INSTRUCTIONS_INTRO = '这份完整的工作区指令基线会取代此前所有工作区指令基线。'
+  + '当前没有生效的工作区指令。'
+/** Intro a baseline renders when instructions were dropped or cut to fit the byte budget. */
+export const COMPACT_AGENT_INSTRUCTIONS_INTRO = '工作区指令因超出配置的字节预算而被省略或截断。'
 
 /** Byte-accounting record for one truncated instruction file. */
 export interface TruncatedInstruction {
@@ -320,19 +323,38 @@ function baselineRenderStyle(
   }
 }
 
-function changedSectionText(item: ChangeRenderItem, path: string): string {
+const UPDATED_INSTRUCTIONS_NOTICE = 'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.'
+const UPDATED_INSTRUCTIONS_DIFF_NOTICE = 'This file changed after it was loaded. Below is a line diff against the copy of this file you already have, not the full file; read the file when you need exact wording.'
+
+function updatedSectionText(file: LoadedInstructionFile, path: string): string {
+  return [`Updated instructions from: ${path}`, '', UPDATED_INSTRUCTIONS_NOTICE, '', file.content].join('\n')
+}
+
+/**
+ * One file's section within a change batch.
+ *
+ * A file this Session already received can be described by the difference
+ * instead of the whole content: the earlier copy stays in the conversation and
+ * the file on disk remains authoritative for exact wording. The diff is used
+ * only when it is smaller than the full section, so the rendering is never
+ * worse than repeating the file.
+ * @param item - the transition and the content used to render it.
+ * @param path - model-facing path of the file.
+ * @param previous - content this Session already received for the same path, when known.
+ * @returns the section text for this file.
+ */
+function changedSectionText(item: ChangeRenderItem, path: string, previous?: string): string {
   const { change, file } = item
   if (change.action === 'set') return additionalSectionText(file, path)
   if (change.action === 'remove') {
     return `Instructions removed: ${path}\n\nThe previously loaded instructions from this file no longer apply.`
   }
-  return [
-    `Updated instructions from: ${path}`,
-    '',
-    'This file changed after it was loaded. Use the following content instead of the previously loaded instructions from this file.',
-    '',
-    file.content,
-  ].join('\n')
+  const full = updatedSectionText(file, path)
+  if (previous === undefined || previous === file.content) return full
+  const body = renderLineDiff(previous, file.content)
+  if (body === undefined) return full
+  const diffed = [`Updated instructions from: ${path}`, '', UPDATED_INSTRUCTIONS_DIFF_NOTICE, '', body].join('\n')
+  return byteLength(diffed) < byteLength(full) ? diffed : full
 }
 
 /**
@@ -342,12 +364,14 @@ function changedSectionText(item: ChangeRenderItem, path: string): string {
  * @param items - ordered state transitions and current file contents, each with its own display path.
  * @param maxBytes - maximum UTF-8 bytes for each instruction chain in the rendered batch.
  * @param hosts - host names that instruction headings give; undefined gives none.
+ * @param previousContent - optional resolver returning the previously displayed content of a file, used to render stable section changes.
  * @returns bounded prompt text and the transitions actually represented by it.
  */
 export function renderInstructionChanges(
   items: ChangeRenderItem[],
   maxBytes: number,
   hosts?: InstructionHosts,
+  previousContent?: (displayPath: string) => string | undefined,
 ): { text: string; changes: AgentInstructionChange[] } {
   const byDisplayPath = new Map(items.map(item => [item.file.displayPath, item]))
   // A removal names no host: the removed file may be on the host that the project checkout left.
@@ -362,7 +386,8 @@ export function renderInstructionChanges(
     section(file) {
       const item = byDisplayPath.get(file.displayPath)
       /* v8 ignore next -- the renderer receives exactly the files used to construct this map. */
-      return item === undefined ? '' : changedSectionText({ ...item, file }, path(file.displayPath))
+      if (item === undefined) return ''
+      return changedSectionText({ ...item, file }, path(file.displayPath), previousContent?.(file.displayPath))
     },
   }
   const rendered = renderInstructionChains(items.map(item => item.file), maxBytes, style)

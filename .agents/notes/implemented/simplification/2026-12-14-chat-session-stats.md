@@ -10,7 +10,7 @@ Chat can show the last page of a Session with hundreds of steps. A count based o
 
 ## Decision
 
-The [Web bundle](../../../../packages/bundle/web-app/cordis.patch.yml) mounts [Session Stats](../../../../packages/session/session-stats/README.md). The [composer](../../../../packages/client/ui-chat/src/client/chat/StatsPills.tsx) reads counts, speed and timing only from `sessionStats`. A message can supply a speed before the first step closes. Both display modes wait for the first `step/end` so that opening the detailed view always gives a count for the activity. The usage control reads `tokenUsage` independently.
+The [Web bundle](../../../../packages/bundle/web-app/cordis.patch.toml) mounts [Session Stats](../../../../packages/session/session-stats/README.md). The [composer](../../../../packages/client/ui-chat/src/client/chat/StatsPills.tsx) reads counts, speed and timing only from `sessionStats`. A message can supply a speed before the first step closes. Both display modes wait for the first `step/end` so that opening the detailed view always gives a count for the activity. The usage control reads `tokenUsage` independently.
 
 Chat keeps keyed nodes, visible order, locations, navigation and a timeline for the loaded history. It uses the first visible chunk to position a running reply and the message time for a settled reply. Trajectory owns its per-step timing. Chat has no need to track the first token of each stream.
 

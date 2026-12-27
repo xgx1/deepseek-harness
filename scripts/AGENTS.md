@@ -1,6 +1,6 @@
 # AGENTS.md — Repository scripts
 
-Gate scripts invoke pnpm shell-free, normalize repository-relative glob paths to `/` at ingestion, and keep platform adaptation in the gate that needs it instead of a shared platform layer. Source-ownership gates use syntax-aware discovery, guard against an empty or narrowed corpus, and test every admitted/excluded form that changes their detection boundary.
+Gate scripts invoke the package manager shell-free, normalize repository-relative glob paths to `/` at ingestion, and keep platform adaptation in the gate that needs it instead of a shared platform layer. Source-ownership gates use syntax-aware discovery, guard against an empty or narrowed corpus, and test every admitted/excluded form that changes their detection boundary.
 
 Script specs run concurrently; own every port, temporary path, and child process through teardown ([execution model](../docs/testing.md#how-specs-execute), [reliability skill](../.agents/skills/dsh-ci-test-reliability/SKILL.md)).
 

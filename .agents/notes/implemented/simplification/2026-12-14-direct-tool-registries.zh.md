@@ -14,7 +14,7 @@ Status: implemented
 
 要覆盖继承的根注册表，preset 直接指定注册表插件。[preset 注册表](../../../../packages/preset/agent-preset-registry/README.zh.md)检查该配置项的依赖。缺少运行时时，PTC 配置项保持等待状态。宿主提供该服务之前，preset 拒绝激活。之后再激活时仍使用同一份 preset 定义。
 
-[基础组合包](../../../../packages/bundle/base/cordis.patch.yml)默认只启用原生根注册表。同一进程中的不同 preset 可以选择不同的根注册表。[工具服务](../../../../packages/core/tools/README.zh.md#compose-registries)在每个作用域只允许一个根注册表生效。这样既保留了[每个 agent 使用一种调用形式](./2026-10-05-native-or-ptc-presentation.zh.md)的规则，也保留了 [PTC 对 TypeScript 的要求](./2026-11-12-typescript-only-ptc.zh.md)。
+[基础组合包](../../../../packages/bundle/base/cordis.patch.toml)默认只启用原生根注册表。同一进程中的不同 preset 可以选择不同的根注册表。[工具服务](../../../../packages/core/tools/README.zh.md#compose-registries)在每个作用域只允许一个根注册表生效。这样既保留了[每个 agent 使用一种调用形式](./2026-10-05-native-or-ptc-presentation.zh.md)的规则，也保留了 [PTC 对 TypeScript 的要求](./2026-11-12-typescript-only-ptc.zh.md)。
 
 ## Alternatives considered
 

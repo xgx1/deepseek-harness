@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-16-nub-toolchain.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-16-nub-toolchain.md
+/agent-note-the-workspace-toolchain-runs-on-nub:
+  en: 8ef79a513f2d6b6f
+  zh: ec6ebd10ada1b905
+/agent-note-the-workspace-toolchain-runs-on-nub/problem:
+  en: 4c577378ede15d8b
+  zh: af03d856b6d1d0b3
+/agent-note-the-workspace-toolchain-runs-on-nub/decision:
+  en: 4e00e20b115ff72b
+  zh: 3ac7f01b3268db2b
+/agent-note-the-workspace-toolchain-runs-on-nub/alternatives-considered:
+  en: 4304b0791e7c7eec
+  zh: 6a899b9e29f0d50f
+/agent-note-the-workspace-toolchain-runs-on-nub/consequences:
+  en: 1e5453cb31dbfabe
+  zh: 8cfce647e74b7e43

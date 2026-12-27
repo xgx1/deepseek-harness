@@ -33,7 +33,7 @@ Register from the Host row of a plugin whose vendor CLI signs the user in and ke
 
 ### Minimal configuration
 
-The [base bundle](../../bundle/base/cordis.patch.yml) loads the Service in every profile built on it, beside the `subprocess` and `systemPrompt` services it injects:
+The [base bundle](../../bundle/base/cordis.patch.toml) loads the Service in every profile built on it, beside the `subprocess` and `systemPrompt` services it injects:
 
 ```yaml
 - id: cli-account

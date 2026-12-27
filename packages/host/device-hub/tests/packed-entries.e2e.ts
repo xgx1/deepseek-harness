@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, it } from 'vitest'
-import { pnpmInvocation } from '../../../../scripts/pnpm-invocation.ts'
+import { pmInvocation } from '../../../../scripts/pm-invocation.ts'
 
 const packageRoot = fileURLToPath(new URL('..', import.meta.url))
 const run = promisify(execFile)
@@ -16,7 +16,7 @@ it.skipIf(!existsSync(join(packageRoot, 'lib/index.js')))('loads the packed Host
   const root = await mkdtemp(join(tmpdir(), 'dsh-device-hub-pack-'))
   test.onTestFinished(() => rm(root, { recursive: true, force: true }))
   const options = { signal: test.signal, timeout: test.task.timeout }
-  const pack = pnpmInvocation(['pack', '--pack-destination', root])
+  const pack = pmInvocation(['pack', '--pack-destination', root])
   await run(pack.command, pack.args, { ...options, cwd: packageRoot })
   const [archive] = await readdir(root)
   expect(archive).toMatch(/\.tgz$/u)

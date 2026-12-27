@@ -18,7 +18,7 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SOURCE = 'packages/bundle/web-app'
 const TARGET = 'packages/bundle/sdk-preset'
 /** The SDK preset bundle's own patch, which precedes the copied declarations. */
-const OWN_PATCH = './cordis.patch.yml'
+const OWN_PATCH = './cordis.patch.toml'
 /** Package-relative directory that holds the declarations in both bundles. */
 const PRESETS = './presets/'
 

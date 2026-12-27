@@ -11,6 +11,9 @@ import {
 } from 'yaml'
 import { stringifyString } from 'yaml/util'
 import { applyJournal, flatten, type Journal, merge, reconcile, record } from './journal.ts'
+import { parseEntryToml, stringifyEntryToml } from './toml.ts'
+/** The TOML dialect of entry and patch files, beside the YAML one. */
+export { ENTRY_ROOT_KEY, JS_EXPRESSION_PREFIX, PATCH_ROOT_KEY, parseEntryToml, stringifyEntryToml } from './toml.ts'
 import { applyPatches, ensureIds, ensureInsertIds, type PatchIndex, type PatchOptions, routeJournal } from './patch.ts'
 /** Shared patch semantics used by config dumps and mounting. */
 export { applyPatches as applyEntryPatches } from './patch.ts'
@@ -88,6 +91,7 @@ const types: Record<string, string> = {
   '.json': 'application/json',
   '.yaml': 'application/yaml',
   '.yml': 'application/yaml',
+  '.toml': 'application/toml',
 }
 
 type ConfigStage = 'read' | 'parse' | 'validate'
@@ -422,6 +426,12 @@ export class Include extends EntryTree {
         throw new ConfigFileError('parse', this.filename, undefined, issues)
       }
       data = document.toJS()
+    } else if (this.type === 'application/toml') {
+      try {
+        data = parseEntryToml(content)
+      } catch (error) {
+        throw new ConfigFileError('parse', this.filename, error)
+      }
     } else {
       try {
         data = JSON.parse(content)
@@ -580,6 +590,7 @@ export class Include extends EntryTree {
   }
 
   private dump(data: EntryOptions[]) {
+    if (this.type === 'application/toml') return stringifyEntryToml(data)
     return this.type === 'application/yaml'
       ? stringify(data, { ...yamlOptions, singleQuote: true })
       : JSON.stringify(data, null, 2)

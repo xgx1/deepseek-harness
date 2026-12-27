@@ -10,7 +10,7 @@ Status: implemented
 
 ## 决策
 
-[Web 组合包](../../../../packages/bundle/web-app/cordis.patch.yml)挂载[会话统计](../../../../packages/session/session-stats/README.zh.md)。[输入框](../../../../packages/client/ui-chat/src/client/chat/StatsPills.tsx)只从 `sessionStats` 读取计数、速度和耗时。首个步骤结束前，消息就可能提供速度数据。两种显示模式都等到首个 `step/end` 后才显示活动统计，确保打开详细视图时已有对应的计数。用量控件独立读取 `tokenUsage`。
+[Web 组合包](../../../../packages/bundle/web-app/cordis.patch.toml)挂载[会话统计](../../../../packages/session/session-stats/README.zh.md)。[输入框](../../../../packages/client/ui-chat/src/client/chat/StatsPills.tsx)只从 `sessionStats` 读取计数、速度和耗时。首个步骤结束前，消息就可能提供速度数据。两种显示模式都等到首个 `step/end` 后才显示活动统计，确保打开详细视图时已有对应的计数。用量控件独立读取 `tokenUsage`。
 
 Chat 保留已加载历史的按键索引节点、可见顺序、位置、导航和时间线。它用首个可见分片定位生成中的回复，对已完成的回复使用消息时间。Trajectory 负责自己的步骤计时。Chat 无需跟踪每个流的首个 token。
 

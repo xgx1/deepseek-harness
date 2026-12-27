@@ -35,7 +35,7 @@ kind: "package-reference"
 
 通过提供方的 `standaloneRunCode.runtime` 配置运行时资源和启动设置，通过 `standaloneRunCode.executor` 配置程序调用上限。在其中设置 `disableNodeApi` 会被拒绝。这些设置不改变 profile 的共享 PTC 运行时。
 
-原始 `cua` 的注册使用基础 CUA 服务和 preset 选择，不依赖私有 Node 运行时，也不依赖仅供程序工具使用的 `workingDirectory`。只有程序工具所需的服务可用时，提供方才会为其他 Agent 注册 `cua_run_code`。[聊天预设](../../bundle/web-app/presets/chat.patch.yml)只允许 `web_search` 和 `web_fetch`，因此模型无法调用 `cua` 或 `cua_run_code`。只有创建使用程序形态的 Agent 时，才会等待私有运行时启动并报告其失败。修正无效设置后，显式重载已失败的插件；补齐缺失依赖会使等待中的插件继续启动。`agentPreset: false` 全局注册原始 `cua`，不创建私有运行时。
+原始 `cua` 的注册使用基础 CUA 服务和 preset 选择，不依赖私有 Node 运行时，也不依赖仅供程序工具使用的 `workingDirectory`。只有程序工具所需的服务可用时，提供方才会为其他 Agent 注册 `cua_run_code`。[聊天预设](../../bundle/web-app/presets/chat.patch.toml)只允许 `web_search` 和 `web_fetch`，因此模型无法调用 `cua` 或 `cua_run_code`。只有创建使用程序形态的 Agent 时，才会等待私有运行时启动并报告其失败。修正无效设置后，显式重载已失败的插件；补齐缺失依赖会使等待中的插件继续启动。`agentPreset: false` 全局注册原始 `cua`，不创建私有运行时。
 
 环境初始化时，CUA 会安装一次 `globalThis.cua`。扩展的初始化语句可以替换这个对象。模型编写的程序应直接使用初始化后的对象，不要覆盖它。需要重建损坏的环境时，在 `cua_run_code` 中执行 `process.exit(0)`；该次工具调用会因进程退出而返回失败。下一次调用启动新环境并恢复 `cua`。请重新创建其他变量，并重新选择应用和窗口。
 
@@ -121,7 +121,7 @@ macOS 和 Windows 的**允许请求使用系统鼠标和键盘**开关都默认�
 <a id="computer-use-skill-switch"></a>
 ### computer-use skill 开关
 
-挂载了 skill（技能）注册表时，原生提供方默认注册 [`computer-use` skill](#model-experience)。要关闭它，请在 `$DSH_HOME/cordis.patch.yml` 中将提供方的 `offerSkill` 设为 `false`。以下示例适用于 macOS，Windows 上请将 `cua-macos` 换成 `cua-windows`。补丁会替换整个条目的配置，因此示例重复了 Web 和 Desktop 配置自带的设置；条目中已有的其他设置也请保留。
+挂载了 skill（技能）注册表时，原生提供方默认注册 [`computer-use` skill](#model-experience)。要关闭它，请在 `$DSH_HOME/cordis.patch.toml` 中将提供方的 `offerSkill` 设为 `false`。以下示例适用于 macOS，Windows 上请将 `cua-macos` 换成 `cua-windows`。补丁会替换整个条目的配置，因此示例重复了 Web 和 Desktop 配置自带的设置；条目中已有的其他设置也请保留。
 
 ```yaml
 - id: cua-macos

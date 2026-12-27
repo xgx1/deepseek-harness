@@ -127,18 +127,18 @@ Prefix-stable; the schemas do not change at runtime, and a parent and its contin
 
 #### What the model sees
 
-Required `subagent:identity` runtime context identifies each agent by name. Its identity lines are independent of Team mode and tool filtering. When the live root is available, identity context includes messaging and discovery instructions independently for each admitted standard tool. While Team mode is off, a subagent with `send_message` is also told to send a self-contained result to the agent that delegated it when it finishes, and to message any agent as soon as a finding changes what that agent should do next. The root sees `You are the root agent. Your name is "lead".` followed by the same messaging and discovery guidance. A missing live root is reported with the agent's Session id, without preventing independent work. Automatic result delivery remains owned by the subagent service. A child of the root named `reviewer`, with both tools admitted, sees:
+Required `subagent:identity` runtime context identifies each agent by name. Its identity lines are independent of Team mode and tool filtering. When the live root is available, identity context includes messaging and discovery instructions independently for each admitted standard tool. While Team mode is off, a subagent with `send_message` is also told to send a self-contained result to the agent that delegated it when it finishes, and to message any agent as soon as a finding changes what that agent should do next. The root sees `你是 root agent。你的名字是 "lead"。` followed by the same messaging and discovery guidance. A missing live root is reported with the agent's Session id, without preventing independent work. Automatic result delivery remains owned by the subagent service. A child of the root named `reviewer`, with both tools admitted, sees:
 
 ##### Subagent identity
 
 ```markdown
-You are a subagent delegated by agent "lead".
-Your name is "reviewer".
-The root agent of your collaboration tree is "lead".
+你是由 agent "lead" 委派的 subagent。
+你的名字是 "reviewer"。
+你所在协作树的 root agent 是 "lead"。
 
-To message other agents, use send_message({ agent: "<agent-name>", message: "..." }).
-When you finish, use send_message to send a self-contained result to the agent that delegated you. Message any agent as soon as a finding changes what it should do next; sending a message does not end your turn.
-Use list_agents({}) to find your collaborator agents and their names.
+要给其它 agent 发消息，请使用 send_message({ agent: "<agent-name>", message: "..." })。
+完成时，请使用 send_message 把自包含的结果发送给委派你的 agent。当某项发现会改变某个 agent 的下一步行动时，请立即给它发消息；发送消息不会结束你的回合。
+要找到你的协作 agent 及其名字，请使用 list_agents({})。
 ```
 
 #### Token effect

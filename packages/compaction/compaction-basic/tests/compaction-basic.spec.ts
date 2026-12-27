@@ -51,8 +51,11 @@ const SIGNAL = new AbortController().signal
 const MODEL = 'test-model'
 
 class ContextAdapter extends LlmAdapter {
-  constructor(private readonly contextWindow: number) {
+  private readonly contextWindow: number
+
+  constructor(contextWindow: number) {
     super()
+    this.contextWindow = contextWindow
   }
 
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
@@ -70,8 +73,11 @@ class ContextAdapter extends LlmAdapter {
 }
 
 class RoutedContextAdapter extends LlmAdapter {
-  constructor(private readonly windows: Readonly<Record<string, number>>) {
+  private readonly windows: Readonly<Record<string, number>>
+
+  constructor(windows: Readonly<Record<string, number>>) {
     super()
+    this.windows = windows
   }
 
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
@@ -369,6 +375,8 @@ describe('compact configuration and defaults', () => {
       summaryToolResultLimits: { thresholdChars: 2048, headChars: 1536, tailChars: 448 },
       maxPressureFailures: 3,
       maxOverflowRetries: 1,
+      pruneBeforeFullCompaction: false,
+      pinnedSkillsMaxTokens: 120_000,
       modelPolicies: [],
       auto: true,
     })
@@ -1888,6 +1896,45 @@ describe('pressure compaction with the tool-result pruner mounted', () => {
     expect(summarizedText(compact.calls[0]!.input)).not.toContain('tool result middle pruned')
   })
 
+  it('skips LLM summarization when pruning alone clears pressure', async () => {
+    const ctx = createContext(1_000)
+    void new ToolResultPruner(ctx, pruneConfig)
+    const compact = new TestCompactionEngine(ctx, {
+      headroomTokens: 0,
+      maxTokens: 8192,
+      auto: false,
+      thresholdRatio: 0.5,
+      quoteTokens: 50,
+      pruneBeforeFullCompaction: true,
+    })
+    const session = await oversizedToolResult(ctx)
+
+    expect(ctx.tokenMeter.measure(session).totalTokens).toBeGreaterThanOrEqual(500)
+    expect(await compactIfNeeded(compact, session)).toBeNull()
+    expect(ctx.tokenMeter.measure(session).totalTokens).toBeLessThan(500)
+    expect(compact.calls).toHaveLength(0)
+    expect(session.surface.replaceGeneration).toBe(1)
+  })
+
+  it('summarizes the pruned surface when pruning is insufficient', async () => {
+    const ctx = createContext(2_000)
+    void new ToolResultPruner(ctx, pruneConfig)
+    const compact = new TestCompactionEngine(ctx, {
+      headroomTokens: 0,
+      maxTokens: 8192,
+      auto: false,
+      thresholdRatio: 0.5,
+      quoteTokens: 50,
+      pruneBeforeFullCompaction: true,
+    })
+    const session = await toolConversation(ctx)
+
+    expect(await compactIfNeeded(compact, session)).not.toBeNull()
+    expect(compact.calls).toHaveLength(1)
+    expect(summarizedText(compact.calls[0]!.input)).toContain('tool result middle pruned')
+    expect(summarizedText(compact.calls[0]!.input)).not.toContain('result 1 '.repeat(300))
+  })
+
   it('retains the original compaction-basic behavior without the optional plugin', async () => {
     const ctx = createContext(2_000)
     const compact = new TestCompactionEngine(ctx, {
@@ -2661,12 +2708,16 @@ describe('summary request that does not fit the summary route', () => {
 class ScriptedAdapter extends LlmAdapter {
   lastOptions: GenerateOptions | undefined
   usage: TokenUsage | undefined
+  private readonly blocks: readonly ContentBlock[]
+  private readonly finish: (StreamChunk & { type: 'finish' })['reason']
 
   constructor(
-    private readonly blocks: readonly ContentBlock[],
-    private readonly finish: (StreamChunk & { type: 'finish' })['reason'] = { kind: 'stop' },
+    blocks: readonly ContentBlock[],
+    finish: (StreamChunk & { type: 'finish' })['reason'] = { kind: 'stop' },
   ) {
     super()
+    this.blocks = blocks
+    this.finish = finish
   }
 
   override async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -3969,7 +4020,7 @@ describe('automatic listener and loader composition', () => {
     expect(session.snapshotEvents().filter(event => event.type === 'compaction/summary')).toHaveLength(summaries)
   })
 
-  it('auto:false installs neither automatic listener', async () => {
+  it('auto:false drops step pressure but keeps provider-confirmed overflow recovery', async () => {
     const ctx = createContext()
     void new TestCompactionEngine(ctx, {
       headroomTokens: 0,
@@ -3978,10 +4029,13 @@ describe('automatic listener and loader composition', () => {
       thresholdRatio: 0.5,
       quoteTokens: 180,
     })
-    const session = await conversation(ctx, 4)
-    await preStep(ctx, agent(session, MODEL))
-    expect(session.snapshotEvents().some(event => event.type === 'compaction/start')).toBe(false)
-    expect(await recover(ctx, agent(session, MODEL), overflow())).toBe(false)
+    const pressured = await conversation(fixtureCtx, 4)
+    await preStep(ctx, agent(pressured, MODEL))
+    expect(pressured.snapshotEvents().some(event => event.type === 'compaction/start')).toBe(false)
+
+    const overflowing = await conversation(fixtureCtx, 4)
+    expect(await recover(ctx, agent(overflowing, MODEL), overflow())).toBe(true)
+    expect(overflowing.snapshotEvents().some(event => event.type === 'compaction/summary')).toBe(true)
   })
 
   it('loads and disposes the real zero-config service stack', async () => {

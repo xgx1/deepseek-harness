@@ -139,6 +139,32 @@ Agent Teams service backed by the exact live Lead Session log.
 isEnabled(caller: Agent): boolean
 
 /**
+ * Register a generic suppression predicate that hides the shared Team task
+ * board (tools and policy) for matching root Agent trees without mutating
+ * persisted `team/mode` history.
+ * @param predicate - returns true for root Agents whose tree should suppress Team mode.
+ * @returns disposer that lifts this suppression and notifies subscribers.
+ */
+suppress(predicate: (root: Agent) => boolean): () => void
+
+/** Notify subscribers (such as tool-agent-team) after external suppression state changes. */
+refreshSuppression(): void
+
+/**
+ * Subscribe to suppression gate changes so tool/prompt providers can resync live trees.
+ * @param listener - callback invoked when suppressors change or refresh.
+ * @returns disposer that unregisters the listener.
+ */
+onSuppressionChange(listener: () => void): () => void
+
+/**
+ * Whether any active suppression gate hides Team mode for the caller's root tree.
+ * @param caller - exact live root or descendant.
+ * @returns true when suppressed.
+ */
+isSuppressed(caller: Agent): boolean
+
+/**
  * Save a root Session's Team selection without stopping children or deleting tasks.
  * The selection takes effect before awaiting persistence. The Team tool provider updates the
  * tree's tools from the logged selection; prompt providers read the selection when evaluated. Task mutations

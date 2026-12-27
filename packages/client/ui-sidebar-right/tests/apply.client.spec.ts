@@ -17,12 +17,13 @@ import type { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { ILayout, MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { LayoutController } from '@deepseek-ai/dsh-client-ui-layout/src/client/service.ts'
 import { createLayoutStore } from '@deepseek-ai/dsh-client-ui-layout/src/client/stores.ts'
+import type { IndexInjection, WebServer } from '@deepseek-ai/dsh-host-webserver'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { Shortcuts, ShortcutCommand } from '@deepseek-ai/dsh-client-shortcuts/client'
 import { TabMenuContent } from '../src/client/shell/TabMenuContent.tsx'
 import { apply, inject } from '../src/client/index.ts'
 import type { GuideInjected, SidebarRightInjected, TabId } from '../src/client/index.ts'
-import { apply as hostApply } from '../src/index.ts'
+import { Config as HostConfig, apply as hostApply } from '../src/index.ts'
 import { SidebarRightController } from '../src/client/service.ts'
 import { SidebarRightTabRegistry } from '../src/client/tab-registry.ts'
 import type { createSidebarRightStore } from '../src/client/stores.ts'
@@ -36,6 +37,9 @@ import { GUIDE_ID } from '../src/client/tabs/guide/definition.ts'
 import { en, ja, zh, es, fr, de, ru, pt } from '../src/client/locales.ts'
 
 const SHORTCUT_CATALOG: readonly never[] = []
+
+/** The Peer an index render speaks for; this listener reads no field of it. */
+const PAGE_PEER = { principal: { kind: 'owner' } } as Parameters<WebServer['renderIndex']>[1]
 
 const SESSION = 's-test' as SessionId
 
@@ -106,8 +110,36 @@ async function boot(shortcuts: Partial<Shortcuts> = {}, frame?: ILayout) {
 }
 
 describe('ui-sidebar-right apply', () => {
-  it('keeps the host Loader entry inert', () => {
-    expect(hostApply).not.toThrow()
+  it('validates the surface switch and embeds it in the served page', async () => {
+    expect(HostConfig({}).panel).toBe(true)
+    expect(HostConfig({ panel: false }).panel).toBe(false)
+    const ctx = new Context()
+    try {
+      hostApply(ctx, HostConfig({ panel: false }))
+      const table: IndexInjection[] = []
+      await ctx.parallel('webserver/index-inject', table, PAGE_PEER)
+      expect(table).toEqual([{ kind: 'global', name: '__DSH_SIDEBAR_RIGHT_CONFIG__', value: { panel: false } }])
+    } finally { await ctx.fiber.dispose() }
+  })
+
+  it('mounts neither the panel nor the expand button when the switch is off, keeping both faces and the guide type', async () => {
+    vi.stubGlobal('__DSH_SIDEBAR_RIGHT_CONFIG__', { panel: false })
+    onTestFinished(() => { vi.unstubAllGlobals() })
+    const { ctx, registered, dictionaries } = await boot()
+    expect(ctx.sidebarRight).toBeInstanceOf(SidebarRightController)
+    expect(ctx.sidebarRightTabs).toBeInstanceOf(SidebarRightTabRegistry)
+    expect(ctx.sidebarRightTabs.get('guide')?.id).toBe(GUIDE_ID)
+    expect(dictionaries.get('sidebarRight')).toEqual({ zh, en, ja, es, fr, de, ru, pt })
+    // Only the guide's own registrations remain: nothing draws a surface, and
+    // the seats that declare the extension holes never exist. The context-menu
+    // seats are not panel-gated: a tab's close icon and menu render wherever a
+    // tab can appear, so they stay live beside the guide.
+    expect(registered.map(entry => [entry.name, entry.key])).toEqual([
+      ['contextMenu.icon', 'sidebar.close'],
+      ['contextMenu.content', 'tab'],
+      ['sidebar.right.pane.tab', GUIDE_ID],
+      ['sidebar.right.pane.tab.title', GUIDE_ID],
+    ])
   })
 
   it('routes native close through the shortcut service and contains bridge rejections', async () => {

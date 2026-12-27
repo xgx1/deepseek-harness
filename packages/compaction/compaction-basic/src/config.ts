@@ -7,6 +7,7 @@
 import type { LlmCallConfig } from '@deepseek-ai/dsh-llm'
 import { deepFreeze } from '@deepseek-ai/dsh-util-values'
 import { fittedOutputCap } from './output-cap.ts'
+import { DEFAULT_PINNED_SKILLS_MAX_TOKENS } from './pinned-skills.ts'
 import type {
   BasicCompactionConfig,
   CompactionPolicyConfig,
@@ -67,6 +68,8 @@ const POLICY_CONFIG_KEYS = [
   'summaryToolResultLimits',
   'maxPressureFailures',
   'maxOverflowRetries',
+  'pruneBeforeFullCompaction',
+  'pinnedSkillsMaxTokens',
 ] as const
 
 /** Complete public top-level configuration key set. */
@@ -163,6 +166,8 @@ export function resolveConfig(config: BasicCompactionConfig = {}): ResolvedConfi
     summaryToolResultLimits,
     maxPressureFailures: config.maxPressureFailures ?? 3,
     maxOverflowRetries: config.maxOverflowRetries ?? 1,
+    pruneBeforeFullCompaction: config.pruneBeforeFullCompaction ?? false,
+    pinnedSkillsMaxTokens: config.pinnedSkillsMaxTokens ?? DEFAULT_PINNED_SKILLS_MAX_TOKENS,
     modelPolicies,
     auto: config.auto ?? true,
   })
@@ -202,6 +207,8 @@ export function resolveTargetPolicy(
     summaryToolResultLimits: mergeToolResultLimits(config.summaryToolResultLimits, override?.summaryToolResultLimits),
     maxPressureFailures: override?.maxPressureFailures ?? config.maxPressureFailures,
     maxOverflowRetries: override?.maxOverflowRetries ?? config.maxOverflowRetries,
+    pruneBeforeFullCompaction: override?.pruneBeforeFullCompaction ?? config.pruneBeforeFullCompaction,
+    pinnedSkillsMaxTokens: override?.pinnedSkillsMaxTokens ?? config.pinnedSkillsMaxTokens,
   })
 }
 
@@ -307,6 +314,8 @@ export function resolveCompactSpec(
     summaryToolResultLimits: policy.summaryToolResultLimits,
     maxPressureFailures: policy.maxPressureFailures,
     maxOverflowRetries: policy.maxOverflowRetries,
+    pruneBeforeFullCompaction: policy.pruneBeforeFullCompaction,
+    pinnedSkillsMaxTokens: policy.pinnedSkillsMaxTokens,
   })
 }
 
@@ -445,6 +454,12 @@ function validatePolicy(
   if (maxPressureFailures !== undefined) assertPositiveInteger(`${name}.maxPressureFailures`, maxPressureFailures)
   if (maxOverflowRetries !== undefined) {
     assertNonNegativeInteger(`${name}.maxOverflowRetries`, maxOverflowRetries)
+  }
+  if (config.pruneBeforeFullCompaction !== undefined) {
+    assertBoolean(`${name}.pruneBeforeFullCompaction`, config.pruneBeforeFullCompaction)
+  }
+  if (config.pinnedSkillsMaxTokens !== undefined) {
+    assertNonNegativeInteger(`${name}.pinnedSkillsMaxTokens`, config.pinnedSkillsMaxTokens)
   }
 
   validateSummarizationPair(config, name)

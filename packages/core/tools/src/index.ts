@@ -41,6 +41,13 @@ declare module '@deepseek-ai/cordis' {
 interface CompiledToolRestriction {
   readonly allow?: ReadonlySet<string>
   readonly deny?: ReadonlySet<string>
+  readonly includeScoped: boolean
+}
+
+/** Whether one compiled restriction removes a tool name. */
+function restrictionDenies(filter: CompiledToolRestriction, name: string): boolean {
+  return (filter.allow !== undefined && !filter.allow.has(name))
+    || (filter.deny !== undefined && filter.deny.has(name))
 }
 
 /** Names one scope's contributions can offer before restrictions. */
@@ -71,8 +78,15 @@ class ToolLayer implements ScopeLayer {
   /** Whether every compiled restriction in this layer admits an inherited tool name. */
   admits(name: string): boolean {
     for (const filter of this.restrictions.values()) {
-      if ((filter.allow !== undefined && !filter.allow.has(name))
-        || (filter.deny !== undefined && filter.deny.has(name))) return false
+      if (restrictionDenies(filter, name)) return false
+    }
+    return true
+  }
+
+  /** Whether every compiled restriction in this layer covering scope-local tools admits a name. */
+  admitsScoped(name: string): boolean {
+    for (const filter of this.restrictions.values()) {
+      if (filter.includeScoped && restrictionDenies(filter, name)) return false
     }
     return true
   }
@@ -280,17 +294,21 @@ export class ToolsService extends Service implements ToolRegistry {
     if (allow === undefined && deny === undefined) {
       throw new Error('tools.restrict({}) is a no-op: pass `allow` and/or `deny` (an empty filter is almost always a materialized-empty-config bug)')
     }
+    const includeScoped = filter.includeScoped === true
     const compiled: CompiledToolRestriction = {
       ...allow !== undefined ? { allow: new Set(allow) } : {},
       ...deny !== undefined ? { deny: new Set(deny) } : {},
+      includeScoped,
     }
     if ([...allow ?? [], ...deny ?? []].includes(RUN_CODE_NAME)) {
       throw new Error(`tools.restrict() cannot name reserved PTC program entry "${RUN_CODE_NAME}"; restrict the tools programs call instead`)
     }
-    const known = this.names(scope).restrictable
+    const scopeNames = this.names(scope)
+    const known = includeScoped ? scopeNames.known : scopeNames.restrictable
     const unknown = (allow ?? []).filter(name => !known.has(name))
     if (unknown.length > 0) {
-      throw new Error(`tools.restrict() names unknown inherited tool${unknown.length > 1 ? 's' : ''} ${unknown.map(n => `"${n}"`).join(', ')}; known inherited tools: ${[...known].sort().join(', ') || '(none)'}`)
+      const where = includeScoped ? 'known' : 'inherited'
+      throw new Error(`tools.restrict() names unknown ${where} tool${unknown.length > 1 ? 's' : ''} ${unknown.map(n => `"${n}"`).join(', ')}; known ${where} tools: ${[...known].sort().join(', ') || '(none)'}`)
     }
     return this.layers.effect(this.ctx, layer => layer.restrictions.append(compiled), { label: 'tools.restrict()' })
   }
@@ -315,7 +333,9 @@ export class ToolsService extends Service implements ToolRegistry {
       for (const [name, candidate] of inherited) {
         if (layers.every(layer => layer.admits(name))) visible.set(name, candidate)
       }
-      for (const [name, candidate] of own?.candidates(scope) ?? []) visible.set(name, candidate)
+      for (const [name, candidate] of own?.candidates(scope) ?? []) {
+        if (layers.every(layer => layer.admitsScoped(name))) visible.set(name, candidate)
+      }
       return visible
     })
   }
@@ -352,7 +372,7 @@ export class ToolsService extends Service implements ToolRegistry {
       const layers = this.layers.chainLayers(scope)
       const own = this.layers.peek(scope)
       const owned = own?.candidate(name, scope)
-      if (owned !== undefined) return owned
+      if (owned !== undefined) return layers.every(layer => layer.admitsScoped(name)) ? owned : undefined
       if (!layers.every(layer => layer.admits(name))) return undefined
       for (const layer of layers.toReversed()) {
         if (layer === own) continue

@@ -24,7 +24,7 @@ description: "ui-slots、ui-primitives、ui-dockkit 改为带 immediately: true 
 
 1. 通过 `<包名>/client` 引用这些包，例如 `import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'` 和 `declare module '@deepseek-ai/dsh-client-ui-slots/client'`。现有的包根 import 和扩展仍能编译，在浏览器中也仍能加载。
 2. 在 Node 中运行浏览器侧代码的测试，从 `<包名>/client` import 这些包的值，并像本仓库的 tsconfig paths 那样把它解析到 `src/client/index.ts`；或者把精确的包根别名到 `<包名>/client`。
-3. 替换内置 Web 客户端组合的自定义 `cordis.yml`，要在 `ui-renderer` 之前加入这几行，与 [`packages/bundle/web-app/cordis.patch.yml`](../../../../packages/bundle/web-app/cordis.patch.yml) 相同：
+3. 替换内置 Web 客户端组合的自定义 `cordis.yml`，要在 `ui-renderer` 之前加入这几行，与 [`packages/bundle/web-app/cordis.patch.toml`](../../../../packages/bundle/web-app/cordis.patch.toml) 相同：
 
    ```yaml
    - id: ui-slots

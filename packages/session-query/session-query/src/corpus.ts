@@ -15,7 +15,7 @@ export interface LogicalSession {
   header: SessionHeader
   /** Exact fork-inherited event count paired with {@link header}. */
   inheritedEventCount: SessionLogOffset
-  /** Cloned raw event log. */
+  /** Raw event log whose entries are either caller-owned or deeply frozen. */
   events: SessionEvent[]
 }
 
@@ -123,7 +123,7 @@ export class SessionCorpus {
     const snapshot = {
       header: structuredClone(loaded.header),
       inheritedEventCount: loaded.inheritedEventCount,
-      events: loaded.events.map(event => structuredClone(event)),
+      events: loaded.events,
     }
     signal?.throwIfAborted()
     return snapshot
@@ -322,7 +322,7 @@ function snapshotLive(session: Session): LogicalSession {
     header: structuredClone(session.header),
     inheritedEventCount: session.inheritedEventCount,
     // oxlint-disable-next-line typescript/no-deprecated -- Existing Session history read; migration deferred.
-    events: session.snapshotEvents().map(event => structuredClone(event)),
+    events: [...session.snapshotEvents()],
   }
 }
 

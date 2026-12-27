@@ -60,8 +60,8 @@ function runCodeFlavor(language: string, outputInstruction: string, execution = 
   codeDescription: `The ${language} program to execute, following this tool's execution instructions.`,
 }): RunCodeFlavor {
   return {
-    description: `Execute a ${language} program against the available tools. Takes two required arguments: `
-      + `\`code\`, ${execution.programDescription}, and \`description\`, a short summary of what the program does. `
+    description: `Execute a ${language} program against the available tools. Takes \`code\`, `
+      + `${execution.programDescription}, and an optional \`description\`, a short summary of what the program does. `
       + 'Call tools as `await tools.name(args)` per the declarations in the system prompt. '
       + outputInstruction,
     codeDescription: execution.codeDescription,
@@ -101,12 +101,29 @@ export function requireRuntimeLanguage(runtime: PtcRuntime): PtcRuntime {
   return runtime
 }
 
-/** The shared UI-label description for the static spec and program-format-aware parameters getter. */
+/**
+ * The `description` parameter's model-facing description: language-independent
+ * (the UI label contract is the same for every runtime), shared between the
+ * static spec and the language-aware `parameters` getter so the two emissions
+ * can never drift. Optional by validation: a model that omits it costs a wasted
+ * round trip and nothing else, so the schema never demands it.
+ */
 const RUN_CODE_DESCRIPTION_PARAM_DESCRIPTION
-  = 'Clear, concise description of what this program does in active voice, '
-    + '5-10 words (shown in the UI). '
-    + 'Examples: "Count TODO markers across packages"; '
+  = 'Optional clear, concise description of what this program does in active voice, '
+    + '5-10 words (shown as the call label in the UI; when omitted the label falls back '
+    + 'to the program\'s first line). Examples: "Count TODO markers across packages"; '
     + '"Read failing test and its fixture"; "Rename config key in every cordis.yml".'
+
+/**
+ * First non-empty program line, used as the call label when the model omits
+ * `description`. Kept short so the UI label stays one line.
+ * @param code - The submitted program body.
+ * @returns A trimmed first line, or the empty-string fallback label.
+ */
+function firstProgramLine(code: string): string {
+  const line = code.split('\n').map(part => part.trim()).find(part => part.length > 0) ?? ''
+  return (line.length > 80 ? `${line.slice(0, 77)}…` : line) || '(run_code)'
+}
 
 const RUN_CODE_CONTROLS = {
   timeoutMs: { type: 'number', description: 'Positive elapsed-time budget in milliseconds, capped by the deployment maximum.' },
@@ -119,7 +136,10 @@ function controlParameters(runtime: PtcRuntime) {
       timeoutMs: { ...RUN_CODE_CONTROLS.timeoutMs,
         description: `Positive elapsed-time budget in milliseconds, including nested tool and approval waits. Default ${runtime.timeout.defaultMs}; capped at ${runtime.timeout.maxMs}. Zero does not disable the deadline.` },
     },
-    ...runtime.sandboxMode === undefined ? {} : {
+    // Escalation is only offered when a wider mode exists: with no confining policy
+    // (danger-full-access) every call already has full access, so advertising it
+    // would teach the model a parameter that changes nothing.
+    ...runtime.sandboxMode === undefined || runtime.sandboxMode === 'danger-full-access' ? {} : {
       sandbox_permissions: RUN_CODE_CONTROLS.sandbox_permissions,
       justification: RUN_CODE_CONTROLS.justification,
     },
@@ -382,7 +402,6 @@ export function createRunCodeTransport(
       code: { type: 'string', required: true, description: TYPESCRIPT_FLAVOR.codeDescription },
       description: {
         type: 'string',
-        required: true,
         description: RUN_CODE_DESCRIPTION_PARAM_DESCRIPTION,
       },
       ...RUN_CODE_CONTROLS,
@@ -408,8 +427,8 @@ export function createRunCodeTransport(
       render: (_args, value) => renderRunOutput(value, '', undefined, toolName),
     },
     async execute(args, exec): Promise<RunCodeOutput> {
-      if (args.description.trim().length === 0) {
-        throw new ToolArgsError(['invalid description: expected a non-empty string'])
+      if (args.description !== undefined && args.description.trim().length === 0) {
+        throw new ToolArgsError(['invalid description: expected a non-empty string when present'])
       }
       const runtime = getRuntime()
       const run = async (
@@ -901,11 +920,12 @@ export function createRunCodeTransport(
               const detail = callSignal.reason instanceof WorkspaceRootChanged && result.error.kind === 'abort'
                 ? callSignal.reason.message : result.error.message
               const failureText = limitError === undefined || limitError.message === detail ? detail : `${limitError.message}\n${detail}`
+              const diagnosticText = result.error.diagnostic === undefined ? '' : `\n[diagnostic] ${result.error.diagnostic}`
               const truncation = result.outputTruncated ? '\nOutput was truncated.' : ''
               let denialGuidance = ''
               if (result.sandbox?.denied) denialGuidance = denialGuidanceFor(exec.host, runtime.sandboxMode)
               const ephemeralText = ephemeralNotice === undefined ? '' : `\n${ephemeralNotice}`
-              failure = new CodeRunFailedError(`code run failed (${result.error.kind}): ${failureText}${logsText}${sandboxText}${denialGuidance}${ephemeralText}${truncation}`)
+              failure = new CodeRunFailedError(`code run failed (${result.error.kind}): ${failureText}${logsText}${diagnosticText}${sandboxText}${denialGuidance}${ephemeralText}${truncation}`)
             }
             if (hasImages) inspections.set(exec, {
               failure: {
@@ -965,9 +985,11 @@ export function createRunCodeTransport(
     },
     // The model-authored description is the call's always-visible UI label
     // (the bash `description` precedent); the program itself rides rawInput.
+    // An omitted description degrades to the program's first non-empty line, so
+    // the card still carries a stable label.
     presentCall: args => ({
       card: 'generic',
-      title: args.description,
+      title: args.description ?? firstProgramLine(args.code),
       kind: 'execute',
       rawInput: args.code,
     }),
@@ -995,7 +1017,7 @@ export function createRunCodeTransport(
       const runtime = getRuntime()
       return parameterSchemaSpecToJsonSchema({
         code: { type: 'string', required: true, description: resolveFlavor(runtime).codeDescription },
-        description: { type: 'string', required: true, description: RUN_CODE_DESCRIPTION_PARAM_DESCRIPTION },
+        description: { type: 'string', description: RUN_CODE_DESCRIPTION_PARAM_DESCRIPTION },
         ...controlParameters(runtime),
       })
     },

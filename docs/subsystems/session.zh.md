@@ -1282,6 +1282,14 @@ Host service backing the generated `ctx.remote.session` namespace.
 resolveAgent(sessionId: SessionId): Promise<ApiSessionAgentResult>
 
 /**
+ * Warm a cold Session's tail page and projections in memory without activating an Agent.
+ * @param sessionId - Session identity to pre-warm.
+ * @param signal - optional cancellation.
+ * @returns true when the Session is live or warmed in the tail cache.
+ */
+warmSessionTail(sessionId: SessionId, signal?: AbortSignal): Promise<boolean>
+
+/**
  * Read all visible Session rows without resuming an Agent.
  * @param _request - reserved empty list request.
  * @param signal - cancellation for persistence reads and summary generation.
@@ -1373,11 +1381,11 @@ forkSession(sessionId: SessionId, plan: ForkPlanner): Promise<SessionForkValue>
 @Remote('resumeQueue') resumeQueue(request: SessionResumeQueueRequest): Promise<SessionResumeQueueValue>
 
 /**
- * Cancel one active Agent turn without dropping its pending inbox.
- * @param request - Session whose active Agent turn is cancelled.
- * @returns acknowledgement that cancellation was requested.
+ * Cancel one live ordinary Agent without dropping its pending inbox, and await stop-intent listeners even while idle.
+ * @param request - Session addressed by the explicit stop.
+ * @returns acknowledgement after cancellation and listener persistence; listener failure does not undo cancellation.
  */
-@Remote('cancel') cancel(request: SessionCancelRequest): SessionCancelValue
+@Remote('cancel') cancel(request: SessionCancelRequest): Promise<SessionCancelValue>
 
 /**
  * Read one cold-safe, message-aligned Session history page.
@@ -1901,6 +1909,28 @@ Awaited parallel durability checkpoint: every listener runs and the caller await
 Types: [Scoped](scope.zh.md)
 
 Source: [`packages/core/session/src/index.ts`](../../packages/core/session/src/index.ts)
+
+<a id="session-controller-events"></a>
+
+### `session-controller/*` events
+
+<a id="session-controllercancel-requested--parallel"></a>
+
+#### `session-controller/cancel-requested` — parallel
+
+An explicit human stop after native cancellation, including an already-idle Agent.
+
+```ts cordis-catalog
+/**
+ * An explicit human stop after native cancellation, including an already-idle Agent.
+ * @mode parallel
+ * @param sessionId - Ordinary Session addressed by the stop command.
+ * @returns Settles after listeners persist their cancellation intent; rejection fails the acknowledgement, not native cancellation.
+ */
+'session-controller/cancel-requested'(sessionId: SessionCancelRequest['sessionId']): Promise<void>
+```
+
+Source: [`packages/api/session-controller/src/index.ts`](../../packages/api/session-controller/src/index.ts)
 
 <a id="timeline-events"></a>
 

@@ -1,0 +1,28 @@
+[[entry]]
+[[entry.insert]]
+id = "speech-to-text"
+name = "@deepseek-ai/dsh-experimental-speech-to-text"
+
+[entry.insert.config]
+defaultProvider = "auto"
+autoOrder = [ "deepseek-asr", "sensevoice-local" ]
+
+[[entry.insert]]
+id = "speech-to-text-sensevoice"
+disabled = "js:process.platform === 'win32' && process.arch === 'arm64'"
+name = "@deepseek-ai/dsh-experimental-speech-to-text-sensevoice"
+
+[entry.insert.config]
+dataRoot = "js:dshHomePath('speech-to-text', 'sensevoice')"
+
+[[entry.insert]]
+id = "speech-to-text-deepseek"
+name = "@deepseek-ai/dsh-speech-to-text-deepseek"
+
+[[entry.insert]]
+id = "api-speech-to-text"
+name = "@deepseek-ai/dsh-experimental-api-speech-to-text"
+
+[[entry.insert]]
+id = "ui-voice-input"
+name = "@deepseek-ai/dsh-experimental-client-ui-voice-input"

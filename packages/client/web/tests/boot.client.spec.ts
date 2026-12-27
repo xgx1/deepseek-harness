@@ -341,3 +341,177 @@ it('draws the shared boot page before Host injections and resumes without replac
     vi.unstubAllGlobals()
   }
 })
+
+/** Tab-scoped guard storage with the three calls the stale-boot recovery makes. */
+interface GuardStorage {
+  storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+  entries: Map<string, string>
+}
+
+/** In-memory stand-in for `sessionStorage`, seeded with the records a previous document left behind. */
+function guardStorage(): GuardStorage {
+  const entries = new Map<string, string>()
+  return {
+    entries,
+    storage: {
+      getItem: key => entries.get(key) ?? null,
+      setItem: (key, value) => { entries.set(key, value) },
+      removeItem: (key) => { entries.delete(key) },
+    },
+  }
+}
+
+/** Boot seams of one document; `reload` stays optional so a test can exercise the carrier's own reload. */
+interface DocumentSeams {
+  sessionStorage: GuardStorage['storage']
+  reload?: () => void
+}
+
+/** The carrier's transport of one document: the application batch registers its rows, every other URL fails. */
+const staleTransport = (registrations: readonly ClientBundleRegistration[]) =>
+  async (url: string): Promise<void> => {
+    if (url !== '/application.js') throw new Error(`client-modules: bundle script ${url} failed to load`)
+    for (const registration of registrations) win.__ModuleLoader__?.load(registration)
+  }
+
+/**
+ * Boot one document whose only advertised bundle the Host no longer serves, as a page holding stale revisions sees.
+ * @param seams - Guard storage and the optional reload replacement.
+ * @returns The rendered boot page text.
+ */
+async function bootStaleDocument(seams: DocumentSeams): Promise<string> {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  const container = document.createElement('div')
+  document.body.append(container)
+  installFacade()
+  win.__DSH_BOOT__ = {
+    rev: 'graph',
+    entries: [{ id: REQUIRED_ID, url: '/stale.js', rev: 'stale' }],
+    batches: [{ phase: 'application', url: '/application.js', rev: 'batch', entries: [REQUIRED_ID] }],
+  }
+  const entry = new AppWebEntry(container, {
+    loadBundle: staleTransport([]),
+    ...seams.reload === undefined ? {} : { reload: seams.reload },
+    sessionStorage: seams.sessionStorage,
+  })
+  try {
+    await entry.run()
+    return container.textContent ?? ''
+  } finally {
+    await entry.dispose()
+  }
+}
+
+/**
+ * Boot one document that activates and mounts, capturing its module system for a failure after the audit settles.
+ * @param seams - Guard storage and the optional reload replacement.
+ * @returns The captured module system.
+ */
+async function bootMountedDocument(seams: DocumentSeams): Promise<modulesClient.ClientModuleSystem> {
+  const container = document.createElement('div')
+  document.body.append(container)
+  let modules!: modulesClient.ClientModuleSystem
+  const target = installFacade((options) => {
+    modules = modulesClient.createClientModuleSystem(target, { id: MODULES_ID, exports: moduleFace }, options)
+    return modules
+  })
+  const entries: WebBootEntry[] = [
+    { id: 'stale', url: 'plugins/??stale/client.js&rev=1', rev: '1' },
+    { id: 'renderer', url: 'plugins/??renderer/client.js&rev=1', rev: '1' },
+  ]
+  win.__DSH_BOOT__ = {
+    rev: 'graph',
+    entries,
+    batches: [{ phase: 'application', url: '/application.js', rev: 'batch', entries: entries.map(row => row.id) }],
+  }
+  const entry = new AppWebEntry(container, {
+    loadBundle: staleTransport([
+      { id: 'stale', factory: () => ({ apply: () => {} }) },
+      {
+        id: 'renderer',
+        factory: () => ({
+          apply: (ctx: Context) => { ctx.reflect.provide('uiRenderer', { mount: () => () => {} }) },
+        }),
+      },
+    ]),
+    ...seams.reload === undefined ? {} : { reload: seams.reload },
+    sessionStorage: seams.sessionStorage,
+  })
+  try {
+    await entry.run()
+  } finally {
+    await entry.dispose()
+  }
+  return modules
+}
+
+describe('stale-revision recovery', () => {
+  it('reloads the document that could not fetch its bundle, and renders the failure meanwhile', async () => {
+    const guard = guardStorage()
+    const reload = vi.fn()
+    const text = await bootStaleDocument({ sessionStorage: guard.storage, reload })
+    expect(reload).toHaveBeenCalledOnce()
+    // The attempt is recorded under the revision the document itself carries, so a repeat is bounded.
+    expect([...guard.entries.values()]).toEqual(['graph'])
+    expect(text).toContain('Failed to load plugins')
+  })
+
+  it('reports the same boot graph to the tab a second time instead of reloading again', async () => {
+    const guard = guardStorage()
+    await bootStaleDocument({ sessionStorage: guard.storage, reload: vi.fn() })
+    const again = vi.fn()
+    const text = await bootStaleDocument({ sessionStorage: guard.storage, reload: again })
+    expect(again).not.toHaveBeenCalled()
+    expect(text).toContain('Failed to load plugins')
+  })
+
+  it('reports the failure without reloading when the tab cannot store the guard', async () => {
+    const reload = vi.fn()
+    const text = await bootStaleDocument({
+      sessionStorage: {
+        getItem: () => { throw new Error('storage denied') },
+        setItem: () => {},
+        removeItem: () => {},
+      },
+      reload,
+    })
+    expect(reload).not.toHaveBeenCalled()
+    expect(text).toContain('Failed to load plugins')
+  })
+
+  it('clears the guard once a document activates its tree', async () => {
+    const guard = guardStorage()
+    await bootStaleDocument({ sessionStorage: guard.storage, reload: vi.fn() })
+    expect(guard.entries.size).toBe(1)
+    await bootMountedDocument({ sessionStorage: guard.storage })
+    expect(guard.entries.size).toBe(0)
+  })
+
+  it('keeps a boot that activates its tree working when the tab cannot store the guard', async () => {
+    await expect(bootMountedDocument({
+      sessionStorage: {
+        getItem: () => null,
+        setItem: () => {},
+        removeItem: () => { throw new Error('storage denied') },
+      },
+    })).resolves.toBeDefined()
+  })
+
+  it('does not reload for a bundle failure after the boot audit settled', async () => {
+    const guard = guardStorage()
+    const reload = vi.fn()
+    const modules = await bootMountedDocument({ sessionStorage: guard.storage, reload })
+    // An HMR replacement of a row whose rebuilt bundle the Host cannot serve is that row's failure, not the page's.
+    modules.invalidate('stale', 'stale-rev')
+    await expect(modules.prefetch('stale')).rejects.toThrow('could not load "stale"')
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('recovers through the document reload when the carrier supplies no replacement', async () => {
+    const guard = guardStorage()
+    // jsdom reports a document navigation as unimplemented, so the guard write is what an assertion can observe.
+    const text = await bootStaleDocument({ sessionStorage: guard.storage })
+    expect([...guard.entries.values()]).toEqual(['graph'])
+    expect(text).toContain('Failed to load plugins')
+  })
+})

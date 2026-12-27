@@ -27,11 +27,15 @@ kind: "package-reference"
 
 在 forge 注册表之后挂载提供方，并显式列出每个 GitHub Enterprise 主机。`hosts` 至少列出一个主机名，每个可带端口，并且可以在提供方运行期间修改：[forge 面板](../client-ui-forge/README.zh.md)在插件页上这一行的页面里绘制该列表，保存后的列表会替换已注册的提供方，无需重新挂载插件。列出 GitLab 提供方所服务主机的列表不会被注册：Loader 记录这次拒绝，之前的列表继续服务，直到重启；重启时后挂载的提供方加载失败。
 
-```yaml
-- name: '@deepseek-ai/dsh-experimental-forge'
-- name: '@deepseek-ai/dsh-experimental-forge-github'
-  config:
-    hosts: [github.com, ghe.example.com]
+```toml
+[[entry]]
+name = "@deepseek-ai/dsh-experimental-forge"
+
+[[entry]]
+name = "@deepseek-ai/dsh-experimental-forge-github"
+
+[entry.config]
+hosts = [ "github.com", "ghe.example.com" ]
 ```
 
 即使 Session 在其他执行环境中运行命令，提供方也以宿主进程的形式运行 `gh`。每个主机执行一次 `gh auth login --hostname <host>` 完成登录。子进程继承的宿主环境去掉了 `DSH_*` 变量以及名称包含 `KEY`、`PASSWORD`、`SECRET` 或 `TOKEN` 的变量，因此 `GH_TOKEN` 与 `GITHUB_TOKEN` 不会被转发，`gh` 使用自己的凭据存储。交互提示、更新提醒、分页器与颜色输出均被关闭。每个 GraphQL 请求都以 JSON 经标准输入交给 `gh api graphql --input -`，因此命令行参数里不含查询文档的换行：`gh` 不是 `.exe` 或 `.com` 文件时，Windows 通过 `cmd.exe` 启动它，而那里的参数不能含换行。`maxOutputBytes`、`maxReviewThreads`、`snapshotBatchSize`、`briefBatchSize`、`maxCommits`、`maxViewedFiles` 与 `maxViewerItems` 必须是正安全整数，`maxViewerItems` 最大为 100；只有 `timeoutMs` 受运行时定时器上限约束。`ghCommand`、`hosts`、`timeoutMs`、`maxOutputBytes`、`maxReviewThreads`、`snapshotBatchSize`、`briefBatchSize`、`maxCommits`、`maxViewedFiles` 与 `maxViewerItems` 见[配置目录](../../../docs/config-catalog.zh.md#deepseek-aidsh-experimental-forge-github)。

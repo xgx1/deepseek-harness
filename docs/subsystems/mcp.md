@@ -297,7 +297,31 @@ Scoped resource access plus three tools shared by configured MCP servers.
  * @returns the effect disposer for this exact registration.
  */
 register(server: string, provider: McpResourceProvider): () => void
+
+/**
+ * Hide servers from one scope's prompt section and resource requests.
+ * @param servers - configured server names to suppress.
+ * @param ctx - context whose scope hides the servers; its own scope by default.
+ * @returns the exact disposer lifting the suppression.
+ */
+suppress(servers: readonly string[], ctx: Context = this.ctx): () => void
+
+/**
+ * Server names a scope hides from its prompt section and resource requests.
+ * @param scope - viewing scope, or undefined for the global view.
+ * @returns the suppressed names in that scope.
+ */
+hidden(scope: ScopeKey | undefined): ReadonlySet<string>
+
+/**
+ * Registered server names a scope can reach.
+ * @param scope - viewing scope, or undefined for the global view.
+ * @returns the sorted registered names.
+ */
+servers(scope: ScopeKey | undefined): readonly string[]
 ```
+
+Types: [ScopeKey](scope.md)
 
 Source: [`packages/mcp/mcp-resources/src/index.ts`](../../packages/mcp/mcp-resources/src/index.ts)
 

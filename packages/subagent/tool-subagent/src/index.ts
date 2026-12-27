@@ -213,8 +213,8 @@ export function apply(ctx: Context, config: Config): void {
       guidance: {
         section: DELEGATION_SECTION,
         order: 'TOOL_SUBAGENT',
-        retirement: 'The subagent delegation tools are no longer available. Their instructions no longer apply.',
-        text: available => `Start independent delegations with ${available.map(name => `\`${name}\``).join(' or ')} together in one assistant message and continue useful work while they run. The concurrency limit of all the subagents is ${ctx.subagents.maxActiveSubagents}. When only waiting for their results remains, end your turn instead of sleeping or polling; the next result starts a new turn. Collect the subagent results required to complete the task before giving the user a final answer.\n\nBash, formatters, code generators, and scripts can overwrite concurrent edits without conflict detection; coordinate their changes explicitly. The agent integrating the work must review the final diff and run relevant tests.`,
+        retirement: 'subagent 委派工具已不再可用，它们的说明不再适用。',
+        text: available => `独立的委派用 ${available.map(name => `\`${name}\``).join(' 或 ')} 在同一条 assistant 消息里一起发起，它们运行时继续做有用的工作。所有 subagent 的并发上限是 ${ctx.subagents.maxActiveSubagents}。当只剩下等它们的结果时，结束本轮而不是睡眠或轮询；下一条结果会开启新一轮。给出用户最终答复前，先收集完成任务所需的 subagent 结果。\n\nbash、格式化器、代码生成器与脚本可能在没有冲突检测的情况下覆盖并发编辑；要显式协调它们的改动。集成这项工作的 agent 必须审查最终 diff 并跑相关测试。`,
       },
       description: wording.description
         + ' This tool starts an independently managed subagent and immediately returns its name. If you are still online when it finishes, the runtime automatically delivers its completion notice. The notice includes the final answer unless the child sent you a message just before finishing.'
@@ -380,8 +380,8 @@ export function apply(ctx: Context, config: Config): void {
       if (maxDepth === undefined) return ''
       const depth = delegationDepthOf(context.agent)
       if (depth < maxDepth) return ''
-      return `Delegation depth for \`${toolName}\`: current ${depth}, maximum ${maxDepth}, remaining levels 0.`
-        + ` Do not call \`${toolName}\` at this depth; carry out the work directly.`
+      return `\`${toolName}\` 的委派深度：当前 ${depth}，上限 ${maxDepth}，剩余层数 0。`
+        + `不要在此深度调用 \`${toolName}\`；请直接完成工作。`
     },
   })
 }

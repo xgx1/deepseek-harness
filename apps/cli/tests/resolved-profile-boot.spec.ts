@@ -142,7 +142,7 @@ describe('runProfile with an application-owned profile', () => {
         environment, profile: 'desktop', resolvedProfile: runtime,
         patchFiles: [relative(process.cwd(), overlay)], args: ['--port', '0', '--no-open'],
       })
-      expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function))
+      expect(installProxyFromEnvironment).toHaveBeenCalledWith(environment, expect.any(Function), { allowH2: false })
       const resolution = vi.mocked(createRuntimeResolution).mock.settledResults
         .find(result => result.type === 'fulfilled')?.value
       expect(resolution?.profileDir).toBe(home)

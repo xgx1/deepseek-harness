@@ -1178,7 +1178,13 @@ export class WorkspaceRegistry extends Service {
     for (const [id, record] of table.entries()) {
       if (!('path' in record)) continue
       const defaultEnvironmentId = this.environmentRecords.newId()
-      await this.environmentRecords.create(defaultEnvironmentId, record.path, { createdAt: record.createdAt, updatedAt: record.createdAt })
+      let path = record.path
+      try {
+        path = await realpathNormalize(path)
+      } catch {
+        // A stored path that no longer resolves keeps its recorded spelling.
+      }
+      await this.environmentRecords.create(defaultEnvironmentId, path, { createdAt: record.createdAt, updatedAt: record.createdAt })
       await table.put(id, {
         title: record.title,
         defaultEnvironmentId,

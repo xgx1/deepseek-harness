@@ -845,7 +845,7 @@ ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才�
     },
     "description": {
       "type": "string",
-      "description": "Clear, concise description of what this program does in active voice, 5-10 words (shown in the UI). Examples: \"Count TODO markers across packages\"; \"Read failing test and its fixture\"; \"Rename config key in every cordis.yml\"."
+      "description": "Optional clear, concise description of what this program does in active voice, 5-10 words (shown as the call label in the UI; when omitted the label falls back to the program's first line). Examples: \"Count TODO markers across packages\"; \"Read failing test and its fixture\"; \"Rename config key in every cordis.yml\"."
     },
     "timeoutMs": {
       "type": "number",
@@ -865,8 +865,7 @@ ask_user_question 默认保持原有阻塞行为；设置 `mode: timed` 后才�
     }
   },
   "required": [
-    "code",
-    "description"
+    "code"
   ]
 }
 ```
@@ -1445,11 +1444,11 @@ Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时�
     },
     "offset": {
       "type": "number",
-      "description": "1-based first line to return. Defaults to 1."
+      "description": "要返回的起始行，从 1 开始。默认为 1。"
     },
     "limit": {
       "type": "number",
-      "description": "Maximum number of lines to return. Defaults to 2000."
+      "description": "返回的最大行数。默认为 2000。"
     }
   },
   "required": [
@@ -1523,11 +1522,11 @@ Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时�
   "properties": {
     "pattern": {
       "type": "string",
-      "description": "Glob pattern to match file paths against (e.g. \"**/*.ts\", \"src/**/*.test.js\"). A pattern with no \"/\" matches the basename at any depth, so \"*\" and \"*.ts\" both search the whole tree; include a separator to anchor the depth."
+      "description": "用于匹配文件路径的 glob 模式（例如 \"**/*.ts\"、\"src/**/*.test.js\"）。不含 \"/\" 的模式匹配任意深度的文件名，因此 \"*\" 与 \"*.ts\" 都会搜索整棵树；写上分隔符可锚定层级。"
     },
     "path": {
       "type": "string",
-      "description": "Directory to search in. Defaults to the session workspace; a relative path resolves against it."
+      "description": "要搜索的目录。默认是会话工作区；相对路径基于它解析。"
     }
   },
   "required": [
@@ -1548,15 +1547,15 @@ Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时�
   "properties": {
     "pattern": {
       "type": "string",
-      "description": "Regular expression to search for (ripgrep syntax)."
+      "description": "要搜索的正则表达式（ripgrep 语法）。"
     },
     "path": {
       "type": "string",
-      "description": "File or directory to search. Defaults to the session workspace; a relative path resolves against it."
+      "description": "要搜索的文件或目录。默认是会话工作区；相对路径基于它解析。"
     },
     "include": {
       "type": "string",
-      "description": "One glob filter for which files to search (e.g. \"*.ts\", \"*.{js,jsx}\"). Not a list; negation is not supported."
+      "description": "一个 glob 过滤器，限定搜索哪些文件（例如 \"*.ts\"、\"*.{js,jsx}\"）。不是列表；不支持取反。"
     }
   },
   "required": [
@@ -2442,7 +2441,7 @@ lsp 工具将提供方选择和语言服务器子进程置于 ctx.lsp 之后，�
     },
     "name": {
       "type": "string",
-      "description": "Optional short name for the subagent, unique among the subagents you create: lower-case letters, digits, and hyphens, starting with a letter, at most 32 characters; lead is reserved for the root agent. Omitted names default to agent-1, agent-2, and so on."
+      "description": "可选的 subagent 短名，在你创建的 subagent 中唯一：小写字母、数字与连字符，以字母开头，最长 32 个字符；lead 留给 root agent。省略时默认为 agent-1、agent-2 等。"
     },
     "prompt": {
       "type": "string",
@@ -2567,11 +2566,11 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
   "properties": {
     "agent": {
       "type": "string",
-      "description": "The name of another agent in your subagent tree, as shown by list_agents."
+      "description": "你的 subagent 树中另一个 agent 的名字，由 list_agents 显示。"
     },
     "message": {
       "type": "string",
-      "description": "The message to deliver to the agent."
+      "description": "要投递给该 agent 的消息。"
     }
   },
   "required": [
@@ -2617,7 +2616,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
   "properties": {
     "job_id": {
       "type": "string",
-      "description": "Job id returned by the tool that started the background work."
+      "description": "启动该后台工作的工具返回的 job id。"
     },
     "reason": {
       "type": "string",
@@ -2655,7 +2654,7 @@ subagent_oar 工具在为外部提供方配置的别名之间选择。本目录�
   "properties": {
     "job_id": {
       "type": "string",
-      "description": "Job id returned by the tool that started the background work."
+      "description": "启动该后台工作的工具返回的 job id。"
     },
     "wait": {
       "type": "boolean",

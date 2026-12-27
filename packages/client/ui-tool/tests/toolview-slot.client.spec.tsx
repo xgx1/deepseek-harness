@@ -294,15 +294,20 @@ describe('keyed toolview hole through the real machinery', () => {
     await b.runtime.dispose()
   })
 
-  it('file-path clicks travel owner openFile → chat inject → the right Sidebar', async () => {
+  it('file-path clicks travel owner openFile → chat inject → the desktop first, and the Sidebar when it refuses', async () => {
     const b = await bench([toolResult(3, 'c1', 'read', '{"path":"src/a.ts"}')])
+    // The Host desktop answers for the path it owns; the Sidebar is the fallback
+    // for a Host without a desktop or a refused path.
+    b.open.mockResolvedValue({ ok: false } as never)
     const view = b.runtime.renderRoot()
     view.getByText('src/a.ts').click()
     await vi.waitFor(() => {
+      expect(b.open).toHaveBeenCalledWith({ path: '/w/src/a.ts' })
+    })
+    await vi.waitFor(() => {
       expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/src/a.ts')
     })
-    // Nothing on this path reaches the local machine any more.
-    expect(b.open).not.toHaveBeenCalled()
+
     await b.runtime.dispose()
   })
 

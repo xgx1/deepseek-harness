@@ -39,6 +39,8 @@ import type {
   ResolvedConfig,
 } from './types.ts'
 
+export type { PinnedSkillsSource } from './pinned-skills.ts'
+export { DEFAULT_PINNED_SKILLS_MAX_TOKENS } from './pinned-skills.ts'
 export type {
   BasicCompactionConfig,
   CompactionPolicyConfig,
@@ -125,6 +127,8 @@ const policySchemas = {
   }),
   maxPressureFailures: z.number().step(1).min(1),
   maxOverflowRetries: z.number().step(1).min(0),
+  pruneBeforeFullCompaction: z.boolean(),
+  pinnedSkillsMaxTokens: z.number().step(1).min(0),
 }
 
 const modelPolicy: z<ModelCompactPolicyConfig> = z.object({
@@ -165,7 +169,7 @@ export class BasicCompactionEngine extends CompactionEngine {
     super(ctx)
     this.config = resolveConfig(config)
     this.answeredRoute = this.ctx.sessionProjections.register(answeredRouteProjectionDefinition)
-    if (this.config.auto) this._registerAutomaticCompaction()
+    this._registerAutomaticCompaction()
   }
 
   /** Fail plugin activation when the answered-route projection cannot register. */
@@ -189,7 +193,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       )
     }
 
-    ctx.on('agent/pre-step', async (
+    if (this.config.auto) ctx.on('agent/pre-step', async (
       { agent, signal, modelSelection },
       next,
     ): Promise<PreStepDecision> => {
@@ -443,6 +447,16 @@ export class BasicCompactionEngine extends CompactionEngine {
     )
     if (measurement.totalTokens < spec.thresholdTokens) return null
 
+    // Only run in-place tool-result pruning before full compaction when explicitly opted in;
+    // mutating early tool results on skipped steps invalidates the Prefix KV Cache.
+    if (policy.pruneBeforeFullCompaction) {
+      const prune = this.ctx.get('toolResultPruner')
+      if (prune !== undefined) {
+        prune.pruneSession(agent.session)
+        measurement = meter.measure(agent.session, header)
+      }
+    }
+    if (measurement.totalTokens < spec.thresholdTokens) return null
     const range = selectCompactableRange(agent.session, measurement, spec.retainTokens, true)
     if (range === null) {
       if (!requireBelowThreshold) return null
@@ -464,6 +478,7 @@ export class BasicCompactionEngine extends CompactionEngine {
         checkpointLimitTokens: spec.thresholdTokens - (measurement.totalTokens - range.tokens),
         maxSummaryOmissions: spec.maxSummaryOmissions,
         toolResultLimits: spec.summaryToolResultLimits,
+        pinnedSkillsMaxTokens: spec.pinnedSkillsMaxTokens,
       },
       signal,
     )
@@ -588,7 +603,7 @@ export class BasicCompactionEngine extends CompactionEngine {
   /** Recent-dialogue settings and summary retry limits under the latest routed request's policy and context window. */
   private routedBudgets(session: Session): Pick<
     Parameters<typeof compactSurfaceRegion>[5],
-    'quoteTokens' | 'quoteBeforeSummary' | 'includeFailedToolCalls' | 'maxSummaryOmissions' | 'toolResultLimits'
+    'quoteTokens' | 'quoteBeforeSummary' | 'includeFailedToolCalls' | 'maxSummaryOmissions' | 'toolResultLimits' | 'pinnedSkillsMaxTokens'
   > {
     const target = routedTarget(session)
     const policy = target === undefined ? this.config : resolveTargetPolicy(this.config, target)
@@ -598,6 +613,7 @@ export class BasicCompactionEngine extends CompactionEngine {
       includeFailedToolCalls: policy.includeFailedToolCalls,
       maxSummaryOmissions: policy.maxSummaryOmissions,
       toolResultLimits: policy.summaryToolResultLimits,
+      pinnedSkillsMaxTokens: policy.pinnedSkillsMaxTokens,
     }
   }
 

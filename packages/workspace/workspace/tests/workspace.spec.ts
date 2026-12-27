@@ -302,6 +302,33 @@ describe('WorkspaceRegistry lifecycle and bootstrap', () => {
     expect(storedState(pool)).toEqual({ initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: [] })
   })
 
+  it('rewrites a stored symlink path to its canonical spelling while migrating its workspace', async () => {
+    const dir = await makeDir('legacy-path')
+    const alias = join(base, 'legacy-link')
+    await symlink(dir, alias)
+    const id = brandString<WorkspaceId>('legacy')
+    const pool = storedPool([[id, record(alias, ['kept'])]], { initialized: true, workspaceIds: [id] })
+    const result = await harness({ pool, sessions: [header('kept', alias, 100), header('fresh', dir, 200)] })
+
+    const workspace = result.registry.get(id)!
+    expect(mainFolder(result.registry, workspace)).toBe(dir)
+    expect(storedEnvironments(pool).get(workspace.defaultEnvironmentId)!.resources[0].path).toBe(dir)
+    expect(workspace.sessionIds).toEqual(['kept'])
+    await workspace.attachSession(brandString<SessionId>('fresh'))
+    expect(workspace.sessionIds).toEqual(['fresh', 'kept'])
+  })
+
+  it('keeps a stored path that no longer resolves in its recorded spelling', async () => {
+    const parent = await makeDir('legacy-missing-parent')
+    const missing = join(parent, 'gone')
+    const id = brandString<WorkspaceId>('missing-path')
+    const pool = storedPool([[id, record(missing, [])]], { initialized: true, workspaceIds: [id] })
+    const result = await harness({ pool })
+    const workspace = result.registry.get(id)!
+    expect(mainFolder(result.registry, workspace)).toBe(missing)
+    expect(storedEnvironments(pool).get(workspace.defaultEnvironmentId)!.resources[0].path).toBe(missing)
+  })
+
   it('finishes after a bootstrap record write fails and leaves no environment without a workspace', async () => {
     const firstDir = await makeDir('partial-first')
     const secondDir = await makeDir('partial-second')

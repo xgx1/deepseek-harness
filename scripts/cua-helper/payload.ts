@@ -135,7 +135,7 @@ export function verifyCuaHelperPayload(root: string, expected: ExpectedPayload):
 }
 
 /**
- * Stage verified native applications for the provider's ordinary pnpm pack command.
+ * Stage verified native applications for the provider's ordinary package-manager pack command.
  * @param root - Extracted helper artifact.
  * @param packageRoot - Provider package to receive native/bin.
  * @param expected - Target architectures and build identity required by the consumer.

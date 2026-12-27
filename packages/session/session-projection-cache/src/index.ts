@@ -183,6 +183,19 @@ export class SessionProjectionCache extends Service {
   }
 
   /**
+   * Return the identity-matching checkpoint rows for a cold Session identified by header and inherited cut.
+   * @param header - the Session's header, the only identity witness.
+   * @param inheritedEventCount - the inherited event cut bound into the record identity.
+   * @returns the record's rows, or `undefined` when no record exists or its identity differs.
+   */
+  checkpointRowsForIdentity(
+    header: SessionHeader,
+    inheritedEventCount: SessionLogOffset,
+  ): CheckpointRows | undefined {
+    return this.recordFor(header.id, identityOf(header, inheritedEventCount))?.rows
+  }
+
+  /**
    * Durably checkpoint one live session NOW (all mandatory points call
    * this; tests and carriers may too). The state cut is read from
    * `sessionData` at this boundary: one row per key with a `stateVersion`,

@@ -72,22 +72,22 @@
   en: 19e7df8d692b4375
   zh: 19e7df8d692b4375
 /tool-schema-catalog/deepseek-ai-dsh-experimental-browser-use-stagehand-native/stagehand-act:
-  en: c4b27bf62c534dcc
+  en: c2021ce52185f1a1
   zh: 70c53824ed57ac23
 /tool-schema-catalog/deepseek-ai-dsh-experimental-browser-use-stagehand-native/stagehand-extract:
-  en: ec7462ab99848155
+  en: b6e46d959f09c03f
   zh: 632fe0249040708e
 /tool-schema-catalog/deepseek-ai-dsh-experimental-browser-use-stagehand-native/stagehand-navigate:
-  en: ef97f063a037a006
+  en: 11f259fb82efca66
   zh: 27727ccc908e007f
 /tool-schema-catalog/deepseek-ai-dsh-experimental-browser-use-stagehand-native/stagehand-observe:
-  en: 2068f1baa0a59e1b
+  en: ab20555c9f8a6e33
   zh: 5743c7b33e2c5ccb
 /tool-schema-catalog/deepseek-ai-dsh-experimental-browser-use-stagehand-native/stagehand-screenshot:
-  en: 4910ab327694ee97
+  en: dac2a23b048a7cf9
   zh: 17e79e4366cb636d
 /tool-schema-catalog/deepseek-ai-dsh-experimental-browser-use-stagehand-native/stagehand-tabs:
-  en: 095b18f9376e073d
+  en: d8bfbac6de696cae
   zh: abd8785f8acaa555
 /tool-schema-catalog/deepseek-ai-dsh-tool-ask-user:
   en: e713a4a11a15d13c
@@ -99,7 +99,7 @@
   en: 5c0d4b605acf0afa
   zh: 5c0d4b605acf0afa
 /tool-schema-catalog/deepseek-ai-dsh-tool-registry-ptc/run-code:
-  en: ac19f281ea1d0b6d
+  en: 2f1c7a9cffe9e0f5
   zh: d46e926ab221b8b0
 /tool-schema-catalog/deepseek-ai-dsh-plan-mode:
   en: b500b530845e26a9
@@ -111,7 +111,7 @@
   en: 408ff0a5189bd7ec
   zh: 408ff0a5189bd7ec
 /tool-schema-catalog/deepseek-ai-dsh-tool-bash/bash:
-  en: e06cdcaf38406fcb
+  en: ab1122155a369e94
   zh: 491d708f0d55fce4
 /tool-schema-catalog/deepseek-ai-dsh-tool-document:
   en: aa478f8af83beda6
@@ -135,7 +135,7 @@
   en: b222fc05f3f8ee4a
   zh: b222fc05f3f8ee4a
 /tool-schema-catalog/deepseek-ai-dsh-tool-pwsh/pwsh:
-  en: 00489572a7e8cb3e
+  en: d330df14c0e7ad7b
   zh: c0ecb3909392ee89
 /tool-schema-catalog/deepseek-ai-dsh-tool-cordis:
   en: 76c7c62f9029b6f5
@@ -315,10 +315,10 @@
   en: a622b15cc2598d51
   zh: ece4b2af6a11c49c
 /tool-schema-catalog/deepseek-ai-dsh-tool-subagent-control/list-agents:
-  en: c2a47635c43913a4
+  en: 2051b38e60edb18f
   zh: 39880ac5f8dbf032
 /tool-schema-catalog/deepseek-ai-dsh-tool-subagent-control/send-message:
-  en: b53326fedeab850d
+  en: b0015f73d112d504
   zh: ecb75b6ce31da009
 /tool-schema-catalog/deepseek-ai-dsh-tool-subagent-control/wait-agent:
   en: 4b95d11b610d34ca

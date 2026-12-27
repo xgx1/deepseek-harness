@@ -1,6 +1,7 @@
 /**
  * Mounts the Web frontend and announces its entry URL. A configured publicUrl replaces the bind address in
- * announcements. Warn on non-loopback HTTP exposure.
+ * announcements. Warn on non-loopback HTTP exposure. The bundle patch (`cordis.patch.toml`) is declared by the
+ * manifest's `dsh.bundle.patch` field.
  * @see [Listening, trust, and public deployments](../README.md#listening-trust-and-public-deployments)
  * @module @deepseek-ai/dsh-web-app
  */

@@ -47,7 +47,8 @@ export interface CompactionPolicyConfig {
   summarizationModel?: string
   /**
    * Provider generation cap for summarization. Defaults to a configured `headroomTokens`,
-   * otherwise `65536`; an explicit cap must be positive.
+   * otherwise `65536`; an explicit cap must be positive. Each call clamps it to the routed
+   * model's residual capacity.
    */
   maxTokens?: number
   /**
@@ -74,6 +75,17 @@ export interface CompactionPolicyConfig {
   maxPressureFailures?: number
   /** Maximum retries after canonical context overflow; `0` disables recovery. Defaults to `1`. */
   maxOverflowRetries?: number
+  /**
+   * Run in-place model-free tool-result pruning on the live surface before full summarization.
+   * Defaults to `false` to preserve Prefix KV Cache; long tool results are still shortened inside
+   * the summarization request payload without mutating the surface.
+   */
+  pruneBeforeFullCompaction?: boolean
+  /**
+   * Soft token cap for the Layer 1 `pinned-skills` persistent prefix node before LRU eviction.
+   * Non-negative integer; defaults to `120000`.
+   */
+  pinnedSkillsMaxTokens?: number
 }
 
 /** Character budgets for one tool argument string or result, counted in Unicode code points. */
@@ -98,7 +110,10 @@ export interface ModelCompactPolicyConfig extends CompactionPolicyConfig {
 export interface BasicCompactionConfig extends CompactionPolicyConfig {
   /** Exact provider/model overrides; duplicate targets fail plugin load. */
   modelPolicies?: ModelCompactPolicyConfig[]
-  /** Enable automatic step-boundary pressure and overflow-recovery listeners. Defaults to `true`. */
+  /**
+   * Enable the automatic step-boundary pressure listener. Defaults to `true`.
+   * Overflow recovery is registered regardless; `maxOverflowRetries: 0` turns it off.
+   */
   auto?: boolean
 }
 
@@ -124,6 +139,8 @@ interface ResolvedPolicyFields {
   readonly summaryToolResultLimits: ToolResultLimits
   readonly maxPressureFailures: number
   readonly maxOverflowRetries: number
+  readonly pruneBeforeFullCompaction: boolean
+  readonly pinnedSkillsMaxTokens: number
 }
 
 /** Validated immutable config whose target-specific defaults remain unresolved. */

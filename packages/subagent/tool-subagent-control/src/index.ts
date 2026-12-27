@@ -45,18 +45,18 @@ export function apply(ctx: Context, config: Config = {}): void {
     name: 'send_message',
     host: 'independent',
     description:
-      'Send a message to an agent. A working agent receives it at its next step; an idle agent starts a new turn with it. '
-      + 'Returns delivery confirmation.',
+      '给一个 agent 发消息。工作中的 agent 会在下一步收到它；空闲的 agent 会用它开启新一轮。'
+      + '返回投递确认。',
     parameters: {
       agent: {
         type: 'string',
         required: true,
-        description: 'The name of another agent in your subagent tree, as shown by list_agents.',
+        description: '你的 subagent 树中另一个 agent 的名字，由 list_agents 显示。',
       },
       message: {
         type: 'string',
         required: true,
-        description: 'The message to deliver to the agent.',
+        description: '要投递给该 agent 的消息。',
       },
     },
     output: {
@@ -94,17 +94,17 @@ export function apply(ctx: Context, config: Config = {}): void {
       try {
         const names = ctx.subagents.namesOf(agent)
         let identity = names.parent === undefined
-          ? `You are the root agent. Your name is ${JSON.stringify(names.self)}.`
-          : `You are a subagent delegated by agent ${JSON.stringify(names.parent)}.\n`
-            + `Your name is ${JSON.stringify(names.self)}.\n`
-            + `The root agent of your collaboration tree is ${JSON.stringify(ROOT_AGENT_NAME)}.`
-        const guidance = ['To message other agents, use send_message({ agent: "<agent-name>", message: "..." }).']
+          ? `你是 root agent。你的名字是 ${JSON.stringify(names.self)}。`
+          : `你是由 agent ${JSON.stringify(names.parent)} 委派的 subagent。\n`
+            + `你的名字是 ${JSON.stringify(names.self)}。\n`
+            + `你所在协作树的 root agent 是 ${JSON.stringify(ROOT_AGENT_NAME)}。`
+        const guidance = ['要给其它 agent 发消息，请使用 send_message({ agent: "<agent-name>", message: "..." })。']
         // Team mode coordinates results through shared tasks, so only plain delegation asks for a report.
         if (names.parent !== undefined && ctx.get('agentTeams')?.isEnabled(agent) !== true) {
-          guidance.push('When you finish, use send_message to send a self-contained result to the agent that delegated you. '
-            + 'Message any agent as soon as a finding changes what it should do next; sending a message does not end your turn.')
+          guidance.push('完成时，用 send_message 把一份自包含的结果发给委派你的 agent。'
+            + '一旦某个发现会改变任何 agent 接下来该做的事，就立刻给它发消息；发消息不会结束你这一轮。')
         }
-        guidance.push('Use list_agents({}) to find your collaborator agents and their names.')
+        guidance.push('要找到你的协作 agent 及其名字，请使用 list_agents({})。')
         identity += '\n\n' + guidance.join('\n')
         return identity
       } catch (error: unknown) {
@@ -112,8 +112,8 @@ export function apply(ctx: Context, config: Config = {}): void {
           && 'name' in error && error.name === 'SubagentError'
           && 'code' in error && error.code === 'UNAUTHORIZED'
         if (!rootUnavailable) throw error
-        return `Your agent id is ${JSON.stringify(agent.id)}. Your subagent tree root is unavailable. `
-          + 'Continue independent work; subagent discovery and messaging require an active root.'
+        return `你的 agent id 是 ${JSON.stringify(agent.id)}。你的 subagent 树根当前不可用。`
+          + '继续独立工作；subagent 的发现与消息发送需要一个活跃的根。'
       }
     },
   })

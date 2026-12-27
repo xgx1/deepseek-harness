@@ -83,7 +83,7 @@ interface BenchOptions {
   }
   draft?: string
   running?: boolean
-  retryableFailure?: SessionSeq
+  continuation?: SessionSeq
   subagent?: Exclude<SessionSnapshot['subagent'], null>
   disabled?: boolean
   inert?: boolean
@@ -214,7 +214,7 @@ function bench(over?: BenchOptions) {
       selector(key === 'plan'
         ? over?.plan
         : key === 'goal' ? over?.goal
-          : key === 'conversationContinuation' ? over?.retryableFailure
+          : key === 'conversationContinuation' ? over?.continuation
             : key === 'inbox' ? { 'next-turn': over?.queue ?? [], 'next-step': over?.nextStep ?? [] }
               : key === 'imageLimits' ? over?.imageLimits
                 : key === 'contextPressure' ? over?.contextPressure : undefined)),
@@ -275,7 +275,7 @@ function bench(over?: BenchOptions) {
     && (over?.queue?.length ?? 0) > 0 && !(over?.deniedEndpoints ?? []).includes('session/resumeQueue')
   const labelWithoutResume = primaryStops
     ? '停止生成'
-    : over?.retryableFailure !== undefined && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
+    : over?.continuation !== undefined && !sendableDraft && over.running !== true && over.subagent === undefined && !composerLocked
       && !(over.nextStep ?? []).some(message => message.source.kind === 'user')
       ? '继续生成'
       : over?.running === true && steeringAvailable && !composerLocked && plainMessageDraft
@@ -293,8 +293,8 @@ function bench(over?: BenchOptions) {
   }
 }
 
-it('offers the play action only for an empty, idle composer with an eligible failure', async () => {
-  const b = bench({ retryableFailure: 2 as SessionSeq })
+it('offers the play action only for an empty, idle composer with a continuation', async () => {
+  const b = bench({ continuation: 2 as SessionSeq })
   expect(b.button.disabled).toBe(false)
   expect(b.button.querySelector('svg')).not.toBeNull()
   fireEvent.click(b.button)
@@ -313,7 +313,7 @@ it.each([
   { blocked: { reason: 'Select a model' } }, { subagent: CONTINUABLE_CHILD }, { deniedEndpoints: ['session/prompt'] },
   { nextStep: [row('new instruction')] },
 ])('keeps the continue action unavailable with %j', (options) => {
-  const b = bench({ ...options, retryableFailure: 2 as SessionSeq })
+  const b = bench({ ...options, continuation: 2 as SessionSeq })
   expect(b.view.queryByRole('button', { name: '继续生成' })).toBeNull()
 })
 

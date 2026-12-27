@@ -247,8 +247,13 @@ const REPLAY_PROVIDERS = [{
  * not a product state.
  */
 class RouteOnlyAdapter extends LlmAdapter {
-  constructor(private readonly providers: typeof REPLAY_PROVIDERS) {
+  private readonly providers: typeof REPLAY_PROVIDERS
+
+
+  constructor(providers: typeof REPLAY_PROVIDERS) {
     super()
+    this.providers = providers
+
   }
 
   override providerInfo(provider: string): LlmProviderInfo {
@@ -1239,8 +1244,8 @@ export function normalizeWebSessionVolatiles(log: string, workspaceCwd?: string,
       let normalized = value
         .replace(/Anonymous user: [0-9a-f-]{36}(?=\.$)/gi, 'Anonymous user: {{anonymousUserId}}')
         // The checkout path and listener port differ per machine and run.
-        .replace(/Current DeepSeek Harness implementation checkout: "(?:[^"\\]|\\.)*"\./g, 'Current DeepSeek Harness implementation checkout: "{{sourceRoot}}".')
-        .replace(/Current DeepSeek Harness Web GUI URL: "(?:[^"\\]|\\.)*"\./g, 'Current DeepSeek Harness Web GUI URL: "{{webUrl}}".')
+        .replace(/当前 DeepSeek Harness 实现检出目录："(?:[^"\\]|\\.)*"。/g, '当前 DeepSeek Harness 实现检出目录："{{sourceRoot}}"。')
+        .replace(/当前 DeepSeek Harness Web GUI URL："(?:[^"\\]|\\.)*"。/g, '当前 DeepSeek Harness Web GUI URL："{{webUrl}}"。')
       for (const cwd of cwdSpellings) normalized = replaceWebCwd(normalized, cwd)
       return normalized
     })) as { type?: unknown; data?: { endpoint?: unknown } }

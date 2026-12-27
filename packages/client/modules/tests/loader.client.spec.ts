@@ -90,6 +90,8 @@ function bench(
     /** The `provides` field of a package's entry registration, by package id. */
     provides?: Record<string, NonNullable<ClientBundleRegistration['provides']>>
     resolveAsset?: (reference: string) => string
+    /** Observer of scripts the transport rejects, in the order the failures occur. */
+    onBundleUnavailable?: (url: string) => void
   } = {},
 ): Bench {
   const fetched: string[] = []
@@ -163,6 +165,7 @@ function bench(
     staticModules: opts.seed ?? [],
     ...(opts.defaultTransport === true ? {} : { loadBundle }),
     ...(opts.resolveAsset === undefined ? {} : { resolveAsset: opts.resolveAsset }),
+    ...(opts.onBundleUnavailable === undefined ? {} : { onBundleUnavailable: opts.onBundleUnavailable }),
   })
   return { loader, target, fetched, gates }
 }
@@ -548,6 +551,42 @@ describe('bundle arrival recovery', () => {
     await expect(b.loader.import('a', '', {})).rejects.toThrow('could not load "a"')
     expect(await b.loader.import('a', '', {})).toEqual({ a: 1 })
     expect(b.fetched).toEqual([APPLICATION_URL, reloadUrl, reloadUrl, reloadUrl])
+  })
+})
+
+describe('bundle unavailability reports', () => {
+  it('reports every attempt of a script the Host could not serve, and nothing for a script that loads', async () => {
+    const unavailable: string[] = []
+    const b = bench([row('a')], { a: () => ({ a: 1 }) }, {
+      transportFailures: { [APPLICATION_URL]: 2 },
+      onBundleUnavailable: (url) => { unavailable.push(url) },
+    })
+    expect(await b.loader.import('a', '', {})).toEqual({ a: 1 })
+    // The retry and the fallback are separate requests: the batch is reported twice, its successful fallback never.
+    expect(unavailable).toEqual([APPLICATION_URL, APPLICATION_URL])
+  })
+
+  it('reports a package-local chunk the Host could not serve', async () => {
+    const unavailable: string[] = []
+    const chunkUrl = chunkReference('a', 'client.details.js')
+    const b = bench([row('a')], { a: require => ({ load: async () => require.async('./client.details.js') }) }, {
+      chunks: { 'a/client.details.js': () => ({ ok: true }) },
+      transportFailures: { [chunkUrl]: 1 },
+      onBundleUnavailable: (url) => { unavailable.push(url) },
+    })
+    const module = await b.loader.import('a', '', {}) as { load: () => Promise<unknown> }
+    // A chunk has no fallback URL: the failed transport is the request's own failure, reported once.
+    await expect(module.load()).rejects.toThrow(`bundle script ${chunkUrl} failed to load`)
+    expect(unavailable).toEqual([chunkUrl])
+  })
+
+  it('keeps the transport failure when the observer throws', async () => {
+    const b = bench([row('a')], { a: () => ({ a: 1 }) }, {
+      transportFailures: { [APPLICATION_URL]: 2 },
+      onBundleUnavailable: () => { throw new Error('recovery failed') },
+    })
+    expect(await b.loader.import('a', '', {})).toEqual({ a: 1 })
+    expect(b.loader.importError('a')).toBeUndefined()
   })
 })
 

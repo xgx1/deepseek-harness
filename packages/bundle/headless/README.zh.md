@@ -61,13 +61,18 @@ DeepSeek Search 与 Fetch API [跟随会话的 DeepSeek 凭据](../../web/web-de
 
 要恢复存储认证，请把以下行加入 `$DSH_HOME/profiles/headless/cordis.patch.yml` 或 `--patch` 覆盖文件：
 
-```yaml
-- id: credentials
-  disabled: false
-- id: authorization
-  disabled: false
-- id: deepseek-account
-  disabled: false
+```toml
+[[entry]]
+id = "credentials"
+disabled = false
+
+[[entry]]
+id = "authorization"
+disabled = false
+
+[[entry]]
+id = "deepseek-account"
+disabled = false
 ```
 
 恢复后，存储仍按[已保存凭据优先于环境后备](../../credentials/credentials-local/README.zh.md)解析。Web、SDK 和 ACP profile 保留这一默认顺序。headless 的会话、settings 和工具行为不变；这种 profile 配置选择不构成文件系统访问边界。
@@ -142,7 +147,7 @@ patch 叠加在 `dsh-base` 之上：继承投影缓存与共享 PTC 运行时，
 | [`src/index.ts`](src/index.ts) | `headless-runner` 插件：运行流程、Session 解析、输出约定、退出映射 |
 | [`src/startup.ts`](src/startup.ts) | `headless-startup` 提供方：任务输入、Session 标识、权限选项与输出选择 |
 | [`src/json-stream.ts`](src/json-stream.ts) | `--json` 投影：事件词汇、提交点发射、字符串限长 |
-| [`cordis.patch.yml`](cordis.patch.yml) | 叠加在 `dsh-base` 之上的一次性 patch |
+| [`cordis.patch.yml`](cordis.patch.toml) | 叠加在 `dsh-base` 之上的一次性 patch |
 | [`tests/headless.spec.ts`](tests/headless.spec.ts) | 运行流程、汇总、flush、Session 沿用与退出映射 |
 | [`tests/json-stream.spec.ts`](tests/json-stream.spec.ts) | 投影顺序、提交点发射、限长与释放 |
 | [`tests/startup.spec.ts`](tests/startup.spec.ts) | 在真实 Loader 树上的命令行解析 |

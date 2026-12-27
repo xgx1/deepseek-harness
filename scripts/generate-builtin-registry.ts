@@ -55,9 +55,9 @@ for (const profileName of Object.keys(PROFILE_TEMPLATES)) {
 const presetsDir = join(root, 'packages', 'bundle', 'web-app', 'presets')
 if (existsSync(presetsDir)) {
   for (const entry of readdirSync(presetsDir)) {
-    if (entry.endsWith('.patch.yml')) {
+    if (entry.endsWith('.patch.yml') || entry.endsWith('.patch.toml')) {
       const text = readFileSync(join(presetsDir, entry), 'utf8')
-      const regex = /name:\s*['"]?(@deepseek-ai\/[^\s'"]+|cordis-plugin-[^\s'"]+)['"]?/g
+      const regex = /name\s*[:=]\s*['"]?(@deepseek-ai\/[^\s'"]+|cordis-plugin-[^\s'"]+)['"]?/g
       let match: RegExpExecArray | null
       while ((match = regex.exec(text)) !== null) {
         allPlugins.add(match[1])

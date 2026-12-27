@@ -4103,7 +4103,9 @@ function createFixtureWorld(options: FixtureOptions): FixtureWorld {
           })
         }
         case 'desktopFiles/open': {
-          return sessionOk({ opened: true as const })
+          // Owner-only 写端点（endpoint-classification.ts）：reader 调用会被 remote access
+          // 拒绝，客户端据此回落到产品内 Sidebar 的文件标签。夹具按生产分级应答，不应越权放行。
+          return Promise.resolve({ ok: false, error: { code: 'access-denied', message: 'remote access: desktopFiles/open: access denied (liveshare/read-only)', details: { endpoint: 'desktopFiles/open' } } })
         }
         case 'desktopFiles/canOpen': return Promise.resolve({ ok: true, value: true })
         case 'models/catalog': return Promise.resolve({

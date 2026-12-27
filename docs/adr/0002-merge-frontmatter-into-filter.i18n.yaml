@@ -1,0 +1,13 @@
+# Bilingual-pair consistency record for 0002-merge-frontmatter-into-filter.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/adr/0002-merge-frontmatter-into-filter.md
+/merge-skill-frontmatter-deny-into-the-filter-engine:
+  en: 8f857c78355efba4
+  zh: 123679c2dbec4892
+/merge-skill-frontmatter-deny-into-the-filter-engine/considered-options:
+  en: 02470d3f4c8178c2
+  zh: 76ec4b295dae206a
+/merge-skill-frontmatter-deny-into-the-filter-engine/consequences:
+  en: 67602835d9470dc9
+  zh: facedffae171a009

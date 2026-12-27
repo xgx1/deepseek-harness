@@ -39,6 +39,7 @@ import { commitSurfaceTokens, planSurfaceTokens } from './surface-fold.ts'
 import type { MeterSurfaceNode } from './surface-fold.ts'
 import { priceSurface } from './route-pricing.ts'
 
+export { estimateRequest } from './estimate.ts'
 export type * from './types.ts'
 
 /** Rebuildable positional prices, excluded from projection checkpoints. */

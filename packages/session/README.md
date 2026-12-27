@@ -39,6 +39,7 @@ The group covers durable storage (Session data service, persistence seam, backen
 | [`session-persistence/`](session-persistence/README.md) | Defines the durable session-storage service and the shared write coordination every backend composes | `ctx.sessionPersistence` |
 | [`session-persistence-jsonl/`](session-persistence-jsonl/README.md) | Shipped backend: immutable canonical generation filenames per Session with exclusive successor publication, optionally Zstandard-compressed | registers on `ctx.sessionPersistence` |
 | [`session-persistence-sqlite/`](session-persistence-sqlite/README.md) | SQLite backend: stores one row per Session event with SQL queries, legacy JSONL import, and concurrent reader/writer coordination | registers on `ctx.sessionPersistence` |
+| [`session-persistence-turso/`](session-persistence-turso/README.md) | Turso backend: stores one uncompressed row per Session event in a Turso database for deployments that keep Session data in one database | registers on `ctx.sessionPersistence` |
 | [`session-checkpoint-policy/`](session-checkpoint-policy/README.md) | Makes model requests, top-level tool side effects, and completed steps durable before the next action | wraps `ctx.llm` and `ctx.tools` |
 | [`session-log-deepseek/`](session-log-deepseek/README.md) | Uploads the incremental canonical log as optional official DeepSeek request metadata | contributes `dsh_session_log` |
 
@@ -73,6 +74,12 @@ The group covers durable storage (Session data service, persistence seam, backen
 |---|---|---|
 | [`session-telemetry/`](session-telemetry/README.md) | Captures session activity and hands records to a configured reporting backend | `ctx.sessionTelemetry` |
 | [`session-telemetry-otel/`](session-telemetry-otel/README.md) | Delivers telemetry through OpenTelemetry logs in `FEEDBACK_ONLY` or `DISABLED` mode | registers on `ctx.sessionTelemetry` |
+
+### Management
+
+| Package | Role | ctx key |
+|---|---|---|
+| [`session-manager/`](session-manager/README.md) | Opt-in management preset and durable routing between one manager conversation and the ordinary work conversations it created or a human adopted | none — owns the `session_manager` storage domain |
 
 Only one title provider may register at a time; without one, the title service keeps its deterministic fallback. The subsystem pages below are the backend-neutral references for each family.
 

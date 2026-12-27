@@ -14,7 +14,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client'
 import type {} from '@deepseek-ai/dsh-client-input-trigger/client'
 // The `file` entry of `SidebarRightResourceParamsMap`, which types `{ params: { line } }` below.
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
-import { fileAddressFor } from '@deepseek-ai/dsh-util-workspace-path'
+import { classifyFileType } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { fileAddressFor, resolveWorkspacePath } from '@deepseek-ai/dsh-util-workspace-path'
 // Type-only service and declaration merges used by the apply world.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
@@ -52,6 +53,10 @@ import { PerformanceUsagePolicy } from './performance-usage.ts'
 import { useTurnDataValue } from './chat/use-turn-data.ts'
 import { bindDisclosure } from './chat/use-disclosure.ts'
 import { useFlowHidden, useMotionHidden } from './chat/flow-motion.ts'
+
+/** Local pstool doc service (systemd mdview.service, port 10011): renders markdown as HTML. */
+const DOC_VIEW_ORIGIN = 'http://127.0.0.1:10011'
+const MARKDOWN_FILE = /\.(?:md|markdown)$/i
 
 /** Bind group and header visibility to the viewport of one flow render. */
 export const CHAT_FLOW_INJECT: ChatFlowInjected = {
@@ -276,16 +281,50 @@ export function apply(ctx: Context): void {
           fileDrag: ctx.fileDrag.actions,
           hooks: { presentation, interactionIds: ctx.uiConversation.interactions },
           dispatchInteraction: gesture => ctx.uiConversation.interactions.dispatch(sessionId, gesture),
-          // Resolve relative paths against the Session directory at click time. The absolute address
-          // keeps the tab stable after directory changes. Pass line numbers separately so navigation
-          // reuses the tab.
+          // Files open in the right Sidebar, not in a desktop application: the
+          // content stays in the product, beside the conversation that produced
+          // it. An absolute path names its file wherever the Session works. A
+          // relative path resolves from the Session's directory at click time,
+          // so one written before a directory move follows the move. The
+          // address, `dsh-resource://file/session/<id>/<absolute path>`,
+          // carries the resolved path: the opened tab keeps its file across
+          // later moves. Which tab type claims the address is the Sidebar's
+          // decision, not this call site's.
+          // A line travels as a navigation parameter, not as part of the
+          // address: the file is one piece of content whether it is opened at
+          // its top or at line 400, so the same tab is revealed and told where
+          // to land.
+          // A path gesture asks the Host desktop for its default application:
+          // the file belongs to the machine the workspace lives on. The right
+          // Sidebar stays the fallback, for a Host with no desktop or for a
+          // path the Host refuses, and it keeps carrying the line parameter an
+          // external application cannot use.
           openFile: async (path, options) => {
             const host = sessionExecutionHost(ctx, sessionId)
             const directory = host?.cwd ?? session.workingDirectory()
-            const url = fileAddressFor(sessionId, directory, path, host?.id)
+            const resolved = resolveWorkspacePath(directory, path)
+            if (MARKDOWN_FILE.test(resolved)) {
+              // Markdown opens in the local rendered-doc service, in a new tab.
+              window.open(`${DOC_VIEW_ORIGIN}/f?p=${encodeURIComponent(resolved)}`, '_blank', 'noopener,noreferrer')
+              return
+            }
+            if (classifyFileType(resolved) === 'pdf') {
+              // PDF links stay in the right Sidebar PDF preview instead of the
+              // Host default handler, which can switch to an existing browser
+              // window or tab outside this conversation.
+              const url = fileAddressFor(sessionId, directory, resolved, host?.id)
+              if (options?.line === undefined) ctx.sidebarRight.openResource(url)
+              else ctx.sidebarRight.openResource(url, { params: { line: options.line } })
+              return
+            }
+            const desktopFiles = ctx.get('remote.desktopFiles') as Context['remote']['desktopFiles'] | undefined
+            const opened = await desktopFiles
+              ?.open({ path: resolved })
+              .catch(() => undefined)
+            if (opened?.ok === true) return
+            const url = fileAddressFor(sessionId, directory, resolved, host?.id)
             if (options?.line === undefined) ctx.sidebarRight.openResource(url)
             else ctx.sidebarRight.openResource(url, { params: { line: options.line } })
-            await Promise.resolve()
           },
           resolveFilePath: sessionFilePath(ctx, sessionId),
           openExternalLink: (url) => {

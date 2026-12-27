@@ -24,7 +24,7 @@ This affects tests and tools that run these packages' code in Node or read the m
 
 1. Name these packages through `<package>/client`, for example `import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'` and `declare module '@deepseek-ai/dsh-client-ui-slots/client'`. Existing package-root imports and augmentations keep compiling and loading in the browser.
 2. Tests that run browser code in Node import these packages' values from `<package>/client` and resolve it to `src/client/index.ts`, as the repository's tsconfig paths do, or alias the exact package root to `<package>/client`.
-3. A custom `cordis.yml` that replaces the bundled Web client composition adds these rows before `ui-renderer`, as [`packages/bundle/web-app/cordis.patch.yml`](../../../../packages/bundle/web-app/cordis.patch.yml) does:
+3. A custom `cordis.yml` that replaces the bundled Web client composition adds these rows before `ui-renderer`, as [`packages/bundle/web-app/cordis.patch.toml`](../../../../packages/bundle/web-app/cordis.patch.toml) does:
 
    ```yaml
    - id: ui-slots

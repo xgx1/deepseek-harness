@@ -1,0 +1,29 @@
+# The automation-only ACP application over dsh-base. Stdout belongs to ACP.
+
+[[entry]]
+id = "system-prompt"
+
+[entry.config]
+personaPrefix = "You are a coding agent powered by the {{model}} model."
+
+[[entry]]
+id = "session-title-llm"
+disabled = true
+
+[[entry]]
+[[entry.insert]]
+id = "acp-app-startup"
+name = "@deepseek-ai/dsh-acp-app"
+
+[[entry.insert]]
+id = "acp"
+name = "@deepseek-ai/dsh-acp"
+inject = [ "acpAppStartup" ]
+
+[entry.insert.config]
+provider = "deepseek-official"
+model = "deepseek-v4-flash"
+
+[[entry]]
+id = "hmr"
+disabled = true

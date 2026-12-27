@@ -14,7 +14,7 @@ Direct registration supersedes only the `mode` setting in the [PTC decision](../
 
 A preset that overrides its inherited root names the registry plugin directly. The [preset registry](../../../../packages/preset/agent-preset-registry/README.md) checks the dependencies of that row. A PTC row stays pending without its runtime. The preset rejects activation until the host supplies the service. A later activation uses the same preset definition.
 
-The [base bundle](../../../../packages/bundle/base/cordis.patch.yml) enables only the native root by default. Presets can select different roots in one process. The [tools service](../../../../packages/core/tools/README.md#compose-registries) permits one live root per scope. This preserves [one invocation form per agent](./2026-10-05-native-or-ptc-presentation.md) and the [TypeScript requirement for PTC](./2026-11-12-typescript-only-ptc.md).
+The [base bundle](../../../../packages/bundle/base/cordis.patch.toml) enables only the native root by default. Presets can select different roots in one process. The [tools service](../../../../packages/core/tools/README.md#compose-registries) permits one live root per scope. This preserves [one invocation form per agent](./2026-10-05-native-or-ptc-presentation.md) and the [TypeScript requirement for PTC](./2026-11-12-typescript-only-ptc.md).
 
 ## Alternatives considered
 

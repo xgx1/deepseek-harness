@@ -57,7 +57,7 @@ it.each([
   await ctx.plugin(Loader).await()
   ctx.loader.builtins.telemetry = Telemetry
   ctx.loader.builtins.analytics = Analytics
-  const rows = loadOverlayPatches('analytics', fileURLToPath(new URL('../cordis.patch.yml', import.meta.url)))
+  const rows = loadOverlayPatches('analytics', fileURLToPath(new URL('../cordis.patch.toml', import.meta.url)))
     .flatMap(patch => patch.insert ?? []).filter(row => row.id === 'desktop-product-telemetry' || row.id === 'product-analytics')
   const { name, dir, patchPath } = ctx.profileContext
   const patches = readProfilePatches('analytics', ctx.profileContext, {

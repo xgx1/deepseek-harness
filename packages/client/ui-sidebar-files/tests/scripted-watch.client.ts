@@ -16,11 +16,16 @@ export class DirectoryWatch implements AsyncIterable<Event> {
   private readonly queue: Frame[] = []
   private wake: (() => void) | undefined
   private releaseGate: PromiseWithResolvers<undefined> | undefined
-
+  readonly sessionId: SessionId
   readonly path: string
+  readonly signal: AbortSignal
+  readonly location: WorkspaceLocation
 
-  constructor(readonly sessionId: SessionId, readonly location: WorkspaceLocation, readonly signal: AbortSignal) {
+  constructor(sessionId: SessionId, location: WorkspaceLocation, signal: AbortSignal) {
+    this.sessionId = sessionId
+    this.location = location
     this.path = location.path
+    this.signal = signal
     this.lifetime = AbortSignal.any([signal, this.controller.signal])
   }
 

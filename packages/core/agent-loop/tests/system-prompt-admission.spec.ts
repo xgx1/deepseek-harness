@@ -415,7 +415,7 @@ describe('prepared-route prompt admission', () => {
       .toHaveLength(retainLatest ? 3 : 2)
   })
 
-  it.each(['pre-step', 'request'] as const)('rebuilds from the captured sections after compaction during %s', async (stage) => {
+  it.each(['pre-step', 'request'] as const)('keeps incremental system instructions when compaction leaves the system head intact during %s', async (stage) => {
     const h = await harness()
     await send(h.agent, 'first')
     h.setPrompt('captured before compaction')
@@ -430,14 +430,21 @@ describe('prepared-route prompt admission', () => {
       ? h.ctx.on('agent/pre-step', (_payload, next) => { rebuild(); return next() })
       : h.ctx.on('agent/request', (_payload, next) => { rebuild(); return next() })
     await send(h.agent, 'compact before admission')
-    expectPlain(h.capable.requests[1]!, 'captured before compaction')
+    expect(systemTexts(h.capable.requests[1]!)).toEqual([
+      [{ type: 'text', text: 'prompt one' }], [{ type: 'text', text: 'captured before compaction' }],
+    ])
+    const firstConverted = toPiContext(h.capable.requests[1]!)
+    expect(firstConverted.messages.filter(message => message.role === 'user').map(message => message.content))
+      .not.toContain('prompt one')
     expect(assemblies).toBe(1)
     expect(h.agent.session.snapshotEvents().filter(event => event.type === 'system/message')).toHaveLength(2)
     dispose()
     await send(h.agent, 'next checkpoint')
-    // A source change after capture is an ordinary update at the next step.
+    // A source change after capture is an ordinary incremental update at the next step.
     expect(systemTexts(h.capable.requests[2]!)).toEqual([
-      [{ type: 'text', text: 'captured before compaction' }], [{ type: 'text', text: 'updated after compaction' }],
+      [{ type: 'text', text: 'prompt one' }],
+      [{ type: 'text', text: 'captured before compaction' }],
+      [{ type: 'text', text: 'updated after compaction' }],
     ])
     expect(h.agent.session.snapshotEvents().filter(event => event.type === 'system/message')).toHaveLength(3)
   })
@@ -459,18 +466,24 @@ describe('prepared-route prompt admission', () => {
     })
     h.setPrompt('uncommitted current text')
     await send(resumed, 'resume')
-    expectPlain(h.capable.requests.at(-1)!, 'uncommitted current text')
+    expect(systemTexts(h.capable.requests.at(-1)!)).toEqual([
+      [{ type: 'text', text: 'prompt one' }],
+      [{ type: 'text', text: 'prompt two' }],
+      [{ type: 'text', text: 'uncommitted current text' }],
+    ])
     const writes = resumed.session.snapshotEvents().filter(event => event.type === 'system/message').slice(2)
-    expect(writes.map(event => event.data.message.content)).toEqual([[], [{ type: 'text', text: 'uncommitted current text' }]])
-    expect(writes.every(event => typeof event.surfaceOp === 'object' && event.surfaceOp.op === 'replace')).toBe(true)
+    expect(writes.map(event => event.data.message.content)).toEqual([[{ type: 'text', text: 'uncommitted current text' }]])
     await send(resumed, 'continue')
-    expect(resumed.session.snapshotEvents().filter(event => event.type === 'system/message')).toHaveLength(4)
+    expect(resumed.session.snapshotEvents().filter(event => event.type === 'system/message')).toHaveLength(3)
     const latestUser = resumed.session.surface.nodes.findLast(seq => resumed.session.eventAt(seq)?.type === 'user/message')!
     compact(resumed, latestUser, latestUser, null)
     await send(resumed, 'compact again')
-    expectPlain(h.capable.requests.at(-1)!, 'uncommitted current text')
-    // The previously cleared tail stays empty; only the head needs another replacement.
-    expect(resumed.session.snapshotEvents().filter(event => event.type === 'system/message')).toHaveLength(5)
+    expect(systemTexts(h.capable.requests.at(-1)!)).toEqual([
+      [{ type: 'text', text: 'prompt one' }],
+      [{ type: 'text', text: 'prompt two' }],
+      [{ type: 'text', text: 'uncommitted current text' }],
+    ])
+    expect(resumed.session.snapshotEvents().filter(event => event.type === 'system/message')).toHaveLength(3)
   })
 
   it('admits a full prompt after compacting imported conversation without a system node', async () => {

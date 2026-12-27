@@ -31,12 +31,16 @@ Choose this provider when Cua Driver is already installed and configured on the 
 
 Add these rows to a composition that already provides tools and system-prompt services. Screenshots also require an attachment store and a model route declaring image input.
 
-```yaml
-- name: '@deepseek-ai/dsh-computer-use'
-- name: '@deepseek-ai/dsh-experimental-computer-use-cua-driver-mcp'
-  config:
-    command: cua-driver
-    args: [mcp]
+```toml
+[[entry]]
+name = "@deepseek-ai/dsh-computer-use"
+
+[[entry]]
+name = "@deepseek-ai/dsh-experimental-computer-use-cua-driver-mcp"
+
+[entry.config]
+command = "cua-driver"
+args = [ "mcp" ]
 ```
 
 | Field | Default | Meaning |
@@ -71,7 +75,7 @@ From the repository root, opt into the live compatibility test with the absolute
 ```sh
 DSH_COMPUTER_USE_MCP_EXECUTABLE=/absolute/path/to/cua-driver \
 DSH_COMPUTER_USE_MCP_ARGS='["mcp","--direct"]' \
-pnpm run test:e2e packages/experimental/computer-use-cua-driver-mcp/tests/installed-driver.e2e.ts
+nub run test:e2e packages/experimental/computer-use-cua-driver-mcp/tests/installed-driver.e2e.ts
 ```
 
 </details>

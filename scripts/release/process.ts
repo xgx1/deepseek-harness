@@ -127,3 +127,8 @@ export function pnpmCommand(): readonly [command: string, ...args: string[]] {
   }
   return ['pnpm']
 }
+
+/** Compatibility alias for callers of the fork's package-manager helper. */
+export function nubCommand(): readonly [command: string, ...args: string[]] {
+  return pnpmCommand()
+}

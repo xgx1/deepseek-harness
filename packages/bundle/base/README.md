@@ -57,12 +57,14 @@ The `tool-subagent-control` row sets `interrupt: false`, so ordinary subagents a
 
 Current directory information appears in user context; Host operations such as worktree creation move the directory, and the model has no tool that does. Default file editing uses `read`, `write`, and `edit`. The `str_replace_editor` tool remains available as an explicit opt-in. To add it to a base-backed profile, put this entry in the profile, home, or invocation patch:
 
-```yaml
-- insert:
-    - id: tool-str-replace-editor
-      name: '@deepseek-ai/dsh-tool-str-replace-editor'
-      config:
-        maxOutputChars: 16000
+```toml
+[[entry]]
+[[entry.insert]]
+id = "tool-str-replace-editor"
+name = "@deepseek-ai/dsh-tool-str-replace-editor"
+
+[entry.insert.config]
+maxOutputChars = 16000
 ```
 
 The bundle mounts [MCP resources](../../mcp/mcp-resources/README.md) once. Configure only [MCP client entries](../../mcp/mcp-client/README.md) for the servers you need. Clients mounted by another provider also count as configured in their scope. Callers with no configured server in scope receive no MCP tools or prompt text.
@@ -75,7 +77,7 @@ On macOS and Linux you get the bash shell tools; on Windows you get the PowerShe
 
 The base bundle supplies one [auxiliary model](../../llm/auxiliary-model/README.md) default and four independent task rows. These preferences remain available when the corresponding task plugin is disabled.
 
-To change what a profile built on this core provides — a different default model, a stricter permission mode, extra or fewer tools — edit your profile's `cordis.patch.yml` or add a later bundle. Each patch entry replaces the target's whole configuration, so restate every setting you want to keep. Keep the sandboxed filesystem provider as the single file-write path: adding the plain filesystem provider on top of it makes the profile fail to load.
+To change what a profile built on this core provides — a different default model, a stricter permission mode, extra or fewer tools — edit your profile's `cordis.patch.toml` or add a later bundle. Each patch entry replaces the target's whole configuration, so restate every setting you want to keep. Keep the sandboxed filesystem provider as the single file-write path: adding the plain filesystem provider on top of it makes the profile fail to load.
 
 -----
 
@@ -89,7 +91,7 @@ The bundle is a static patch document: one `insert` list applied over the empty 
 
 ### Composition mechanics
 
-A patch replaces the targeted row's whole `config` rather than merging into it. Later bundle layers and the user's profile `cordis.patch.yml` override rows by id, with the last write winning per row. Rows whose value differs by mode do not live here: each mode bundle restates its complete configuration, keeping any single row down to one bundle layer plus the user's. The full row set and its rationale are documented inline in [`cordis.patch.yml`](cordis.patch.yml); run `pnpm run gen-doc-graphs --print composition` to render it on demand.
+A patch replaces the targeted row's whole `config` rather than merging into it. Later bundle layers and the user's profile `cordis.patch.toml` override rows by id, with the last write winning per row. Rows whose value differs by mode do not live here: each mode bundle restates its complete configuration, keeping any single row down to one bundle layer plus the user's. The full row set and its rationale are documented inline in [`cordis.patch.toml`](cordis.patch.toml); run `nub run gen-doc-graphs --print composition` to render it on demand.
 
 ### Platform gating
 
@@ -99,7 +101,7 @@ The patch gates the two shell stacks by platform on its own rows: `bash-sandbox`
 
 | File | Role |
 |---|---|
-| [`cordis.patch.yml`](cordis.patch.yml) | The bundle substance: the base plugin rows, with per-row rationale as inline comments |
+| [`cordis.patch.toml`](cordis.patch.toml) | The bundle substance: the base plugin rows, with per-row rationale as inline comments |
 | [`src/index.ts`](src/index.ts) | Package entry; carries no runtime API |
 | [`tests/base.spec.ts`](tests/base.spec.ts) | Manifest declaration and platform-gating checks |
 
@@ -114,7 +116,7 @@ Read these pages when you want to go deeper into profiles, the surfaces built on
 
 - [app-boot profile section](../../boot/app-boot/README.md) — how profiles are resolved, layered, and customized.
 - [Bundle package map](../README.md) — the surfaces built on this core.
-- [Base bundle patch](cordis.patch.yml) — the exact base plugin rows (inspect any shipped profile with `dsh --profile <name> --dump-default-config`, or render the base graph with `pnpm run gen-doc-graphs --print composition`).
+- [Base bundle patch](cordis.patch.toml) — the exact base plugin rows (inspect any shipped profile with `dsh --profile <name> --dump-default-config`, or render the base graph with `pnpm run gen-doc-graphs --print composition`).
 - [Codex and Claude Code provider bundles](../../subagent/README.md) — optional provider bundles you can install on top.
 
 -----

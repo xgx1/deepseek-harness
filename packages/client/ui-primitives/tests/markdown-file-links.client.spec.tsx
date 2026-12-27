@@ -49,6 +49,23 @@ describe('Markdown file links', () => {
     ['C:%5Cwork%5Cfile.ts', 'C:\\work\\file.ts', undefined],
     ['docs/%E4%B8%AD%E6%96%87.md', 'docs/中文.md', undefined],
     ['file%23name%3F.txt', 'file#name?.txt', undefined],
+    ['file:///mnt/Video2/Moon_VR_TCP/Docs/客户联调与PICO测试文档.md', '/mnt/Video2/Moon_VR_TCP/Docs/客户联调与PICO测试文档.md', undefined],
+    ['file:///workspace/docs/%E4%B8%AD%E6%96%87%20Notes.md#L10-L20', '/workspace/docs/中文 Notes.md', { line: 10 }],
+    ['file:///etc/passwd:24', '/etc/passwd', { line: 24 }],
+    ['file:///workspace/src/index.ts:24:5', '/workspace/src/index.ts', { line: 24 }],
+    ['file:///workspace/src/index.ts:24-30', '/workspace/src/index.ts', { line: 24 }],
+    ['file:///workspace/src/index.ts#heading', '/workspace/src/index.ts', undefined],
+    ['file:///workspace/docs/notes%3A24', '/workspace/docs/notes:24', undefined],
+    ['FILE:///workspace/src/index.ts#L7', '/workspace/src/index.ts', { line: 7 }],
+    ['file://localhost/workspace/src/index.ts#L5', '/workspace/src/index.ts', { line: 5 }],
+    ['file://LOCALHOST/C:/work/file.ts:12', 'C:/work/file.ts', { line: 12 }],
+    ['file:///C:/work/file.ts#L10-L20', 'C:/work/file.ts', { line: 10 }],
+    ['file:///C%3A/work/file.ts:24', 'C:/work/file.ts', { line: 24 }],
+    ['file://C:/work/file.ts:2', 'C:/work/file.ts', { line: 2 }],
+    ['file://server/share/file.md:24', '//server/share/file.md', { line: 24 }],
+    ['file:////server/share/file.md', '//server/share/file.md', undefined],
+    ['file:/workspace/src/index.ts#L12', '/workspace/src/index.ts', { line: 12 }],
+    ['<file:///mnt/Video2/Moon VR/测试 文档.md>', '/mnt/Video2/Moon VR/测试 文档.md', undefined],
   ])('opens %s through the preview callback', (target, path, options) => {
     const openFile = vi.fn()
     const view = render(
@@ -153,6 +170,8 @@ describe('Markdown file links', () => {
     '%6Aavascript:alert', '#L2', 'file.ts?raw=1', 'file%ZZ.ts', 'file%00.ts', ':24',
     'data:123', 'blob:123', 'javascript:123', '%6Aavascript:123',
     'javascript:alert:24', 'index%2Ets:24', 'C:/file.ts?raw=1',
+    'file:', 'file://', 'file://localhost', 'file://server', 'file:relative.ts',
+    'file://user@host/a.ts', 'file:///a.ts?raw=1', 'file:///a%00.ts', 'file:///a%ZZ.ts', '%66ile:///a.ts',
   ])('keeps unsupported destination %s inert', (target) => {
     const openFile = vi.fn()
     const view = render(
@@ -168,7 +187,7 @@ describe('Markdown file links', () => {
   it.each([
     'mailto:10086', 'https:123', 'http:123', 'https://example.com:8080',
     'index.ts:24', 'example.com:8080', 'localhost:3000', 'Makefile:12', 'tel:10086',
-    'vscode:open', 'file:///etc/passwd:24', 'custom.scheme:value:24', 'C:123',
+    'vscode:open', 'custom.scheme:value:24', 'C:123',
   ])(
     'preserves external destination %s with and without a file opener', (target) => {
       const openFile = vi.fn()
@@ -183,9 +202,10 @@ describe('Markdown file links', () => {
   )
 
   it('preserves external links and leaves local links inert without an opener', () => {
-    const view = render(<MarkdownText text={'[web](https://example.com/a#L1) [mail](mailto:a@example.com) [file](src/a.ts)'} />)
+    const view = render(<MarkdownText text={'[web](https://example.com/a#L1) [mail](mailto:a@example.com) [file](src/a.ts) [uri](file:///workspace/a.ts)'} />)
     expect(view.getByRole('link', { name: 'web' }).getAttribute('target')).toBe('_blank')
     expect(view.getByRole('link', { name: 'mail' }).getAttribute('href')).toBe('mailto:a@example.com')
+    expect(view.queryByRole('link', { name: 'uri' })).toBeNull()
     expect(view.queryByRole('button')).toBeNull()
   })
 
@@ -216,7 +236,7 @@ describe('Markdown file links', () => {
     expect(first).toHaveBeenCalledOnce()
   })
 
-  it.each(['C:/file.ts:24', '%5C%5Cserver%5Cfile:24', './file.ts:24:5'])(
+  it.each(['C:/file.ts:24', '%5C%5Cserver%5Cfile:24', './file.ts:24:5', 'file:///workspace/notes.md#L4'])(
     'leaves file destination %s inert while streaming', (target) => {
       const view = render(<MarkdownDelegateProvider openFile={vi.fn()}>
         <MarkdownText text={`[source](${target})`} streaming />

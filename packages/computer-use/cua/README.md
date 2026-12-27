@@ -35,7 +35,7 @@ Mount the [macOS provider](../cua-macos/README.md) or the [Windows provider](../
 
 Configure runtime resources and launch settings through the provider's `standaloneRunCode.runtime` and program call limits through `standaloneRunCode.executor`. Setting `disableNodeApi` there is rejected. These settings do not change the profile's shared PTC runtime.
 
-Raw `cua` registration uses the base CUA services and preset selection, independently of the private Node runtime and program-only `workingDirectory` dependency. The provider registers `cua_run_code` for other Agents only while its program services are available. The [Chat preset](../../bundle/web-app/presets/chat.patch.yml) allows only `web_search` and `web_fetch`, so its model cannot call `cua` or `cua_run_code`. Only program-mode Agent creation awaits private startup and reports its failures. Correct invalid settings and explicitly reload a failed plugin; restoring a missing dependency resumes a pending plugin. `agentPreset: false` registers raw `cua` globally without creating the private runtime.
+Raw `cua` registration uses the base CUA services and preset selection, independently of the private Node runtime and program-only `workingDirectory` dependency. The provider registers `cua_run_code` for other Agents only while its program services are available. The [Chat preset](../../bundle/web-app/presets/chat.patch.toml) allows only `web_search` and `web_fetch`, so its model cannot call `cua` or `cua_run_code`. Only program-mode Agent creation awaits private startup and reports its failures. Correct invalid settings and explicitly reload a failed plugin; restoring a missing dependency resumes a pending plugin. `agentPreset: false` registers raw `cua` globally without creating the private runtime.
 
 During environment initialization, CUA installs `globalThis.cua` once. Extension initializers may replace it. Model programs should use the resulting object without overwriting it. To rebuild a damaged environment, run `process.exit(0)` in `cua_run_code`; that call reports a process-exit failure. The next call starts a fresh environment and restores `cua`. Recreate other variables and select applications and windows again.
 
@@ -121,7 +121,7 @@ Simulated actions reset the `all` idle interval for other connections. Keyboard 
 <a id="computer-use-skill-switch"></a>
 ### Computer-use skill switch
 
-When a skill registry is mounted, the native provider registers the [`computer-use` skill](#model-experience) by default. To disable it, set `offerSkill` to `false` on the provider entry in `$DSH_HOME/cordis.patch.yml`. On Windows, replace `cua-macos` in this example with `cua-windows`. A patch replaces the entire entry configuration, so the example repeats the setting the Web and Desktop profiles ship; keep any others the entry already has.
+When a skill registry is mounted, the native provider registers the [`computer-use` skill](#model-experience) by default. To disable it, set `offerSkill` to `false` on the provider entry in `$DSH_HOME/cordis.patch.toml`. On Windows, replace `cua-macos` in this example with `cua-windows`. A patch replaces the entire entry configuration, so the example repeats the setting the Web and Desktop profiles ship; keep any others the entry already has.
 
 ```yaml
 - id: cua-macos

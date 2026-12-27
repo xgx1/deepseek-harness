@@ -25,7 +25,7 @@ Register six experimental terminal tools globally, plus two read-only tools for 
 <a id="use-this-package"></a>
 ## Use this package
 
-Open **Plugins → More** and switch on **Persistent terminals** below **Timeline**. The bundle also appears on the main Plugins list while enabled; switching it off keeps it in More. The [minimal preset](../../bundle/web-app/presets/minimal.patch.yml) loads its own persistent shell independently of this bundle.
+Open **Plugins → More** and switch on **Persistent terminals** below **Timeline**. The bundle also appears on the main Plugins list while enabled; switching it off keeps it in More. In `$DSH_HOME/profiles/<name>/package.json` (default home: `~/.dsh`), add `@deepseek-ai/dsh-experimental-terminal-bundle` to `dsh.profile.bundles` to enable its profile layer; remove it from that list to disable it. Restart that profile to apply the change; see the [profile reference](../../../apps/cli/reference/README.md#profile-boot). The [minimal preset](../../bundle/web-app/presets/minimal.patch.toml) loads its own persistent shell independently of this bundle.
 
 The built-in `chat` preset excludes all eight tools. The other built-in presets, including `minimal`, can use them when the bundle is enabled.
 
@@ -37,7 +37,7 @@ The built-in `chat` preset excludes all eight tools. The other built-in presets,
 <details>
 <summary>Implementation details — click to expand</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) inserts the Host group `optional-persistent-terminals`, which registers the tools in the global tool layer. Its `optional-terminal-panel` row prefers `pwsh`, then `powershell`, on Windows and the execution environment's default shell elsewhere. Later profile patches can override its rows by id. The [profile composer](../../boot/app-boot/README.md) owns patch ordering and errors.
+[`cordis.patch.toml`](cordis.patch.toml) inserts the Host group `optional-persistent-terminals`, which registers the tools in the global tool layer. Its `optional-terminal-panel` row prefers `pwsh`, then `powershell`, on Windows and the execution environment's default shell elsewhere. Later profile patches can override its rows by id. The [profile composer](../../boot/app-boot/README.md) owns patch ordering and errors.
 
 </details>
 

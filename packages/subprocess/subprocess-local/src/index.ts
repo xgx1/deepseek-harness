@@ -68,6 +68,14 @@ function loadNodePty(): typeof NodePty {
 }
 
 /**
+ * Operator override for managed-range containment; `direct` disables scope/Job launch.
+ * @returns The normalized `DSH_SUBPROCESS_CONTAINMENT` value (empty when unset).
+ */
+function containmentOverride(): string {
+  return (process.env.DSH_SUBPROCESS_CONTAINMENT ?? '').trim().toLowerCase()
+}
+
+/**
  * Local subprocess service: platform-selected managed ranges, Node-shaped stdio
  * dispositions (raw pipes, inherit, bounded tail-keep collection with spill
  * files), credential-scrubbed environment, and provider-owned range signalling.
@@ -114,6 +122,11 @@ export class LocalSubprocessRuntime extends SubprocessRuntime {
 
   /** Spill failures reach the plugin logger; the log line is the only trace of why a result has no spill path. */
   private readonly reportSpillFailure = logSpillFailure(this.ctx.logger, 'subprocess-local')
+
+  /** One log line per reaped scope; a `kept` verdict stays silent by design. */
+  private reportReapedRange(outcome: string): void {
+    this.ctx.logger.warn(`subprocess-local: ${outcome}`)
+  }
 
   private terminateForHostExit(): void {
     for (const handle of this.live) {
@@ -223,6 +236,18 @@ export class LocalSubprocessRuntime extends SubprocessRuntime {
         : launchLinuxScope(spec, env, linuxScope.literalArgv)
       handle = bindManagedProcess(spec, launch, binding)
       if (linuxScope !== undefined) this.watchLinuxScopeStart(handle.done, linuxScope.generation)
+      // A scope unit lives as long as its cgroup holds any process, so a payload
+      // that exits while an inherited straggler runs (MSBuild `/nodeReuse:true`, a
+      // leaked worker) leaves `dsh-subprocess-<host>-<id>.scope` behind for hours —
+      // 2026-10-23 had five of them, one for 16h. The owner reaps those and keeps
+      // only deliberately detached survivors.
+      const scopeOwner = launch.owner
+      void handle.done
+        .then(() => scopeOwner.reapOrphans?.())
+        .then((outcome) => {
+          if (outcome !== undefined && outcome.startsWith('reaped')) this.reportReapedRange(outcome)
+        })
+        .catch(() => {})
     }
     this.live.add(handle)
     const control = handle.control
@@ -252,6 +277,15 @@ export class LocalSubprocessRuntime extends SubprocessRuntime {
   ): 'linux-scope' | 'windows-job' | 'fallback' {
     const platform = this.internals.platform ?? process.platform
     let fallbackReason: string | undefined
+    // Recovery escape hatch: when the user-systemd scope path itself is broken
+    // (a failure mode where every spawn dies with a bare libuv `write` error and
+    // no scope ever appears in the journal), an operator needs one switch that
+    // restores tool execution without a code change. `direct` keeps the direct
+    // process tree and skips scope/Job launch entirely.
+    if (containmentOverride() === 'direct') {
+      this.warnFallback(platform, kind, 'DSH_SUBPROCESS_CONTAINMENT=direct was requested by the operator')
+      return 'fallback'
+    }
     if (platform === 'linux') {
       const decision = this.linuxScope.select()
       const probe = decision.probe === undefined ? '' : `, probed after ${decision.probe}`

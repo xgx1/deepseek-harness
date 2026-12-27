@@ -111,6 +111,25 @@ export const EMPTY_RESPONSE_CODE = 'EMPTY_RESPONSE' satisfies BuiltinLlmFailureC
  */
 export const INVALID_CREDENTIAL_CODE = 'INVALID_CREDENTIAL' satisfies BuiltinLlmFailureCode
 
+/**
+ * Classify one HTTP status observed at a model-provider boundary when no
+ * provider error body refines it. Availability failures the provider owns —
+ * every 5xx and 425 Too Early — map to `SERVER`, a request the server timed
+ * out to `TIMEOUT`, throttling to `RATE_LIMIT`, and an oversized body to
+ * `INVALID_REQUEST`, so retry policy can decide the attempt from its status
+ * alone instead of an opaque `HTTP_<status>` code.
+ * @param status - HTTP status from 100 through 599.
+ * @returns the stable machine-routable failure code for that status.
+ */
+export function codeForHttpStatus(status: number): BuiltinLlmFailureCode {
+  if (status === 401 || status === 403) return 'AUTH'
+  if (status === 408) return 'TIMEOUT'
+  if (status === 413) return 'INVALID_REQUEST'
+  if (status === 425 || status >= 500) return 'SERVER'
+  if (status === 429) return 'RATE_LIMIT'
+  return `HTTP_${status}`
+}
+
 /** Structured codes and plain phrases that explicitly name a context bound being exceeded. */
 const STRUCTURED_CONTEXT_OVERFLOW = new RegExp(
   String.raw`(?:^|[^a-z0-9])context[\s_-](?:length|window)[\s_-]`
@@ -161,6 +180,29 @@ export function isQuotaExceededError(detail: string): boolean {
     || /\bexceed(?:ed|s)?[\s_-]+(?:(?:your|the)[\s_-]+)?(?:current[\s_-]+)?quota\b/i.test(detail)
     || /\b(?:balance|credits?)[\s_-]+(?:exhausted|depleted)\b/i.test(detail)
     || /\bout[\s_-]+of[\s_-]+(?:credits?|budget)\b/i.test(detail)
+}
+
+/** Wording that ties a limit or cap to parallel requests instead of to the request itself. */
+const CONCURRENCY_LIMIT = new RegExp(
+  String.raw`\bconcurrency[\s_-]+(?:limit|cap)\b`
+  + String.raw`|\bconcurrent[\s_-]+(?:requests?|sessions?|streams?|calls?|connections?)\b`
+  + String.raw`|\bmax(?:imum)?[\s_-]+(?:number[\s_-]+of[\s_-]+)?concurrent\b`
+  + String.raw`|\bin[\s_-]?flight[\s_-]+(?:requests?|calls?)\b`
+  + String.raw`|\b(?:requests?|calls?)[\s_-]+(?:is|are)[\s_-]+(?:already[\s_-]+)?in[\s_-]?flight\b`
+  + String.raw`|\bsimultaneous[\s_-]+(?:requests?|sessions?|streams?)\b`,
+  'i',
+)
+
+/**
+ * Recognize provider wording that identifies its concurrent-request allowance
+ * — a plan slot cap — rather than an invalid request. Providers report it with
+ * a `400` instead of a `429` and say to retry once an in-flight request
+ * finishes, so it is transient throttling, not a request the provider rejected.
+ * @param detail - provider error code/type/message text joined into one string.
+ * @returns true only for concurrency, simultaneous-request, and in-flight caps.
+ */
+export function isConcurrencyLimitError(detail: string): boolean {
+  return CONCURRENCY_LIMIT.test(detail)
 }
 
 /**

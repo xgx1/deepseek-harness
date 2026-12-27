@@ -127,18 +127,18 @@ kind: "package-reference"
 
 #### 模型看到什么
 
-必需的 `subagent:identity` 运行时上下文按名称标识每个 agent。其中的身份行独立于 Team 模式和工具过滤。活动根可用时，身份上下文会分别根据标准工具的获准情况提供通信与发现指引。Team 模式关闭时，获准 `send_message` 的 subagent 还会被要求在完成时把自包含结果发送给委派它的 agent，并在某项发现改变任一 agent 的下一步行动时立即通知该 agent。根看到 `You are the root agent. Your name is "lead".`，后接相同的通信与发现指引。活动根缺失时，上下文使用该 agent 的 Session id 明确报告，但不阻止独立工作。自动结果交付仍由 subagent 服务负责。根的子级名为 `reviewer`、两个工具均获准时，它看到：
+必需的 `subagent:identity` 运行时上下文按名称标识每个 agent。其中的身份行独立于 Team 模式和工具过滤。活动根可用时，身份上下文会分别根据标准工具的获准情况提供通信与发现指引。Team 模式关闭时，获准 `send_message` 的 subagent 还会被要求在完成时把自包含结果发送给委派它的 agent，并在某项发现改变任一 agent 的下一步行动时立即通知该 agent。根看到 `你是 root agent。你的名字是 "lead"。`，后接相同的通信与发现指引。活动根缺失时，上下文使用该 agent 的 Session id 明确报告，但不阻止独立工作。自动结果交付仍由 subagent 服务负责。根的子级名为 `reviewer`、两个工具均获准时，它看到：
 
 ##### Subagent 身份
 
 ```markdown
-You are a subagent delegated by agent "lead".
-Your name is "reviewer".
-The root agent of your collaboration tree is "lead".
+你是由 agent "lead" 委派的 subagent。
+你的名字是 "reviewer"。
+你所在协作树的 root agent 是 "lead"。
 
-To message other agents, use send_message({ agent: "<agent-name>", message: "..." }).
-When you finish, use send_message to send a self-contained result to the agent that delegated you. Message any agent as soon as a finding changes what it should do next; sending a message does not end your turn.
-Use list_agents({}) to find your collaborator agents and their names.
+要给其它 agent 发消息，请使用 send_message({ agent: "<agent-name>", message: "..." })。
+完成时，请使用 send_message 把自包含的结果发送给委派你的 agent。当某项发现会改变某个 agent 的下一步行动时，请立即给它发消息；发送消息不会结束你的回合。
+要找到你的协作 agent 及其名字，请使用 list_agents({})。
 ```
 
 #### Token 影响

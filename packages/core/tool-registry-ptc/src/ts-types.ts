@@ -365,23 +365,58 @@ export function renderToolsSdk(schemas: readonly ToolSdkSchema[], programFormat:
     'declare function inspect(...values: unknown[]): void;',
     ['declare class ToolCallError extends Error {', '  readonly name: "ToolCallError";', '  readonly toolName: string;', '}'].join('\n'),
   ].join('\n\n')
-  const toolSections = sorted.map((schema) => {
-    const binding = IDENTIFIER.test(schema.name)
-      ? `tools.${schema.name}`
-      : `tools[${JSON.stringify(schema.name)}]`
-    const params = jsonSchemaToTs(schema.parameters, 0)
-    // FIXME: Derive program return types from tool-declared adaptations, together with the binding adapter in ptc.ts.
-    const output = schema.name === 'read_image' ? 'Image'
-      : `${schema.name === 'cua' ? 'Image | ' : ''}${jsonSchemaToTs(schema.output, 0)}`
-    const signature = `\`\`\`ts\n${binding}: (args: ${params}) => Promise<${output}>\n\`\`\``
-    const heading = `Available \`run_code\` tool \`${collapseProse(schema.name).replaceAll('`', '\\`')}\`:`
-    const description = collapseProse(schema.description).replace(/^(?:#|```)/, '\\$&')
-    return description.length > 0
-      ? `${heading}\n\n${description}\n${signature}`
-      : `${heading}\n${signature}`
-  })
+  const toolSections = sorted.map(renderToolSdkDeclaration)
   const instructions = renderSdkInstructions(programFormat)
   const programInstructions = renderSdkProgramInstructions()
   const blocks = [`\`\`\`ts\n${preamble}\n\`\`\``, ...toolSections]
   return `${instructions}${renderBashExample(sorted)}\n\n${programInstructions}\n\n${blocks.join('\n\n')}`
+}
+
+/** Incremental tool changes relative to a session's pinned `tools:sdk` baseline. */
+export interface ToolSdkDelta {
+  /** Tools newly added or updated relative to the session baseline. */
+  readonly added: readonly ToolSdkSchema[]
+  /** Baseline tool names no longer available in this step. */
+  readonly removed?: readonly string[]
+}
+
+/** Render one tool's PTC SDK heading, collapsed description, and TypeScript signature. */
+export function renderToolSdkDeclaration(schema: ToolSdkSchema): string {
+  const binding = IDENTIFIER.test(schema.name)
+    ? `tools.${schema.name}`
+    : `tools[${JSON.stringify(schema.name)}]`
+  const params = jsonSchemaToTs(schema.parameters, 0)
+  // FIXME: Derive program return types from tool-declared adaptations, together with the binding adapter in ptc.ts.
+  const output = schema.name === 'read_image' ? 'Image'
+    : `${schema.name === 'cua' ? 'Image | ' : ''}${jsonSchemaToTs(schema.output, 0)}`
+  const signature = `\`\`\`ts\n${binding}: (args: ${params}) => Promise<${output}>\n\`\`\``
+  const heading = `Available \`run_code\` tool \`${collapseProse(schema.name).replaceAll('`', '\\`')}\`:`
+  const description = collapseProse(schema.description).replace(/^(?:#|```)/, '\\$&')
+  return description.length > 0
+    ? `${heading}\n\n${description}\n${signature}`
+    : `${heading}\n${signature}`
+}
+
+/**
+ * Render the incremental `tools:sdk:delta` section containing only tools added
+ * or updated after a session's baseline `tools:sdk`, plus one-line withdrawal
+ * notices for removed baseline tools. Returns `''` when nothing changed.
+ */
+export function renderToolsSdkDelta(delta: ToolSdkDelta): string {
+  const added = [...delta.added].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+  const removed = [...(delta.removed ?? [])].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
+  if (added.length === 0 && removed.length === 0) return ''
+  const blocks: string[] = []
+  if (added.length > 0) {
+    blocks.push(
+      'Additional `run_code` tools now available in this session (invoke as `await tools.<name>(args)`):',
+      ...added.map(renderToolSdkDeclaration),
+    )
+  }
+  if (removed.length > 0) {
+    blocks.push(
+      ...removed.map(name => `Removed \`run_code\` tool \`${collapseProse(name).replaceAll('`', '\\`')}\` — no longer available in this session.`),
+    )
+  }
+  return blocks.join('\n\n')
 }

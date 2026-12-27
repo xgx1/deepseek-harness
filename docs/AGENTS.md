@@ -49,7 +49,7 @@ Placement: bugs → postmortems; rationale → Agent Notes; procedures → cookb
 
 ## Wordcount Budgets
 
-[scripts/doc-budgets.manifest.json](../scripts/doc-budgets.manifest.json) is the single home for standing-doc targets and ceilings (`{ "target", "ceiling" }`); `pnpm run verify-doc-budgets` rejects over-ceiling, missing, invalid, or unbudgeted `AGENTS.md` files.
+[scripts/doc-budgets.manifest.json](../scripts/doc-budgets.manifest.json) is the single home for standing-doc targets and ceilings (`{ "target", "ceiling" }`); `nub run verify-doc-budgets` rejects over-ceiling, missing, invalid, or unbudgeted `AGENTS.md` files.
 
 When the gate goes red:
 

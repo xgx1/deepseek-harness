@@ -47,7 +47,7 @@ const TEAM_TOOLS = [
   'team_task_list',
   'team_task_update',
 ]
-const leadIdentity = (_agent: Agent): string => 'You are the root agent. Your name is "lead".'
+const leadIdentity = (_agent: Agent): string => '你是 root agent。你的名字是 "lead"。'
 
 const roots: string[] = []
 const contexts = new Set<Context>()
@@ -152,7 +152,7 @@ function teamTools(assembled: Awaited<ReturnType<typeof assembly>>): string[] {
 }
 
 function agentIdentity(name: string, parentName = 'lead'): string {
-  return `You are a subagent delegated by agent ${JSON.stringify(parentName)}.\nYour name is ${JSON.stringify(name)}.\nThe root agent of your collaboration tree is "lead".`
+  return `你是由 agent ${JSON.stringify(parentName)} 委派的 subagent。\n你的名字是 ${JSON.stringify(name)}。\n你所在协作树的 root agent 是 "lead"。`
 }
 
 async function runTurn(agent: Agent, text: string): Promise<void> {
@@ -262,9 +262,9 @@ describe('dsh-tool-team', () => {
       expect(teamTool(name)).not.toHaveProperty('isConcurrencySafe')
     }
     const leadPrompt = renderPrompt(leadAssembly)
-    expect(leadPrompt).toContain('Agent Teams is available in this session')
-    expect(leadPrompt).toContain('Task readiness never starts an owner')
-    expect(leadPrompt).toContain('Task changes do not end wait_agent calls')
+    expect(leadPrompt).toContain('本会话启用了 Agent Teams')
+    expect(leadPrompt).toContain('任务就绪不会启动负责人')
+    expect(leadPrompt).toContain('任务变动不会结束 wait_agent 调用')
     expect(renderContextSnapshot(leadAssembly)).toContain(leadIdentity(lead))
     expect((await ctx.systemPrompt.assemble()).contexts.some(context => context.name === 'team:identity')).toBe(false)
     expect(leadAssembly.tools.map(schema => schema.name)).not.toContain('spawn_teammate')
@@ -889,7 +889,7 @@ describe('dsh-tool-team', () => {
     for (const agent of [lead, child]) {
       const built = await assembly(ctx, agent)
       expect(teamTools(built)).toEqual([])
-      expect(renderPrompt(built)).not.toContain('Agent Teams is available')
+      expect(renderPrompt(built)).not.toContain('本会话启用了 Agent Teams')
     }
     expect(ctx.agents.get(child.id)).toBe(child)
     expect(() => ctx.agentTeams.listTasks(child)).toThrow('enable Agent Teams')
@@ -932,8 +932,8 @@ describe('dsh-tool-team', () => {
       else if (index === 2 && ending === 'unloaded') expect(section?.state).toBe('retired')
       else expect(section?.state).toBe('active')
       const prompt = system?.content.flatMap(block => block.type === 'text' ? [block.text] : []).join('\n') ?? ''
-      expect(prompt.includes('Agent Teams is available')).toBe(enabled)
-      expect(prompt.includes('record expected write scopes on shared tasks')).toBe(enabled)
+      expect(prompt.includes('本会话启用了 Agent Teams')).toBe(enabled)
+      expect(prompt.includes('把预期的写入范围记录在共享任务上')).toBe(enabled)
       if (index === 2) {
         if (ending === 'unloaded') expect(prompt).toBe('The shared task board is no longer available. Its instructions no longer apply.')
         else {
@@ -976,7 +976,7 @@ describe('dsh-tool-team', () => {
       await disabling
       const built = await assembly(ctx, lead)
       expect(teamTools(built)).toEqual([])
-      expect(renderPrompt(built)).not.toContain('Agent Teams is available')
+      expect(renderPrompt(built)).not.toContain('本会话启用了 Agent Teams')
       expect(renderContextSnapshot(built)).toContain(leadIdentity(lead))
     } finally {
       release.resolve(undefined)
@@ -994,11 +994,11 @@ describe('dsh-tool-team', () => {
     lead.ctx.tools.restrict({ deny: TEAM_TOOLS })
     const built = await assembly(ctx, lead)
     expect(teamTools(built)).toEqual([])
-    expect(renderPrompt(built)).toContain('Agent Teams is available')
+    expect(renderPrompt(built)).toContain('本会话启用了 Agent Teams')
     expect(renderContextSnapshot(built)).toContain(leadIdentity(lead))
     await ctx.agentTeams.setEnabled(lead, false)
     const disabled = await assembly(ctx, lead)
-    expect(renderPrompt(disabled)).not.toContain('Agent Teams is available')
+    expect(renderPrompt(disabled)).not.toContain('本会话启用了 Agent Teams')
     expect(renderContextSnapshot(disabled)).toContain(leadIdentity(lead))
   })
 
@@ -1070,8 +1070,8 @@ describe('dsh-tool-team', () => {
     const source = request.messages.findLast(message => message.source?.kind === 'runtime-context')?.source
     if (source?.kind !== 'runtime-context' || source.form !== 'snapshot') throw new Error('expected runtime context snapshot')
     const identity = source.sections.find(section => section.name === 'subagent:identity')?.text
-    expect(identity).toContain(`Your agent id is ${JSON.stringify(childId)}.`)
-    expect(identity).toContain('Your subagent tree root is unavailable. Continue independent work;')
+    expect(identity).toContain(`你的 agent id 是 ${JSON.stringify(childId)}。`)
+    expect(identity).toContain('你的 subagent 树根当前不可用')
     expect(runtimeContextText(request)).not.toContain('To message other agents')
     expect(orphan.agent.session.ownEvents().some(event => event.type === 'assistant/message'
       && event.data.message.content.some(block => block.type === 'text' && block.text === 'independent work done'))).toBe(true)
@@ -1103,7 +1103,7 @@ describe('dsh-tool-team', () => {
     vi.spyOn(ctx.subagents, 'rootOf').mockImplementation(unavailable)
     vi.spyOn(ctx.subagents, 'namesOf').mockImplementation(unavailable)
     const context = renderContextSnapshot(await assembly(ctx, lead))
-    expect(context).toContain('Your subagent tree root is unavailable. Continue independent work;')
+    expect(context).toContain('你的 subagent 树根当前不可用')
     expect(context).not.toContain('You are a teammate in the Team')
   })
 
@@ -1127,5 +1127,33 @@ describe('dsh-tool-team', () => {
     expect('default' in toolTeam).toBe(false)
     expect(toolTeam.name).toBe('tool-agent-team')
     expect(toolTeam.inject).toEqual(['agentTeams', 'subagents', 'tools', 'systemPrompt', 'agents'])
+  })
+
+  it('hides team_task_* tools and team:policy across an entire suppressed root tree without mutating mode history', async () => {
+    const { ctx, lead } = await setup([])
+    const childHandle = await ctx.agents.create({
+      sessionId: brandString<SessionId>('suppressed-child'),
+      setup: (_ctx, agent) => { bindSubagentActivation(ctx, agent, lead) },
+    })
+    await ctx.agentTeams.setEnabled(lead, true)
+    expect(ctx.tools.getAll(lead).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+    expect(ctx.tools.getAll(childHandle.agent).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+
+    let suppressed = true
+    const lift = ctx.agentTeams.suppress(root => suppressed && root.id === lead.id)
+    expect(ctx.agentTeams.isEnabled(lead)).toBe(false)
+    expect(ctx.agentTeams.isEnabled(childHandle.agent)).toBe(false)
+    for (const name of TEAM_TOOLS) {
+      expect(ctx.tools.getAll(lead).map(t => t.name)).not.toContain(name)
+      expect(ctx.tools.getAll(childHandle.agent).map(t => t.name)).not.toContain(name)
+    }
+    expect(renderPrompt(await assembly(ctx, lead))).not.toContain('team_task_')
+
+    suppressed = false
+    ctx.agentTeams.refreshSuppression()
+    expect(ctx.agentTeams.isEnabled(lead)).toBe(true)
+    expect(ctx.tools.getAll(lead).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+    expect(ctx.tools.getAll(childHandle.agent).map(t => t.name)).toEqual(expect.arrayContaining(TEAM_TOOLS))
+    lift()
   })
 })

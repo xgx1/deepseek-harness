@@ -331,6 +331,14 @@ checkpointRowsFor(data: ReadonlySessionData): CheckpointRows | undefined
 checkpointRowsForHeader(header: SessionHeader, options?: CachedSnapshotOptions): CheckpointRows | undefined
 
 /**
+ * Return the identity-matching checkpoint rows for a cold Session identified by header and inherited cut.
+ * @param header - the Session's header, the only identity witness.
+ * @param inheritedEventCount - the inherited event cut bound into the record identity.
+ * @returns the record's rows, or `undefined` when no record exists or its identity differs.
+ */
+checkpointRowsForIdentity( header: SessionHeader, inheritedEventCount: SessionLogOffset, ): CheckpointRows | undefined
+
+/**
  * Durably checkpoint one live session NOW (all mandatory points call
  * this; tests and carriers may too). The state cut is read from
  * `sessionData` at this boundary: one row per key with a `stateVersion`,
@@ -348,7 +356,7 @@ checkpointRowsForHeader(header: SessionHeader, options?: CachedSnapshotOptions):
 async write(session: Session): Promise<void>
 ```
 
-Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionHeader](persistence.zh.md)
+Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionHeader](persistence.zh.md) · [SessionLogOffset](session.zh.md)
 
 Source: [`packages/session/session-projection-cache/src/index.ts`](../../packages/session/session-projection-cache/src/index.ts)
 
@@ -446,9 +454,42 @@ summaryKeys(): ReadonlySet<Extract<keyof SessionProjectionMap, string>>
  * @returns the viewed block, or `undefined` when `sessionData` serves no stored state for the selection.
  */
 getProjectionsFromCache( header: SessionHeader, keys?: ProjectionKeySelection, options?: { readonly acceptLowerFormatVersion?: boolean }, ): ProjectionSnapshot | undefined
+
+/**
+ * Return the earliest log offset from which active units can resume a restore:
+ * the minimum row seq among units whose checkpoint row matches its state version,
+ * or 0 when any active unit needs a full fold.
+ * @param checkpoint - checkpoint rows to inspect.
+ * @returns the resume offset, or `undefined` when no active unit is selected.
+ */
+restoreFloor(checkpoint: ProjectionCheckpoint): SessionLogOffset | undefined
+
+/**
+ * View a checkpoint's client-visible state without opening the log: decode each
+ * selected active unit's row through its schema and `view`, skipping rows whose
+ * version or validation fails, and reuse parsed rows across calls.
+ * @param checkpoint - persisted checkpoint rows to view.
+ * @param keys - optional key selection; only these units are viewed.
+ * @returns the decoded client-visible values for usable rows.
+ */
+viewCheckpoint( checkpoint: ProjectionCheckpoint, keys?: ProjectionKeySelection, ): Partial<SessionProjectionMap>
+
+/**
+ * Restore a projection snapshot and refreshed checkpoint from persisted rows
+ * and a log suffix: seed each active unit from its usable row or `init`, fold
+ * events from `baseSeq` through the log end, and write refreshed rows. Throws
+ * when a unit has no usable row at a nonzero base or the event suffix has gaps.
+ * @param checkpoint - persisted entries to seed from.
+ * @param events - log events starting at `baseSeq`.
+ * @param baseSeq - log offset of `events[0]`.
+ * @param header - Session header used by `init` for units without a usable row.
+ * @param inheritedEventCount - inherited event cut passed to `init`.
+ * @returns the resulting snapshot and refreshed checkpoint.
+ */
+restore( checkpoint: ProjectionCheckpoint, events: readonly SessionEvent[], baseSeq: SessionLogOffset, header: SessionHeader, inheritedEventCount: SessionLogOffset, ): { snapshot: ProjectionSnapshot; checkpoint: ProjectionCheckpoint }
 ```
 
-Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionHeader](persistence.zh.md)
+Types: [ReadonlySessionData](session.zh.md) · [Session](session.zh.md) · [SessionEvent](session.zh.md) · [SessionHeader](persistence.zh.md) · [SessionLogOffset](session.zh.md)
 
 Source: [`packages/session/session-projection/src/index.ts`](../../packages/session/session-projection/src/index.ts)
 <!-- END GENERATED cordis-surface -->

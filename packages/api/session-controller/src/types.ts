@@ -18,7 +18,7 @@ export type { SessionListMetadata } from '@deepseek-ai/dsh-session-query/types'
 
 declare module '@deepseek-ai/dsh-session-projection/types' {
   interface SessionProjectionMap {
-    /** Eligible latest failed turn/end for an empty prompt, or null. */
+    /** Latest turn/end of an idle Session with a recorded continuation message, or null. */
     conversationContinuation: SessionSeq | null
     /**
      * Image-intake limits enforced by the Session prompt endpoint. Boot
@@ -173,6 +173,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
 /** Session-addressed request for the human-invocable skill catalog. */
 export interface SkillListRequest {
   readonly sessionId: SessionId
+  /** Also list skills the filter hides; the default keeps only invocable ones. */
+  readonly includeHidden?: boolean
 }
 
 /** One skill available to the Session's human-facing composer. */
@@ -305,7 +307,7 @@ export interface SessionPromptRequest {
   readonly requestId: SessionRequestId
   readonly sessionId: SessionId
   readonly mode: 'queue' | 'steer'
-  /** Non-whitespace text or attachments; an empty array continues an eligible failed idle Session. */
+  /** Non-whitespace text or attachments; an empty array continues an idle Session after a recorded continuation message. */
   readonly content: readonly PromptContentPart[]
   readonly clientTimeZone?: string
 }
@@ -453,7 +455,9 @@ export interface SessionPageRequest {
   readonly throughSeq?: number
   readonly beforeSeq?: number
   readonly maxMessages?: number
-  /** Stop at a Turn start after both minima, unless maxMessages or history exhaustion wins. */
+  /** Optional hard upper bound on total returned events (cut on a message boundary once >= 1 message is included). */
+  readonly maxEvents?: number
+  /** Stop at a Turn start after both minima, unless maxMessages/maxEvents or history exhaustion wins. */
   readonly turnWindow?: {
     /** Minimum append-origin user/assistant messages; must not exceed maxMessages. */
     readonly minMessages: number
@@ -463,7 +467,7 @@ export interface SessionPageRequest {
 }
 
 /** One live event request for a durable Session address. */
-export interface SessionFollowRequest extends Pick<SessionPageRequest, 'maxMessages' | 'turnWindow'> {
+export interface SessionFollowRequest extends Pick<SessionPageRequest, 'maxMessages' | 'maxEvents' | 'turnWindow'> {
   readonly address: SessionAddress
   /** Request background activation; omission leaves the read passive. */
   readonly activate?: boolean

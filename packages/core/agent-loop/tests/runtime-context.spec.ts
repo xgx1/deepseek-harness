@@ -15,9 +15,9 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 const SOURCE = 'runtime-context'
-const INITIAL = '<system-reminder>\nThe following information describes your current session:\n\nretained\n</system-reminder>'
-const UPDATED = '<system-reminder>\nThe following information describes your current session. It replaces earlier versions of this context, including any retained in conversation summaries.\n\nnext\n</system-reminder>'
-const CLEARED = '<system-reminder>\nCurrent runtime context: none. Earlier runtime-context snapshots no longer apply.\n</system-reminder>'
+const INITIAL = '<system-reminder>\n以下信息描述你当前的会话：\n\nretained\n</system-reminder>'
+const UPDATED = '<system-reminder>\n以下信息描述你当前的会话。它取代此前版本的上下文，包括会话摘要中保留的任何上下文。\n\nnext\n</system-reminder>'
+const CLEARED = '<system-reminder>\n当前运行时上下文：无。此前的运行时上下文快照不再适用。\n</system-reminder>'
 
 function sections(text: string) {
   return [{ name: 'sandbox:policy', text }]
@@ -165,7 +165,7 @@ describe('RuntimeContextProjection', () => {
     const message = projection.project(contributions)!
     expect(message.content).toEqual([{
       type: 'text',
-      text: `<system-reminder>\nThe following information describes your current session:\n\nDirectory: /repo/${escaped}/{{literal}}\n</system-reminder>`,
+      text: `<system-reminder>\n以下信息描述你当前的会话：\n\nDirectory: /repo/${escaped}/{{literal}}\n</system-reminder>`,
     }])
     expect(message.source).toEqual({ kind: SOURCE, form: 'snapshot', sections: contributions })
     session.append('user/message', message, { surfaceOp: 'append' })

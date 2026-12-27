@@ -23,6 +23,8 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   '@deepseek-ai/dsh-agent-team': ['TeamId', 'TeamMessageId', 'TeamTaskId'],
   '@deepseek-ai/dsh-api-remote-access': ['REMOTE_ACCESS_SNAPSHOT_KEY'],
   '@deepseek-ai/dsh-api-remotes': ['API_REMOTE_FORWARDED_EVENTS'],
+  // dsh-compaction-basic sizes summaries with this estimator.
+  '@deepseek-ai/dsh-token-meter': ['estimateRequest'],
   '@deepseek-ai/dsh-attachment-local': [
     'DEFAULT_IMAGE_COMPRESSION_CONCURRENCY', 'DEFAULT_MAX_IMAGES_PER_MESSAGE', 'DEFAULT_MAX_IMAGE_BYTES',
     'DEFAULT_MAX_IMAGE_DIMENSION', 'DEFAULT_MAX_IMAGE_PIXELS', 'DEFAULT_MAX_MESSAGE_IMAGE_BYTES',
@@ -85,6 +87,8 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
   ],
   '@deepseek-ai/dsh-jobs-local': ['TASK_WAIT_TIMEOUT'],
   '@deepseek-ai/dsh-llm': [
+    // assertNever stays for the external turtle-ui TUI; codeForHttpStatus serves dsh-llm-deepseek.
+    'assertNever', 'codeForHttpStatus',
     'ACCOUNT_QUOTA_EXCEEDED_CODE', 'APP_IDENTITY', 'AssistantStreamAccumulator', 'BlockAssembler',
     'CONTEXT_SUMMARY_MAX_CHARS', 'CONTEXT_WINDOW_EXCEEDED_CODE', 'EMPTY_RESPONSE_CODE', 'IMAGE_OFFLOAD_REQUIRED_CODE',
     'INVALID_CREDENTIAL_CODE', 'LLM_FAILURE_CODES', 'LlmAdapter', 'LlmAttemptId', 'MessageId', 'ProviderRequestId',
@@ -94,8 +98,9 @@ export const EXISTING_PLUGIN_ENTRY_EXPORTS = {
     'callConfigEquals', 'chunkHasVisibleText', 'contentHasFile', 'contentHasImage', 'createAssistantMessage',
     'createDeveloperMessage', 'createMessage', 'createSystemMessage', 'createToolResultMessage', 'createUserMessage',
     'errorChain', 'expandAssistantStream', 'fileHandleText', 'freezeMessage', 'isAgentLoopRequest',
-    'isContextWindowExceededError', 'isHarnessError', 'isQuotaExceededError', 'isTokenDelta', 'isVisibleChunk',
-    'joinAssistantStreamText', 'lastAssistantStreamChunk', 'markAgentLoopRequest',
+    'isConcurrencyLimitError', 'isContextWindowExceededError', 'isHarnessError', 'isQuotaExceededError',
+    'isTokenDelta', 'isVisibleChunk', 'joinAssistantStreamText', 'lastAssistantStreamChunk',
+    'markAgentLoopRequest',
     'offloadedImageText', 'projectFilesToText', 'projectImagesForTextModel', 'projectOffloadedImages',
     'projectToolUpdates', 'requestImageHandleText', 'requiredImageOffload', 'resolveImageAttachmentAccess',
     'resolveRetryPolicy', 'runFirstTokenTime', 'runFirstVisibleTime', 'textOnlyImageText', 'userAgent',

@@ -883,6 +883,23 @@ get(id: SessionId): Agent | undefined
  * @returns a fresh array; mutating it does not affect the registry.
  */
 list(): Agent[]
+
+/**
+ * Wake an idle live Agent via `followup()` only when `fingerprint` differs
+ * from the last delivered fingerprint on `key`. When the Agent is running
+ * and `deferWhileRunning` is not false, the latest request is coalesced and
+ * delivered as soon as the Agent returns to `idle`.
+ * @param request - target session, state fingerprint, channel key, and lazy message builder.
+ * @returns outcome describing whether the Agent was woken, deferred, or deduplicated.
+ */
+wakeOnChange(request: WakeOnChangeRequest): WakeOnChangeOutcome
+
+/**
+ * Clear stored wakeup fingerprint(s) and cancel any deferred wakeup for a live Agent.
+ * @param sessionId - target live Agent's session id.
+ * @param key - optional logical channel key; omit to clear all channels for that Agent.
+ */
+clearWakeupFingerprint(sessionId: SessionId, key?: string): void
 ```
 
 Types: [Session](session.md) · [SessionData](session.md)
@@ -1083,12 +1100,16 @@ Source: [`packages/core/agent/src/runtime-types.ts`](../../packages/core/agent/s
 
 #### `agent/pre-step` — waterfall
 
-Reject a proposed step or replace the messages that enter it. Calling `next()` preserves the current messages.
+Reject a proposed step or replace the messages that enter it. Calling `next()` preserves the current messages. The waterfall decides the step's messages before the assembly renders the request, so a listener that registers tools or prompt contributions adds them to that same step's request. The loop appends the projected runtime-context message after the waterfall returns.
 
 ```ts cordis-catalog
 /**
  * Reject a proposed step or replace the messages that enter it. Calling
- * `next()` preserves the current messages.
+ * `next()` preserves the current messages. The waterfall decides the
+ * step's messages before the assembly renders the request, so a listener
+ * that registers tools or prompt contributions adds them to that same
+ * step's request. The loop appends the projected runtime-context message
+ * after the waterfall returns.
  * @param payload.agent - the agent proposing the step.
  * @param payload.messages - messages removed from the inbox for this step.
  * @param payload.turn - the turn that will own the step.

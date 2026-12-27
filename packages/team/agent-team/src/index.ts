@@ -57,6 +57,8 @@ export class TeamService extends TypertRemoteService {
   private projection!: ProjectionHandle<TeamProjectionState>
   private readonly maxTasks: number
   private readonly defaultEnabled: Volatile<boolean>
+  private readonly suppressors = new Set<(root: Agent) => boolean>()
+  private readonly suppressionListeners = new Set<() => void>()
   private journal!: TeamJournal
   private tasks!: TeamTaskBoard
 
@@ -83,7 +85,8 @@ export class TeamService extends TypertRemoteService {
     ctx.on('agent/created', async ({ agent, source, signal }) => {
       // Child activation ownership is registered after agent/created settles.
       if (source !== 'startup' || agent.session.header.origin === 'subagent') return
-      if (!this.defaultEnabled.get() || this.projection.stateOf(agent.session).enabled !== undefined) return
+      if (!this.defaultEnabled.get() || this.isSuppressed(agent)) return
+      if (this.projection.stateOf(agent.session).enabled !== undefined) return
       await this.setEnabled(agent, true, signal)
     })
   }
@@ -95,7 +98,65 @@ export class TeamService extends TypertRemoteService {
    */
   isEnabled(caller: Agent): boolean {
     const root = this.ctx.subagents.rootOf(caller)
+    if (this.isSuppressedRoot(root)) return false
     return this.projection.stateOf(root.session).enabled === true
+  }
+
+  /**
+   * Register a generic suppression predicate that hides the shared Team task
+   * board (tools and policy) for matching root Agent trees without mutating
+   * persisted `team/mode` history.
+   * @param predicate - returns true for root Agents whose tree should suppress Team mode.
+   * @returns disposer that lifts this suppression and notifies subscribers.
+   */
+  suppress(predicate: (root: Agent) => boolean): () => void {
+    const dispose = this.ctx.effect(() => {
+      this.suppressors.add(predicate)
+      this.notifySuppressionChange()
+      return () => {
+        this.suppressors.delete(predicate)
+        this.notifySuppressionChange()
+      }
+    }, 'agent-team.suppress()')
+    return () => { void dispose() }
+  }
+
+  /** Notify subscribers (such as tool-agent-team) after external suppression state changes. */
+  refreshSuppression(): void {
+    this.notifySuppressionChange()
+  }
+
+  /**
+   * Subscribe to suppression gate changes so tool/prompt providers can resync live trees.
+   * @param listener - callback invoked when suppressors change or refresh.
+   * @returns disposer that unregisters the listener.
+   */
+  onSuppressionChange(listener: () => void): () => void {
+    const dispose = this.ctx.effect(() => {
+      this.suppressionListeners.add(listener)
+      return () => { this.suppressionListeners.delete(listener) }
+    }, 'agent-team.onSuppressionChange()')
+    return () => { void dispose() }
+  }
+
+  /**
+   * Whether any active suppression gate hides Team mode for the caller's root tree.
+   * @param caller - exact live root or descendant.
+   * @returns true when suppressed.
+   */
+  isSuppressed(caller: Agent): boolean {
+    return this.isSuppressedRoot(this.ctx.subagents.rootOf(caller))
+  }
+
+  private isSuppressedRoot(root: Agent): boolean {
+    for (const predicate of this.suppressors) {
+      if (predicate(root)) return true
+    }
+    return false
+  }
+
+  private notifySuppressionChange(): void {
+    for (const listener of [...this.suppressionListeners]) listener()
   }
 
   /**

@@ -12,7 +12,7 @@ import type { ExecHostPolicyService } from '@deepseek-ai/dsh-exec-host-policy'
 import WorkingDirectory from '@deepseek-ai/dsh-working-directory'
 import * as WorkingDirectoryContext from '@deepseek-ai/dsh-working-directory-context'
 
-const line = (directory: string): string => `Current working directory: ${JSON.stringify(directory)}.`
+const line = (directory: string): string => `当前工作目录：${JSON.stringify(directory)}。`
 
 async function fixture(includeRuntimeContext = false) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'dsh-working-directory-context-')))

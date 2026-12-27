@@ -336,7 +336,7 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
   const formatGuidance = (text: string): string => {
     const inputGuidance = heldInputs ? withHeldInputGuidance(text) : text
     const instructions = systemInput ? withSystemInputGuidance(inputGuidance) : inputGuidance
-    return `${instructions}\n\nAccessibility tree defaults: maxElements=${config.maxElements}, maxDepth=${config.maxDepth}.\n\nMaximum click holdMs: ${config.maxClickHoldMs} ms.`
+    return `${instructions}\n\nAX 读取默认值：maxElements=${config.maxElements}，maxDepth=${config.maxDepth}。\n\n最大点击 holdMs：${config.maxClickHoldMs} ms。`
   }
   const guidance = formatGuidance(backend.getGuidance('raw', systemInput))
   const programGuidance = formatGuidance(backend.getGuidance('standalone', systemInput))
@@ -542,7 +542,7 @@ function installCuaRuntime(ctx: Context, config: CuaConfig, backend: CuaBackend,
     }
     const tool: ToolDefinition = {
       name: 'cua',
-      description: 'Inspect desktop access, select an application and window, read accessibility state, capture screenshots or dispatch input. Use appHandle from getApp; verify actions by reading fresh state.',
+      description: '检查桌面访问权限，选择应用与窗口，读取 AX 状态，截图或派发输入。用 getApp 返回的 appHandle；靠读取新状态验证动作。',
       parameters: { ...z.record(z.string(), z.json()).parse(z.toJSONSchema(requestSchema)), type: 'object' },
       output: { schema: {}, render: renderResult },
       async execute(args, execution) {

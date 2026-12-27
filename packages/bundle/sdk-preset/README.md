@@ -42,7 +42,7 @@ A launch patch selects the preset new Sessions of the process mount by restating
 
 A created Session records its preset. A resumed Session mounts the preset its log records, whatever the current default; a Session that records none, such as one the `sdk` profile wrote, mounts the default and records it with its next turn. Subagents join their parent's preset. A default or a recorded preset that no row declares fails the request; the server does not compose that Agent from Host rows.
 
-The profile runs live configuration reload, as the Web app does and the `sdk` profile does not. A `plugin_manager` change, or an edit of the profile's `cordis.patch.yml`, applies to the running process: a bundle the model enables offers its tools from the next step of the same turn, and an edited preset declaration composes the Sessions created afterwards while a running Session keeps the composition it started with.
+The profile runs live configuration reload, as the Web app does and the `sdk` profile does not. A `plugin_manager` change, or an edit of the profile's `cordis.patch.toml`, applies to the running process: a bundle the model enables offers its tools from the next step of the same turn, and an edited preset declaration composes the Sessions created afterwards while a running Session keeps the composition it started with.
 
 Rows fall into two groups for patches:
 
@@ -63,7 +63,7 @@ Tools a Host row registers reach the Agents of every preset; an MCP client inser
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) switches off each Host row that a preset declares as a child: the 22 `dsh-base` rows the Web bundle also switches off, and six rows `dsh-sdk-app` inserts on the Host plane (`time-context`, `tool-schedule`, `tool-ask-user`, `present`, `tool-document`, `tool-cordis`). A row active on both planes would register once for the process and once for each Session. The services those rows register into stay on the Host plane.
+[`cordis.patch.toml`](cordis.patch.toml) switches off each Host row that a preset declares as a child: the 22 `dsh-base` rows the Web bundle also switches off, and six rows `dsh-sdk-app` inserts on the Host plane (`time-context`, `tool-schedule`, `tool-ask-user`, `present`, `tool-document`, `tool-cordis`). A row active on both planes would register once for the process and once for each Session. The services those rows register into stay on the Host plane.
 
 The same file makes the remaining Host rows those of the Web composition wherever a row can run without a browser: it restores the `hmr` condition that `dsh-base` sets and `dsh-sdk-app` replaces with `true`, and it inserts the `subagent-model-selection-settings` row the Web bundle mounts. Each Host row that still differs has a recorded reason in [`parity-exceptions.ts`](../../../apps/cli/tests/profiles/sdk/parity-exceptions.ts).
 
@@ -75,7 +75,7 @@ Five checks keep the profile equal to the Web composition. `verify-sdk-preset-pa
 
 | File | Role |
 |---|---|
-| [`cordis.patch.yml`](cordis.patch.yml) | Host rows switched off, live reload, the subagent route setting, the registry default, and the profile name |
+| [`cordis.patch.toml`](cordis.patch.toml) | Host rows switched off, live reload, the subagent route setting, the registry default, and the profile name |
 | [`presets/`](presets/) | Generated copies of the Web bundle's preset declarations |
 | [`src/index.ts`](src/index.ts) | Bundle package entry |
 | [`tests/sdk-preset.spec.ts`](tests/sdk-preset.spec.ts) | Own patch contents and the dependency list of the preset rows |

@@ -16,7 +16,7 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 const SOURCE = 'runtime-context'
-const CLEARED = '<system-reminder>\nCurrent runtime context: none. Earlier runtime-context snapshots no longer apply.\n</system-reminder>'
+const CLEARED = '<system-reminder>\n当前运行时上下文：无。此前的运行时上下文快照不再适用。\n</system-reminder>'
 
 function isOwned(message: UserMessage): boolean {
   return message.source.kind === SOURCE
@@ -78,8 +78,8 @@ export class RuntimeContextProjection {
     if (this.retained === undefined && sections.length === 0) return
     if (previous !== undefined && deepEqualJson(previous, sections)) return
     const intro = this.retained === undefined
-      ? 'The following information describes your current session:'
-      : 'The following information describes your current session. It replaces earlier versions of this context, including any retained in conversation summaries.'
+      ? '以下信息描述你当前的会话：'
+      : '以下信息描述你当前的会话。它取代此前版本的上下文，包括会话摘要中保留的任何上下文。'
     const body = sections.map(section => section.text).join('\n\n')
       .replace(/<\/system-reminder\s*>/gi, tag => `<\\${tag.slice(1)}`)
     const snapshot = sections.length === 0

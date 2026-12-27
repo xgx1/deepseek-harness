@@ -55,25 +55,29 @@ website/     VitePress documentation projection (website/AGENTS.md)
 
 Authoritative package-group map and release/experimental classification: [packages/README.md](packages/README.md).
 
+## Toolchain
+
+`nub` is the declared package manager (`package.json#devEngines.packageManager`) and runs TypeScript directly; workspaces, `overrides`, `patchedDependencies`, and the deny-by-default `allowScripts` live in `package.json`, and `nub ci` is CI's strict install ([why](.agents/notes/implemented/architecture/2026-11-16-nub-toolchain.md)).
+
 ## Commands
 
 ```sh
-pnpm install            # install workspace deps (Node floor: package.json, docs/development.md)
-pnpm run test           # unit tests (coverage gate: pnpm run test:coverage)
-pnpm run test:snapshot  # keyless recorded-session replay; filter: -t <name>
-pnpm run typecheck && pnpm run lint && pnpm run duplication
-pnpm run build          # build:artifacts + build:check concurrently (or run separately)
-pnpm run hygiene        # publint + workspace/package/dependency + NodeNext consumer checks
-pnpm run test:docs      # quick doc gates (full doc + website build: pnpm run doc-sync)
-pnpm run dev:web | dev:desktop  # build:artifacts then launch (start:* skips build; make web|dev-web|desktop|dev-desktop|build)
-pnpm dsh --profile headless "task"  # run from source (needs DEEPSEEK_API_KEY)
+nub install            # install workspace deps (Node floor: package.json, docs/development.md)
+nub run test           # unit tests (coverage gate: nub run test:coverage)
+nub run test:snapshot  # keyless recorded-session replay; filter: -t <name>
+nub run typecheck && nub run lint && nub run duplication
+nub run build          # build:artifacts + build:check concurrently (or run separately)
+nub run hygiene        # publint + workspace/package/dependency + NodeNext consumer checks
+nub run test:docs      # quick doc gates (full doc + website build: nub run doc-sync)
+nub run dev:web | dev:desktop  # build:artifacts then launch (start:* skips build; make web|dev-web|desktop|dev-desktop|build)
+nubx dsh --profile headless "task"  # run from source (needs DEEPSEEK_API_KEY)
 ```
 
 Full script and test-tier inventories live in [`package.json`](package.json), [development.md](docs/development.md), and [testing.md](docs/testing.md). Run `pnpm run check:windows-wine` only when diagnosing a known Windows failure (needs wine; CI owns this signal).
 
 ### Host sandbox failures
 
-If a required `gh`, `pnpm`, build, test, or generator command fails because the sandbox blocks credentials, network, IPC, watching, or nested `sandbox-exec`, retry unchanged with the narrowest host escalation. Require sandbox evidence; never bypass test failures or the product sandbox.
+If a required `gh`, `nub`, build, test, or generator command fails because the sandbox blocks credentials, network, IPC, watching, or nested `sandbox-exec`, retry unchanged with the narrowest host escalation. Require sandbox evidence; never bypass test failures or the product sandbox.
 
 ### Run relevant checks locally
 
@@ -83,7 +87,7 @@ Before pushing, follow [dsh-pre-push-checks](.agents/skills/dsh-pre-push-checks/
 - Never default to the full suite or repeat a passing check for commit or push. CI owns exhaustive coverage and the platform matrix; rehearse all locally only by explicit request, for CI diagnosis, or for an irreducibly repository-wide change.
 - `test:coverage`, not `test`, is the CI coverage gate ([why](docs/testing.md)).
 - Develop with `build:artifacts`; before claiming completion, run `build:check` after the latest `build:artifacts`, or `build` ([layout](docs/development.md#typescript-project-layout)).
-- **Web browser automation and GIF recording:** launch with `pnpm dsh web --patch apps/web/tests/pin-browse-picker.overlay.yml` to use the [in-page directory picker](apps/web/tests/pin-browse-picker.overlay.yml); omit this override only when testing native picker behavior explicitly.
+- **Web browser automation and GIF recording:** launch with `nubx dsh web --patch apps/web/tests/pin-browse-picker.overlay.yml` to use the [in-page directory picker](apps/web/tests/pin-browse-picker.overlay.yml); omit this override only when testing native picker behavior explicitly.
 
 ## Secrets / .env
 
@@ -126,7 +130,7 @@ Never commit credentials. Real-API tests and demos read `DEEPSEEK_API_KEY` and o
 - **Testing policy** — [docs/testing.md](docs/testing.md). Every non-trivial model- or product-user-visible change updates a keyless recorded-session snapshot; [snapshot ownership](snapshots/AGENTS.md) reserves the top-level tree for session-driven cases and keeps other expected output owner-local. Fixtures replay on macOS/Linux; fix fixtures, not normalizers.
 - **Design each tool's UI presentation up front.** Host presenters stay pure; Web cards derive from raw events and persisted result metadata ([cookbook](docs/cookbook/adding-a-tool.md)).
 - **Plan unit, e2e, and snapshot coverage** for capability seams, lifecycle paths, and transcript output; include missing snapshot-harness support in the same change.
-- **Both SDKs project the loop.** Agent-loop, session-lifecycle, and `SessionEventMap` changes update the TypeScript and Python SDK expected outputs in the same PR; `pnpm run test` covers neither ([surfaces](docs/testing.md#when-a-snapshot-test-is-required)).
+- **Both SDKs project the loop.** Agent-loop, session-lifecycle, and `SessionEventMap` changes update the TypeScript and Python SDK expected outputs in the same PR; `nub run test` covers neither ([surfaces](docs/testing.md#when-a-snapshot-test-is-required)).
 - **Choose PR history deliberately.** Split independent changes and fix the introducing PR before propagation. Rebase branches with `rerere.enabled`; merge-forward only on the PR author's explicit request, keeping in-progress checkpoints. Rewrites use `--force-with-lease`, abort on remote movement, never raw `--force`.
 - **Labels:** one PR `kind/*`, all material `area/*`, and native Issue Type ([taxonomy](.agents/notes/implemented/process/2026-08-08-unified-github-label-taxonomy.md)).
 - **PR descriptions:** write and update each with [dsh-pr-description](.agents/skills/dsh-pr-description/SKILL.md).
@@ -148,4 +152,4 @@ Docs accompany every code change: update affected README and JSDoc contracts tog
 
 ## Vendoring policy
 
-`vendor/` packages are pinned source copies (manifest with upstream SHAs in [vendor/README.md](vendor/README.md)). Update via the sync procedure there; re-apply or retire the logged local modifications; rerun `pnpm run test && pnpm run build`.
+`vendor/` packages are pinned source copies (manifest with upstream SHAs in [vendor/README.md](vendor/README.md)). Update via the sync procedure there; re-apply or retire the logged local modifications; rerun `nub run test && nub run build`.

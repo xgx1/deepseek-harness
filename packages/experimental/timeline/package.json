@@ -25,7 +25,7 @@
       "types": "./lib/types/client/index.d.ts",
       "default": "./lib/client.js"
     },
-    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./cordis.patch.toml": "./cordis.patch.toml",
     "./locale/*.json": "./locale/*.json",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
@@ -36,7 +36,7 @@
     "docs",
     "lib/index.js",
     "lib/client.js",
-    "cordis.patch.yml",
+    "cordis.patch.toml",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
@@ -44,7 +44,7 @@
   ],
   "dsh": {
     "bundle": {
-      "patch": "./cordis.patch.yml"
+      "patch": "./cordis.patch.toml"
     },
     "client": {
       "platform": "web",

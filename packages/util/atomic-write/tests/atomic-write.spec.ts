@@ -16,6 +16,9 @@ const state = vi.hoisted(() => ({
   releaseLockBeforeProbe: false,
   renameAttempts: 0,
   renameFailures: [] as string[],
+  fileSyncFailures: 0,
+  syncPaths: [] as string[],
+  atomicEvents: [] as string[],
 }))
 
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -24,6 +27,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     ...actual,
     rename: (async (...args: Parameters<typeof actual.rename>) => {
       state.renameAttempts += 1
+      state.atomicEvents.push('rename')
       const code = state.renameFailures.shift()
       if (code !== undefined) {
         if (code === 'NO_CODE') throw new Error('injected rename failure without a code')
@@ -39,6 +43,23 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         throw Object.assign(new Error('EBUSY: injected lock removal failure'), { code: 'EBUSY' })
       }
       return actual.rm(...args)
+    }),
+    open: (async (...args: Parameters<typeof actual.open>) => {
+      const handle = await actual.open(...args)
+      const path = String(args[0])
+      const sync = handle.sync.bind(handle)
+      Object.defineProperty(handle, 'sync', {
+        value: async () => {
+          state.syncPaths.push(path)
+          state.atomicEvents.push(path.endsWith('.tmp') ? 'sync:file' : 'sync:dir')
+          if (path.endsWith('.tmp') && state.fileSyncFailures > 0) {
+            state.fileSyncFailures -= 1
+            throw Object.assign(new Error('EIO: injected file sync failure'), { code: 'EIO' })
+          }
+          return sync()
+        },
+      })
+      return handle
     }),
     writeFile: (async (path: unknown, ...rest: never[]) => {
       if (String(path).includes('.lock.takeover-')) {
@@ -72,6 +93,9 @@ afterEach(async () => {
   state.releaseLockBeforeProbe = false
   state.renameAttempts = 0
   state.renameFailures.length = 0
+  state.fileSyncFailures = 0
+  state.syncPaths.length = 0
+  state.atomicEvents.length = 0
   await Promise.all(scratchDirs.splice(0).map(dir => rm(dir, {
     force: true,
     maxRetries: 10,
@@ -127,6 +151,37 @@ describe('writeFileAtomic', () => {
     const bytes = new Uint8Array([0, 255, 128, 0xcf, 0xfa, 0xed, 0xfe])
     await writeFileAtomic(path, bytes, { mode: 0o700 })
     expect(await readFile(path)).toEqual(Buffer.from(bytes))
+  })
+
+  it('syncs the replacement file before rename and the parent directory after it', async () => {
+    const dir = await scratch()
+    const target = join(dir, 'doc.yaml')
+    await writeFileAtomic(target, 'durable', { mode: 0o600 })
+    expect(state.syncPaths).toHaveLength(2)
+    expect(state.syncPaths[0]?.endsWith('.tmp')).toBe(true)
+    expect(state.syncPaths[1]).toBe(dir)
+    const rename = state.atomicEvents.indexOf('rename')
+    expect(state.atomicEvents.indexOf('sync:file')).toBeLessThan(rename)
+    expect(state.atomicEvents.indexOf('sync:dir')).toBeGreaterThan(rename)
+  })
+
+  it('does not open the parent directory for sync on Windows', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const dir = await scratch()
+    const target = join(dir, 'doc.yaml')
+    await writeFileAtomic(target, 'durable', { mode: 0o600 })
+    expect(state.syncPaths).toHaveLength(1)
+    expect(state.syncPaths[0]?.endsWith('.tmp')).toBe(true)
+  })
+
+  it('removes the temp file and keeps the target when the file sync fails', async () => {
+    const dir = await scratch()
+    const target = join(dir, 'doc.yaml')
+    await writeFile(target, 'old')
+    state.fileSyncFailures = 1
+    await expect(writeFileAtomic(target, 'new', { mode: 0o600 })).rejects.toThrow('injected file sync failure')
+    expect(await readFile(target, 'utf8')).toBe('old')
+    expect((await readdir(dir)).filter(entry => entry.includes('.tmp'))).toEqual([])
   })
 
   it('creates the file and its parents with exactly the stated mode', async () => {

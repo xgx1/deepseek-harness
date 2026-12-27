@@ -59,7 +59,12 @@ afterAll(() => {
 class RecordingResizeObserver {
   static instances: RecordingResizeObserver[] = []
   readonly targets: Element[] = []
-  constructor(readonly callback: () => void) { RecordingResizeObserver.instances.push(this) }
+  readonly callback: () => void
+
+
+  constructor(callback: () => void) {
+    this.callback = callback
+    RecordingResizeObserver.instances.push(this) }
   observe(target: Element): void { this.targets.push(target) }
   disconnect(): void {}
   resize(): void { act(() => { this.callback() }) }

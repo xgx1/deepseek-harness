@@ -33,7 +33,7 @@ Register from the Host row of a CLI app plugin whose upstream skills exist only 
 
 ### Minimal configuration
 
-The [base bundle](../../bundle/base/cordis.patch.yml) loads the Service in every profile built on it, after the `skills` registry it injects:
+The [base bundle](../../bundle/base/cordis.patch.toml) loads the Service in every profile built on it, after the `skills` registry it injects:
 
 ```yaml
 - id: upstream-skills

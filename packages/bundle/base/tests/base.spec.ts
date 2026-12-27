@@ -7,7 +7,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { applyEntryPatches, parseEntryYaml, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
+import { applyEntryPatches, parseEntryToml, type PatchOptions } from '@deepseek-ai/cordis-plugin-include'
 import { evaluate } from '@deepseek-ai/cordis-plugin-loader'
 
 describe('dsh-base bundle', () => {
@@ -19,8 +19,8 @@ describe('dsh-base bundle', () => {
       dependencies?: Record<string, string>
       dsh?: { bundle?: { patch?: string } }
     }
-    expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.yml')
-    const parsed = parseEntryYaml(readFileSync(resolve(root, manifest.dsh!.bundle!.patch!), 'utf8'))
+    expect(manifest.dsh?.bundle?.patch).toBe('./cordis.patch.toml')
+    const parsed = parseEntryToml(readFileSync(resolve(root, manifest.dsh!.bundle!.patch!), 'utf8'))
     expect(Array.isArray(parsed)).toBe(true)
     // The base layer is one insert list over the empty profile root.
     const rows = (parsed as { insert?: { id?: string; name?: string; config?: Record<string, unknown>; disabled?: boolean }[] }[]).flatMap(
@@ -56,7 +56,7 @@ describe('dsh-base bundle', () => {
   })
 
   it('keeps each auxiliary task preference when separate bundles override different rows', () => {
-    const base = parseEntryYaml(readFileSync(new URL('../cordis.patch.yml', import.meta.url), 'utf8')) as PatchOptions[]
+    const base = parseEntryToml(readFileSync(new URL('../cordis.patch.toml', import.meta.url), 'utf8')) as PatchOptions[]
     const title = { model: 'primary', reasoningEffort: 'off' }
     const translation = { model: { provider: 'translator', model: 'small' } }
     const shared = { model: 'automatic', reasoningEffort: 'low' }
@@ -77,7 +77,7 @@ describe('dsh-base bundle', () => {
 
   it('gates each shell stack by platform with a symmetric disabled expression', () => {
     const root = fileURLToPath(new URL('..', import.meta.url))
-    const parsed = parseEntryYaml(readFileSync(resolve(root, 'cordis.patch.yml'), 'utf8'))
+    const parsed = parseEntryToml(readFileSync(resolve(root, 'cordis.patch.toml'), 'utf8'))
     if (!Array.isArray(parsed)) throw new TypeError('base patch must parse to a patch list')
     const rows = parsed.flatMap((patch): Record<string, unknown>[] =>
       typeof patch === 'object' && patch !== null

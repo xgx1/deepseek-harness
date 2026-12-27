@@ -324,8 +324,8 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
     name: 'glob',
     guidance: {
       order: 'TOOL_GLOB',
-      text: 'Use the glob tool — not shell find — to discover files by path pattern.',
-      retirement: 'The glob tool is no longer available. Its guidance no longer applies.',
+      text: '用 glob 工具（而不是 shell find）按路径模式查找文件。',
+      retirement: 'glob 工具已不再可用，它的指引不再适用。',
     },
     description: 'Find files, not directories, whose paths match a glob pattern, including hidden and ignored files. '
       + `Returns up to ${caps.maxResults} paths in modification-time order; a larger result ${overCapDescription} `
@@ -334,10 +334,10 @@ export function applyGlobTool(ctx: Context, caps: GlobToolCaps): void {
       pattern: {
         type: 'string',
         required: true,
-        description: 'Glob pattern to match file paths against (e.g. "**/*.ts", "src/**/*.test.js"). '
-          + 'A pattern with no "/" matches the basename at any depth, so "*" and "*.ts" both search the whole tree; include a separator to anchor the depth.',
+        description: '用于匹配文件路径的 glob 模式（例如 "**/*.ts"、"src/**/*.test.js"）。'
+          + '不含 "/" 的模式匹配任意深度的文件名，因此 "*" 与 "*.ts" 都会搜索整棵树；写上分隔符可锚定层级。',
       },
-      path: { type: 'string', description: 'Directory to search in. Defaults to the session workspace; a relative path resolves against it.' },
+      path: { type: 'string', description: '要搜索的目录。默认是会话工作区；相对路径基于它解析。' },
     },
     timeoutMs: caps.timeoutMs,
     host: 'bound',

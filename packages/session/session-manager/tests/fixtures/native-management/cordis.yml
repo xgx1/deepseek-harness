@@ -1,0 +1,70 @@
+- id: persistence
+  name: cordis:persistence
+  config:
+    root: /mnt/Storage/tmp/dsh-native-management-OeAK7L/sessions
+    compression: none
+- id: storage
+  name: cordis:storage
+- id: storage-json
+  name: cordis:storage-json
+  config:
+    root: /mnt/Storage/tmp/dsh-native-management-OeAK7L/storages
+- id: storage-domain
+  name: cordis:storage-domain
+  config:
+    backend: json
+- id: workspace
+  name: cordis:workspace
+- id: query
+  name: cordis:query
+  config:
+    path: ':memory:'
+    openAt: never
+- id: typert
+  name: cordis:typert
+- id: typert-gateway
+  name: cordis:typert-gateway
+- id: remote-access
+  name: cordis:remote-access
+- id: default-model
+  name: cordis:default-model
+  config:
+    provider: fixture
+    model: fixture
+- id: credentials
+  name: cordis:credentials
+  config:
+    dshHome: /mnt/Storage/tmp/dsh-native-management-OeAK7L/home
+    watch: false
+- id: connection
+  name: cordis:connection
+- id: attachments
+  name: cordis:attachments
+  config:
+    dshHome: /mnt/Storage/tmp/dsh-native-management-OeAK7L/home
+- id: commands
+  name: cordis:commands
+- id: uploads
+  name: cordis:uploads
+- id: questions
+  name: cordis:questions
+- id: presets
+  name: cordis:presets
+  config:
+    default: ordinary
+- id: fixture-presets
+  name: cordis:fixture-presets
+- id: loop
+  name: cordis:loop
+- id: controller
+  name: cordis:controller
+- id: manager
+  name: cordis:manager
+  config:
+    managerPreset: manager
+    workerPresets:
+      - independent
+    questionWaitSeconds: 1
+    # 提问台账写到临时目录：spec 不该往真实的 home 目录写文件。
+    questionsDir: !!js process.getBuiltinModule('node:path').join(
+      process.getBuiltinModule('node:os').tmpdir(), 'dsh-session-manager-questions')

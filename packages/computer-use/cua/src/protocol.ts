@@ -18,7 +18,7 @@ const pointer = { mouseButton: z.enum(['left', 'right', 'middle']).optional(),
   modifiers: z.array(z.enum(['command', 'control', 'ctrl', 'option', 'alt', 'shift', 'win', 'fn'])).optional() }
 const click = { ...pointer, clickCount: z.union([z.literal(1), z.literal(2)]).optional(),
   holdMs: z.number().int().nonnegative().optional()
-    .describe('Milliseconds between each mouse press and release; omitted for an ordinary click.') }
+    .describe('每次鼠标按下与释放之间的毫秒数；普通点击时省略。') }
 const window = { ...app, windowId }
 const jsonValue = z.json()
 /** Provider-issued element reference from an accessibility observation. */
@@ -26,8 +26,8 @@ export const elementId = z.string().min(1)
   .describe('Opaque string defined by the platform provider, valid for at least the lifetime of one snapshot.')
 const snapshot = { ...app, windowId: windowId.optional(), snapshotId: z.string().min(1), elementId }
 const coordinate = { ...window, snapshotId: z.string().min(1).optional(), x: point, y: point }
-const absoluteCoordinate = { ...coordinate, normalized: z.literal(false).optional().describe('Omitted or false uses pixels in the latest screenshot returned by this tool.') }
-const normalizedCoordinate = { ...coordinate, normalized: z.literal(true).describe('Use integer thousandths of the window width and height, from 0 to 999.'), x: normalizedPoint, y: normalizedPoint }
+const absoluteCoordinate = { ...coordinate, normalized: z.literal(false).optional().describe('省略或 false 时使用本工具最新返回截图里的像素。') }
+const normalizedCoordinate = { ...coordinate, normalized: z.literal(true).describe('使用窗口宽高的整数千分比，取值 0 到 999。'), x: normalizedPoint, y: normalizedPoint }
 const bounds = z.object({
   x: z.number(), y: z.number(), width: z.number().nonnegative(), height: z.number().nonnegative(),
 })
@@ -41,7 +41,7 @@ const imageBase64 = z.string().min(1).refine(value => Buffer.from(value, 'base64
 })
 
 /** Shared motion instructions for the object API and raw tool schema. */
-export const MOTION_DESCRIPTION = 'Use signed 32-bit integers for [dx, dy]. Positive x moves right and positive y moves down. Using moveBy and normalized together is not supported.'
+export const MOTION_DESCRIPTION = '用 32 位有符号整数表示 [dx, dy]，x 为正向右移动，y 为正向下移动。moveBy 与 normalized 不能同时使用。'
 
 /** Migration advice for programs and raw requests that used window thousandths. */
 export const RELATIVE_REPLACEMENT = 'Use normalized instead of relative for window coordinates'
@@ -80,9 +80,9 @@ function requestSchema<I extends z.ZodRawShape>(input: I) {
     operation('show', { ...app, windowId: windowId.optional() }),
     operation('listWindows', app),
     operation('getState', { ...app, windowId: windowId.optional(),
-      includeMenus: z.boolean().optional().describe('Expand menu contents; omitted or false shows menu-bar entries only.'),
-      details: z.boolean().optional().describe('Include identifiers, global native bounds and complete action names.'),
-      showDiff: z.boolean().optional().describe('Request changes since the previous comparable tree. Omit or pass false to request the full tree.'),
+      includeMenus: z.boolean().optional().describe('展开菜单内容；省略或 false 只显示菜单栏条目。'),
+      details: z.boolean().optional().describe('包含标识符、全局原生边界和完整动作名。'),
+      showDiff: z.boolean().optional().describe('请求上一次可对比树以来的变化。省略或传 false 则请求完整树。'),
       maxElements: traversalLimit.optional().describe('Maximum nodes to visit on this read. Omission uses the provider setting.'),
       maxDepth: traversalLimit.optional().describe('Maximum depth to traverse on this read. Omission uses the provider setting.'),
     }),

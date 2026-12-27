@@ -171,10 +171,10 @@ export function installCuaTools(
     return `${guidance}
 
 ${runtime.retainsState
-  ? 'In persistent PTC, use the host-provided bridge initialization once and retain the returned objects; cua comes from that bridge and is not a preinstalled global.'
-  : 'If using per-call PTC, include the bridge initialization at the start of every program before using cua; variables and objects do not persist between calls.'}
+  ? '在持久 PTC 中，使用宿主提供的 bridge 初始化一次并保留返回的对象；cua 来自该 bridge，不是预安装的全局变量。'
+  : '如果用的是按调用一次的 PTC，请在每个程序开头先写下 bridge 初始化再使用 cua；变量与对象不会在多次调用之间保留。'}
 
-${runtime.retainsState ? 'Persistent' : 'Per-call'} PTC initialization:
+${runtime.retainsState ? '持久' : '按调用'} PTC 初始化：
 
 \`\`\`ts
 var { connectCua } = await import(${ptcBridgeUrl});

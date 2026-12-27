@@ -60,7 +60,7 @@ import {
   repositoryClientBuildEnvironment,
   resolveClientBuildEnvironment,
 } from './client-build-environment.ts'
-import { pnpmInvocation } from './pnpm-invocation.ts'
+import { pmInvocation } from './pm-invocation.ts'
 import { IMPLEMENTATIONS, compilerDisplayCommand, implementationArgs, resolveCommandCompiler } from './typescript-compiler.ts'
 import type { TypeScriptCompiler } from './typescript-compiler.ts'
 
@@ -313,11 +313,16 @@ export interface StageStop {
 export class StageSupervisor {
   private readonly live = new Set<StageHandle>()
   private stopping = false
+  private readonly onStale: (stage: string, code: number | null) => void
+
+
 
   /**
    * @param onStale - receives the stage name and exit code when a stage exits before a stop was requested.
    */
-  constructor(private readonly onStale: (stage: string, code: number | null) => void) {}
+  constructor(onStale: (stage: string, code: number | null) => void) {
+    this.onStale = onStale
+  }
 
   /**
    * Track one started stage until it exits.
@@ -400,7 +405,7 @@ function spawnStage(
  * @returns the build's exit code, or null when a signal ended it.
  */
 async function runBuild(): Promise<number | null> {
-  const invocation = pnpmInvocation(['run', 'build:artifacts'])
+  const invocation = pmInvocation(['run', 'build:artifacts'])
   const result = await execa(invocation.command, invocation.args, { cwd: repoRoot, stdio: 'inherit', reject: false })
   return result.exitCode ?? null
 }

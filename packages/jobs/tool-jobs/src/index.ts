@@ -312,8 +312,8 @@ export function apply(ctx: Context, config: Config): void {
   ctx.systemPrompt.section({
     name: 'tool:jobs',
     order: ctx.systemPrompt.getSectionOrder('TOOL_JOBS'),
-    text: 'Track every background job id you start. You are notified in-session when a job finishes — do not busy-poll or sleep on one; keep working on independent steps and do not duplicate a running job\'s work. Before giving a final answer, collect every still-relevant job with job_output (set wait: true only when you are genuinely blocked on it), and job_kill jobs that stopped mattering.',
-    retirement: 'The background-job tools are no longer available. Their guidance no longer applies.',
+    text: '记下你启动的每个后台任务 id。任务结束时会在会话内通知你 —— 不要对一个任务忙等或睡眠；继续做独立的步骤，也不要重复运行中任务的工作。给最终答复前，用 job_output 收集每个仍然相关的任务（只有确实被它阻塞时才设 wait: true），并用 job_kill 结束已经不再重要的任务。',
+    retirement: '后台任务工具已不再可用，它们的指引不再适用。',
   })
 
   // Live jobs whose kill the model itself requested through `job_kill`: that
@@ -425,7 +425,7 @@ export function apply(ctx: Context, config: Config): void {
     // A timed-out wait returns job state rather than a TOOL_TIMEOUT error, so
     // this tool owns its deadline instead of using ToolDefinition.timeoutMs.
     parameters: {
-      job_id: { type: 'string', required: true, description: 'Job id returned by the tool that started the background work.' },
+      job_id: { type: 'string', required: true, description: '启动该后台工作的工具返回的 job id。' },
       wait: { type: 'boolean', description: 'Block until the job finishes or the timeout expires; a timed-out wait leaves the job running. Defaults to false.' },
       timeout_ms: { type: 'number', description: 'Max wait in milliseconds with wait: true. Defaults to and is capped by configuration.' },
     },
@@ -556,7 +556,7 @@ export function apply(ctx: Context, config: Config): void {
     host: 'independent',
     description: 'Request cancellation of a running background job.',
     parameters: {
-      job_id: { type: 'string', required: true, description: 'Job id returned by the tool that started the background work.' },
+      job_id: { type: 'string', required: true, description: '启动该后台工作的工具返回的 job id。' },
       reason: { type: 'string', description: 'Optional short reason, recorded in the log and forwarded to the job.' },
     },
     finalizeContent: finalizeJobContent,

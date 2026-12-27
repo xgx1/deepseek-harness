@@ -1,7 +1,0 @@
-- insert:
-    - id: optional-session-search
-      name: cordis:group
-      group: true
-      config:
-        - id: optional-tool-session-query
-          name: '@deepseek-ai/dsh-tool-session-query'

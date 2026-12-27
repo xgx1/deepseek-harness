@@ -145,8 +145,7 @@ function pwshDescription(windowsSandbox: boolean): string {
     + 'On Windows a force-killed command settles as `[exit code: 1]` without a signal marker — treat it as an interruption, not a command failure. '
     + 'Provide `description` before `command` in the arguments. '
     + 'Before any delete or move, verify that the resolved absolute target path is the intended one; never run it against a computed path you have not checked. '
-    + 'Do not assign to automatic variables such as `$HOME`; variable names are case-insensitive, so `$home` is the same read-only variable. '
-    + 'Commands may run under a file sandbox; a blocked file operation is reported as `[sandbox: file access denied under <mode> mode]`, a policy denial: do not retry another way.'
+    + 'Do not assign to automatic variables such as `$HOME`; variable names are case-insensitive, so `$home` is the same read-only variable.'
   if (!windowsSandbox) return base
   // The language-mode and named-pipe contracts below are Windows-restricted-token
   // behavior, but the gate is 'any confining executor is mounted'
@@ -280,9 +279,9 @@ export function apply(ctx: Context, config: Config = {}): void {
   ctx.systemPrompt.section({
     name: 'tool:pwsh',
     order: ctx.systemPrompt.getSectionOrder('TOOL_PWSH'),
-    text: 'Non-zero exits are reported as `[exit code: N]` markers; investigate failures before moving on. '
-      + 'On Windows a killed process settles as `[exit code: 1]` without a signal marker; treat a bare exit 1 after an interruption as a termination, not a command failure.',
-    retirement: 'The pwsh tool is no longer available. Its guidance no longer applies.',
+    text: '非零退出会以 `[exit code: N]` 标记报告；先查明失败原因再继续。'
+      + '在 Windows 上被杀掉的进程会以 `[exit code: 1]` 结束且没有信号标记；中断之后出现的裸 exit 1 应视为进程被终止，而不是命令失败。',
+    retirement: 'pwsh 工具已不再可用，它的指引不再适用。',
   })
 
   /**

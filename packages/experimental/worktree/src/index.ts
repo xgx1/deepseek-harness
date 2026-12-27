@@ -756,7 +756,7 @@ export class WorktreeService extends Service {
   ): Promise<CreatedWorktree> {
     onPhase?.(fetch ? 'fetch' : 'prepare')
     const cwd = await this.ctx.workingDirectory.ensure(agent, signal)
-    const policy = this.ctx.sandboxPolicy.resolve({ session: agent.session })
+    const policy = this.policyOf({ session: agent.session })
     const run = this.gitRunner(policy, signal)
     await assertBranchName(run, cwd, branch, 'worktree name')
     const rootOutput = await run(cwd, ['rev-parse', '--show-toplevel'])
@@ -863,7 +863,7 @@ export class WorktreeService extends Service {
    * directory, removed or being removed.
    */
   private sourcePolicy(session: Session, repositoryRoot: string): SandboxExecutionPolicy {
-    return { ...this.ctx.sandboxPolicy.resolve({ session }), workspaceRoot: repositoryRoot }
+    return { ...this.policyOf({ session }), workspaceRoot: repositoryRoot }
   }
 
   /**
@@ -881,6 +881,17 @@ export class WorktreeService extends Service {
   }
 
   /** Confine Git commands to the caller's sandbox policy, collecting bounded stdout. */
+  /**
+   * Resolve the file policy, falling back to no confinement when the host mounts
+   * no policy provider.
+   * @param request - the session whose policy applies.
+   * @returns the resolved policy.
+   */
+  private policyOf(request: { session: Session }): SandboxExecutionPolicy {
+    return this.ctx.get('sandboxPolicy')?.resolve(request)
+      ?? { mode: 'danger-full-access', workspaceRoot: process.cwd() }
+  }
+
   private gitRunner(policy: SandboxExecutionPolicy, signal: AbortSignal): GitRun {
     return (directory, args, allowedExitCodes, env) => runCommand(
       this.ctx, this.config, policy, directory, this.gitArgv(args), signal, allowedExitCodes, env,

@@ -153,7 +153,7 @@ export function verifyProductUse(
     if (pkg?.generatedRemote && specifier === `${pkg.name}/remote`) return
     const target = resolveModule(normalized, from)
     if (target !== undefined) scanSource(target, reach)
-    else if (pkg !== undefined && !/\.(?:json|css|svg|ya?ml)$/.test(specifier)) {
+    else if (pkg !== undefined && !/\.(?:json|css|svg|ya?ml|toml)$/.test(specifier)) {
       failures.push(`${display(from)}: ${specifier} does not resolve to workspace source; add a tsconfig.base.json paths mapping`)
     } else if (pkg === undefined && specifier.startsWith('@deepseek-ai/dsh-')) {
       failures.push(`${display(from)}: unknown workspace package ${specifier}`)
@@ -177,7 +177,7 @@ export function verifyProductUse(
       if (typeof path !== 'string') { failures.push(`${display(from)}: Include path must be a literal string`); continue }
       const filename = path.startsWith('file:') ? fileURLToPath(path) : resolve(dirname(from), path)
       if (stack.has(filename)) { failures.push(`${display(from)}: cyclic Include ${display(filename)}`); continue }
-      const content: unknown = existsSync(filename) ? loadCordisYaml(readFileSync(filename, 'utf8')) : row.config.initial
+      const content: unknown = existsSync(filename) ? loadCordisYaml(readFileSync(filename, 'utf8'), filename) : row.config.initial
       configs.add(filename)
       if (!Array.isArray(content)) { failures.push(`${display(filename)}: Include requires an entry array or initial entries`); continue }
       const entries = applyEntryPatches(content as EntryOptions[], row.config.patches as PatchOptions[] | undefined, () => {}).data

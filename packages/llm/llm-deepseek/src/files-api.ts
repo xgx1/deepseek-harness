@@ -49,13 +49,17 @@ export class DeepSeekFilesError extends LlmError {
    */
   constructor(message: string, status: number, detail: string, headers?: Headers) {
     const wait = retryAfterMs(headers)
-    super(message, status === 401 || status === 403
-      ? 'AUTH'
-      : status === 429
-        ? 'RATE_LIMIT'
-        : status >= 500
-          ? 'SERVER'
-          : 'FILES_API', { status, ...wait === undefined ? {} : { providerRetryAfterMs: wait } })
+    super(message, status === 408
+      ? 'TIMEOUT'
+      : status === 425
+        ? 'SERVER'
+        : status === 401 || status === 403
+          ? 'AUTH'
+          : status === 429
+            ? 'RATE_LIMIT'
+            : status >= 500
+              ? 'SERVER'
+              : 'FILES_API', { status, ...wait === undefined ? {} : { providerRetryAfterMs: wait } })
     this.name = 'DeepSeekFilesError'
     this.detail = detail
   }

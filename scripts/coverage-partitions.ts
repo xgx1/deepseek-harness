@@ -10,7 +10,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, rm, unlink, writeFile } from
 import { basename, isAbsolute, join, relative, sep } from 'node:path'
 import type { TestUserConfig } from 'vitest/config'
 import { coverageExemptHeavySuites } from './coverage-exempt.ts'
-import { pnpmInvocation } from './pnpm-invocation.ts'
+import { pmInvocation } from './pm-invocation.ts'
 
 /** Environment variable selecting the number of instrumented coverage processes. */
 export const COVERAGE_PARTITIONS_ENV = 'DSH_COVERAGE_PARTITIONS'
@@ -305,7 +305,7 @@ async function collectInstrumentedFiles(
   inventoryPath: string,
   filters: readonly string[] = [],
 ): Promise<InstrumentedInventory> {
-  const invocation = pnpmInvocation(['exec', 'vitest', 'list', '--filesOnly', `--json=${inventoryPath}`, ...filters], { npm_execpath: pnpmEntrypoint })
+  const invocation = pmInvocation(['exec', 'vitest', 'list', '--filesOnly', `--json=${inventoryPath}`, ...filters], { npm_execpath: pnpmEntrypoint })
   await runListCommand(invocation.command, invocation.args, root)
   return parseFileInventory(await readFile(inventoryPath, 'utf8'), root)
 }
@@ -736,7 +736,7 @@ export class CoveragePartitionCoordinator {
     // Exactly one blob across all shards keeps the complete coverage map:
     // shard 1's first partition, or the first partition of an unsharded run.
     const preservesFullMap = index === 1 && (this.shard === undefined || this.shard.index === 1)
-    const invocation = pnpmInvocation([
+    const invocation = pmInvocation([
       'exec',
       'vitest',
       'run',
@@ -951,7 +951,7 @@ function isStringArray(value: unknown): value is string[] {
 
 /** The single `vitest --merge-reports` command that applies thresholds to a blob directory. */
 function mergeReportsCommand(root: string, pnpmEntrypoint: string, blobsRoot: string): CoverageCommand {
-  const invocation = pnpmInvocation([
+  const invocation = pmInvocation([
     'exec',
     'vitest',
     `--merge-reports=${relative(root, blobsRoot).split(sep).join('/')}`,

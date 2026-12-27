@@ -139,10 +139,19 @@ describe('SSE framing and provider failures', () => {
   it.each([
     [401, {}, 'AUTH'], [403, {}, 'AUTH'], [402, {}, 'QUOTA'], [429, {}, 'RATE_LIMIT'],
     [400, {}, 'INVALID_REQUEST'], [413, {}, 'INVALID_REQUEST'], [503, {}, 'SERVER'], [404, {}, 'HTTP_404'],
+    [408, {}, 'TIMEOUT'], [425, {}, 'SERVER'],
+    [429, { message: 'account credits exhausted' }, 'QUOTA'],
+    [undefined, { message: '429: insufficient_quota' }, 'RATE_LIMIT'],
+    [undefined, { message: 'rate limit reached' }, 'RATE_LIMIT'],
     [undefined, { type: 'authentication_error' }, 'AUTH'], [undefined, { type: 'rate_limit_error' }, 'RATE_LIMIT'],
     [undefined, { type: 'invalid_request_error' }, 'INVALID_REQUEST'], [undefined, {}, 'SERVER'],
+    [undefined, { code: 'insufficient_quota' }, 'QUOTA'],
+    [undefined, { message: 'maximum context length exceeded' }, 'CONTEXT_WINDOW_EXCEEDED'],
+    [500, { type: 'overloaded_error' }, 'SERVER'],
     [400, { message: 'maximum context length exceeded' }, 'CONTEXT_WINDOW_EXCEEDED'],
     [400, { message: 'insufficient balance' }, 'QUOTA'],
+    [400, { code: 'tier_limit_exceeded', type: 'tier_limit_exceeded', message: 'Plan concurrency limit exceeded (10). Retry after an in-flight request finishes.' }, 'RATE_LIMIT'],
+    [undefined, { message: 'another request is already in flight' }, 'RATE_LIMIT'],
   ])('classifies status %s and error %j', (status, error, code) => {
     expect(providerError({ error }, status)).toMatchObject({ code })
   })

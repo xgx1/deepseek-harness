@@ -34,8 +34,13 @@ class ReproCompactionEngine extends BasicCompactionEngine {
 /** Each call emits one tool-call until exhausted, then a final text answer. */
 class StepwiseToolAdapter extends LlmAdapter {
   calls = 0
-  constructor(private toolSteps: number) {
+  private toolSteps: number
+
+
+  constructor(toolSteps: number) {
     super()
+    this.toolSteps = toolSteps
+
   }
 
   override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
@@ -522,6 +527,45 @@ describe('context-overflow recovery across the real loop and compaction-basic', 
       await ctx.fiber.dispose()
     }
   })
+
+  it('recovers a provider-confirmed overflow through the real loop with automatic pressure off', async () => {
+    const ctx = new Context()
+    const adapter = new OverflowRecoveryAdapter('in-band')
+    await mountAgentLoopTestDependencies(ctx)
+    await ctx.plugin(AgentLoop, {})
+    await ctx.plugin(TokenMeter)
+    ctx.llm.registerAdapter(['mock'], adapter)
+    await ctx.plugin(BasicCompactionEngine, {
+      auto: false,
+      headroomTokens: 0,
+      thresholdRatio: 1,
+      quoteTokens: 100,
+      maxTokens: 64,
+      maxOverflowRetries: 1,
+    })
+
+    try {
+      const data = await ctx.sessionData.create(
+        brandString<SessionId>('overflow-recovery-pressure-off'),
+        undefined,
+        { seed: await overflowHistorySeed(fixtureCtx) },
+      )
+      const { agent } = await ctx.agents.createFromData(data, { agentOptions: { provider: 'mock', model: 'mock' } })
+      agent.followup(createUserMessage({ content: [{ type: 'text', text: 'continue from history' }], source: { kind: 'user' } }))
+      await agent.whenIdle()
+
+      expect(adapter.conversationRequests).toHaveLength(2)
+      expect(adapter.summaryRequests).toHaveLength(1)
+      expect(agent.session.snapshotEvents().some(event => event.type === 'compaction/summary')).toBe(true)
+      expect(agent.session.snapshotEvents().at(-1)).toMatchObject({
+        type: 'turn/end',
+        data: { reason: { kind: 'completed' } },
+      })
+    } finally {
+      await ctx.fiber.dispose()
+    }
+  })
+
 })
 
 const SMALL_WINDOW = 4_000

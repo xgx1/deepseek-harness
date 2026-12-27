@@ -27,20 +27,20 @@ id: 2026-11-05-timeline-priority-notice
 baseline: false
 changes:
   - root: "event:agent/inbox/spliced"
-    previous: "2026-10-27-retry-control-input"
-    after: "f5d843edb0eeef61c9f5328599d5f92b61112b7710b0310b043196b15b390d64"
+    previous: "2026-10-28-manager-delivery-attribution"
+    after: "811850dddf4d64d7be031dc19c29db3bbbf18fb80ea406647a3bb70a783a4d61"
     decision: same-version
   - root: "event:developer/message"
-    previous: "2026-10-27-retry-control-input"
-    after: "7ee5a828196d9e4b1672f94f977e68f37125da4297c23029dd682823c09e12fd"
+    previous: "2026-10-28-manager-delivery-attribution"
+    after: "2d9fc245c491881b99b7feecca22f75a19ec95c93731cfb774503ebfd6d09b6d"
     decision: same-version
   - root: "event:session/title-llm-request"
-    previous: "2026-10-27-retry-control-input"
-    after: "4ee17e4219bd5fab6148ec0a8b3ec0fb939edb8f211374cf779bc8135ef9bed2"
+    previous: "2026-10-28-manager-delivery-attribution"
+    after: "ae34fb0f4a077c98640d56f478f6cba59e0458a27392f20705a1eb96e2c9ed5c"
     decision: same-version
   - root: "event:user/message"
-    previous: "2026-10-27-retry-control-input"
-    after: "fb6a6e338625067ac582f55dde412a583040cd738bb8fc6820cb0b941c59f05a"
+    previous: "2026-10-28-manager-delivery-attribution"
+    after: "303b43e9802412e29a5bd35e9737e4e8f23543a799b613526c249f4948f8fcbc"
     decision: same-version
 ```
 

@@ -24,7 +24,10 @@ export class TestCdpClient {
   }>()
   readonly events: CdpMessage[] = []
 
-  private constructor(private readonly socket: WebSocket) {
+  private readonly socket: WebSocket
+
+  private constructor(socket: WebSocket) {
+    this.socket = socket
     socket.on('message', (data) => {
       const message = JSON.parse(rawText(data)) as CdpMessage
       if (message.id !== undefined) this.pending.get(message.id)?.respond(message)

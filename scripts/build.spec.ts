@@ -59,7 +59,7 @@ describe('repository build CLI', () => {
   })
 
   it('selects the complete build by default and one step set by scope', () => {
-    const defaults = { profile: undefined, serial: false, stageDshDocs: false, crossCheck: false }
+    const defaults = { profile: undefined, serial: false, noCache: false, noDesktop: false, stageDshDocs: false, crossCheck: false }
     expect(parseBuildArguments([])).toEqual({ ...defaults, scope: 'complete' })
     expect(parseBuildArguments(['--scope', 'artifacts', '--profile', 'official'])).toEqual({ ...defaults, scope: 'artifacts', profile: 'official' })
     expect(parseBuildArguments(['--scope', 'check'])).toEqual({ ...defaults, scope: 'check' })
@@ -122,7 +122,7 @@ describe('repository build CLI', () => {
 describe('repository build steps', () => {
   it('parses the explicit serial build option', () => {
     expect(parseBuildArguments(['--profile', 'official', '--serial']))
-      .toEqual({ scope: 'complete', profile: 'official', serial: true, stageDshDocs: false, crossCheck: false })
+      .toEqual({ scope: 'complete', profile: 'official', serial: true, noCache: false, noDesktop: false, stageDshDocs: false, crossCheck: false })
   })
 
   it('stages the published documentation only for the build and build:official scripts', () => {
@@ -185,7 +185,7 @@ describe('repository build steps', () => {
     ['win32', 'complete', { DSH_CLIENT_BUILD_PROFILE: 'official' }],
     ['darwin', 'complete', { DSH_SKIP_CUA_HELPER_BUILD: '1' }],
   ] as const)('prepares the %s helper selection in %s without an animator toolchain (%j)', (platform, scope, env) => {
-    expect(packageScripts('package.json')['build:native-cua']).toBe('tsx scripts/build-native-cua.ts')
+    expect(packageScripts('package.json')['build:native-cua']).toBe('bun scripts/build-native-cua.ts')
     const helpers = buildGates(root, scope, compiler, env, false, false, platform).filter(gate => gate.id === 'cua-helper')
     expect(helpers).toMatchObject([{ displayCommand: 'pnpm run build:native-cua', needs: [], env }])
   })

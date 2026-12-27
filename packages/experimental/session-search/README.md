@@ -39,7 +39,7 @@ This bundle enables Agent search tools. The sidebar searches the same index with
 <details>
 <summary>Implementation details — click to expand</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) inserts the Host group `optional-session-search`, which registers the tools in the global tool layer. Later profile patches can override its rows by id. The [profile composer](../../boot/app-boot/README.md) owns patch ordering and errors.
+[`cordis.patch.yml`](cordis.patch.toml) inserts the Host group `optional-session-search`, which registers the tools in the global tool layer. Later profile patches can override its rows by id. The [profile composer](../../boot/app-boot/README.md) owns patch ordering and errors.
 
 The group mounts only the tools. They search through the Host's `ctx.sessionSearch` and read traces and events through the Host's `ctx.sessionQuery`, so switching the bundle off releases no index.
 

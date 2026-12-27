@@ -19,19 +19,19 @@
       "types": "./lib/types/index.d.ts",
       "default": "./lib/index.js"
     },
-    "./cordis.patch.yml": "./cordis.patch.yml",
-    "./presets/*.patch.yml": "./presets/*.patch.yml",
+    "./cordis.patch.toml": "./cordis.patch.toml",
+    "./presets/*.patch.toml": "./presets/*.patch.toml",
     "./src/*": "./src/*",
     "./package.json": "./package.json"
   },
   "files": [
     "lib/index.js",
-    "cordis.patch.yml",
-    "presets/standard.patch.yml",
-    "presets/chat.patch.yml",
-    "presets/ptc.patch.yml",
-    "presets/minimal.patch.yml",
-    "presets/cordis.patch.yml",
+    "cordis.patch.toml",
+    "presets/standard.patch.toml",
+    "presets/chat.patch.toml",
+    "presets/ptc.patch.toml",
+    "presets/minimal.patch.toml",
+    "presets/cordis.patch.toml",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
@@ -41,12 +41,12 @@
   "dsh": {
     "bundle": {
       "patch": [
-        "./cordis.patch.yml",
-        "./presets/standard.patch.yml",
-        "./presets/chat.patch.yml",
-        "./presets/ptc.patch.yml",
-        "./presets/minimal.patch.yml",
-        "./presets/cordis.patch.yml"
+        "./cordis.patch.toml",
+        "./presets/standard.patch.toml",
+        "./presets/chat.patch.toml",
+        "./presets/ptc.patch.toml",
+        "./presets/minimal.patch.toml",
+        "./presets/cordis.patch.toml"
       ]
     }
   },

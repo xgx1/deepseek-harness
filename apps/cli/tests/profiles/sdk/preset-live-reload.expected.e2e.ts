@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseEntryYaml, stringifyEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryToml, stringifyEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client'
 import { expect, it, type TestContext } from 'vitest'
 import { z } from 'zod'
@@ -18,7 +18,7 @@ import { profileEnvironment } from './fixtures/profile-environment.ts'
 import { messagesResponse } from './fixtures/messages-response.ts'
 
 const SEARCH_BUNDLE = '@deepseek-ai/dsh-experimental-session-search'
-const standardPreset = fileURLToPath(new URL('../../../../../packages/bundle/sdk-preset/presets/standard.patch.yml', import.meta.url))
+const standardPreset = fileURLToPath(new URL('../../../../../packages/bundle/sdk-preset/presets/standard.patch.toml', import.meta.url))
 const requestSchema = z.looseObject({ tools: z.array(z.looseObject({ name: z.string() })), messages: z.unknown() })
 
 interface Row { id?: string; disabled?: unknown; config?: unknown }
@@ -94,7 +94,7 @@ it('applies a preset edit to Sessions created afterwards and keeps a running Ses
   expect(advertised()).toContain('web_fetch')
 
   // A patch replaces the declaration row's whole `config`, so it restates the shipped child list with one row switched off.
-  const [{ insert: [declaration] }] = parseEntryYaml(await readFile(standardPreset, 'utf8')) as [{ insert: [Row & { config: { plugins: Row[] } }] }]
+  const [{ insert: [declaration] }] = parseEntryToml(await readFile(standardPreset, 'utf8')) as [{ insert: [Row & { config: { plugins: Row[] } }] }]
   const plugins = declaration.config.plugins.map(row => row.id === 'tool-web' ? { ...row, disabled: true } : row)
   expect(plugins).not.toEqual(declaration.config.plugins)
   await writeFile(join(profile, 'cordis.patch.yml'), stringifyEntryYaml([{ id: declaration.id, config: { ...declaration.config, plugins } }]))

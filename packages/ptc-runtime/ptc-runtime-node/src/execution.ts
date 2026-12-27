@@ -81,7 +81,8 @@ class NodeExecution {
    * @returns Resolved inputs with the selected file policy.
    */
   resolve(request: PtcRunRequest): PtcRunSpec {
-    const sandboxPolicy = request.sandboxPolicy ?? this.ctx.sandboxPolicy.resolve()
+    const sandboxPolicy = request.sandboxPolicy ?? this.ctx.get('sandboxPolicy')?.resolve()
+      ?? { mode: 'danger-full-access' as const, workspaceRoot: request.cwd ?? process.cwd() }
     const cwd = request.cwd ?? sandboxPolicy.workspaceRoot
     if (!isAbsolute(cwd)) throw new PtcRuntimeError('persistent PTC: cwd must be absolute', 'PTC_RUNTIME_INVALID_ARGUMENT')
     return { ...request, sandboxPolicy, cwd, timeoutMs: request.timeoutMs === null ? null : clampTimeout(request.timeoutMs, this.config.timeoutMs, this.config.maxTimeoutMs, 'persistent PTC timeoutMs') }

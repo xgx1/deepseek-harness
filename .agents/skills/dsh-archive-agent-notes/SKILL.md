@@ -59,12 +59,12 @@ For rejected notes:
 2. Make no body edits. If a Chinese counterpart carries a translated status token, normalize that status line to `Status: implemented`, and insert only `Archived: YYYY-MM-DD` immediately below `Status: implemented` in both language files, using the archival date and the same value on both sides.
 3. Re-record the sidecar hashes mechanically for the two metadata-only edits. Do not translate, reformat, update facts, or repair links inside the note. Existing title punctuation, blank-line layout, and language-switcher wording are preserved, not prerequisites for archival.
 4. Search for inbound links from active prose. Redirect them to current authority, retarget them to the archived path only when the historical snapshot is intentionally cited, or delete them. Never verify or repair links out of the archived note.
-5. Run `pnpm run verify-archived-agent-notes --write`. The `--write` mode checks each surviving seal and adds only new triplet hashes. Run the normal verifier afterward.
+5. Run `nub run verify-archived-agent-notes --write`. The `--write` mode checks each surviving seal and adds only new triplet hashes. Run the normal verifier afterward.
 
 Never edit, move, translate or reformat a sealed triplet. Cite it only as history. For deletion, review both languages against the `Implemented — delete` rule above. Explain each removal in the PR, remove the three files and their `manifest.json` entries together, repair active references and run the normal verifier.
 
 ## Validate and report
 
-Run the archive verifier's focused test, `pnpm run verify-archived-agent-notes`, `pnpm run doc-sync`, `pnpm run lint`, and `git diff --check`; select any additional evidence through [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md).
+Run the archive verifier's focused test, `nub run verify-archived-agent-notes`, `nub run doc-sync`, `nub run lint`, and `git diff --check`; select any additional evidence through [dsh-pre-push-checks](../dsh-pre-push-checks/SKILL.md).
 
 Report active implemented notes kept, implemented notes deleted or archived, rejected notes kept/deleted, proposed notes rejected if any, and every genuinely borderline case with its word count and chosen outcome. Do not claim archived outbound links are valid: the archive verifier intentionally never checks them.

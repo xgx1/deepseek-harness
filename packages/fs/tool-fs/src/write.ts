@@ -67,8 +67,8 @@ export function applyWriteTool(ctx: Context, sandbox: FsSandboxController, withE
     name: 'write',
     guidance: {
       order: 'TOOL_WRITE',
-      text: `Read an existing file before overwriting it with write${withEdit ? ' and prefer edit for targeted changes' : ''}.`,
-      retirement: 'The write tool is no longer available. Its guidance no longer applies.',
+      text: `用 write 覆盖已有文件前先读它${withEdit ? '；局部修改优先用 edit' : ''}。`,
+      retirement: 'write 工具已不再可用，它的指引不再适用。',
     },
     description: 'Create or fully replace a UTF-8 text file.',
     parameters: {

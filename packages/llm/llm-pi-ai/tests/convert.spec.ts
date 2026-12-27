@@ -848,6 +848,8 @@ describe('toStreamChunks', () => {
   it('rejects a stream that ends without done or error', async () => {
     await expect(collect(toStreamChunks(feed({ type: 'start', partial: assistant() }))))
       .rejects.toThrow(/without done\/error/)
+    await expect(collect(toStreamChunks(feed({ type: 'start', partial: assistant() }))))
+      .rejects.toMatchObject({ code: 'STREAM_CLOSED' })
   })
 
   it('preserves an unknown SDK iterator Error exactly', async () => {
@@ -904,11 +906,13 @@ describe('mapStopReason / mapUsage', () => {
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'HTTP 429: rate limit' })))
       .toMatchObject({ kind: 'error', failure: { code: 'RATE_LIMIT' } })
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'HTTP 429: insufficient_quota' })))
-      .toMatchObject({ kind: 'error', failure: { code: 'QUOTA' } })
+      .toMatchObject({ kind: 'error', failure: { code: 'RATE_LIMIT' } })
     expect(mapStopReason(assistant({
       stopReason: 'error',
       errorMessage: 'OpenAI API error (429): You exceeded your current quota, please check your plan and billing details.',
-    }))).toMatchObject({ kind: 'error', failure: { code: 'QUOTA' } })
+    }))).toMatchObject({ kind: 'error', failure: { code: 'RATE_LIMIT' } })
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'insufficient_quota' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'QUOTA' } })
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'HTTP 500: backend down' })))
       .toMatchObject({ kind: 'error', failure: { code: 'SERVER' } })
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'provider timed out' })))
@@ -944,6 +948,37 @@ describe('mapStopReason / mapUsage', () => {
     }))).toMatchObject({ kind: 'error', failure: { code: 'PI_AI_ERROR' } })
   })
 
+  it('routes unenumerated provider-side wording through pi-ai transient classification', () => {
+    // Wording this adapter does not enumerate: pi-ai's own transient predicate
+    // recognizes it as a server-side failure, so retry policy decides it.
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'Overloaded' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'SERVER' } })
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'Service Unavailable' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'SERVER' } })
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'Internal Server Error' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'SERVER' } })
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'Provider returned error' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'SERVER' } })
+    expect(mapStopReason(assistant({
+      stopReason: 'error',
+      errorMessage: 'exceeded request buffer limit while retrying upstream',
+    }))).toMatchObject({ kind: 'error', failure: { code: 'SERVER' } })
+  })
+
+  it('keeps genuinely unknown and account-limit failures out of the transient bucket', () => {
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'boom' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'PI_AI_ERROR' } })
+    // pi-ai's transient predicate names these account limits non-retryable, so
+    // the fallback leaves them alone even though DSH's own patterns do not
+    // recognize the wording.
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'GoUsageLimitError: plan limit reached' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'PI_AI_ERROR' } })
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'FreeUsageLimitError: monthly usage limit reached' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'QUOTA' } })
+    expect(mapStopReason(assistant({ stopReason: 'error', errorMessage: 'billing: insufficient balance' })))
+      .toMatchObject({ kind: 'error', failure: { code: 'QUOTA' } })
+  })
+
   it.each([
     // The gateway body as the Anthropic SDK renders it: the gateway's own 500 leads.
     ['a gateway 500 relaying an upstream 401', '500 {"error":{"origin":"upstream","message":"upstream returned an error response: User not found.","type":"upstream_error","code":"upstream_response_error","upstream":{"provider":"custom","status":401,"body":{"error":{"type":"<nil>","message":"User not found."},"type":"error"}}}}', 'SERVER'],
@@ -952,6 +987,8 @@ describe('mapStopReason / mapUsage', () => {
     ['a 404 quoting a 403', '404 {"error":{"message":"upstream status 403"}}', 'PI_AI_ERROR'],
     ['a leading 401', '401 {"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}', 'AUTH'],
     ['a leading 429', '429 Too Many Requests: slow down', 'RATE_LIMIT'],
+    // A plan's parallel-request cap arrives as a 400 that names the wait.
+    ['a 400 naming an exhausted plan concurrency limit', '400 {"code":"tier_limit_exceeded","message":"[code=tier_limit_exceeded] Plan concurrency limit exceeded (10). Retry after an in-flight request finishes.","type":"tier_limit_exceeded"}', 'RATE_LIMIT'],
   ] as const)('classifies %s by its leading response status', (_label, errorMessage, code) => {
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage })))
       .toEqual({ kind: 'error', failure: { message: errorMessage, code } })
@@ -1000,7 +1037,8 @@ describe('mapStopReason / mapUsage', () => {
       // pi-ai reads a text that names 413 as a context overflow; this body does not name it.
       ['a 413 the body does not name', '{"error":{"message":"body rejected"}}', 413, 'INVALID_REQUEST'],
       ['a 404 quoting a 403', 'gateway API error (404): {"message":"upstream status 403"}', 404, 'PI_AI_ERROR'],
-      ['a 429 whose body reports an exhausted quota', 'gateway API error (429): insufficient_quota', 429, 'QUOTA'],
+      // An explicit 429 outranks the quota wording in its body.
+      ['a 429 whose body reports an exhausted quota', 'gateway API error (429): insufficient_quota', 429, 'RATE_LIMIT'],
     ] as const)('classifies %s by the reported status', (_label, errorMessage, status, code) => {
       expect(failure(errorMessage, { status })).toEqual({ kind: 'error', failure: { message: errorMessage, code, status } })
     })
@@ -1075,17 +1113,6 @@ describe('mapStopReason / mapUsage', () => {
       })
     })
 
-    it('adds nothing to an overflow detected from usage', () => {
-      const silent = assistant({ stopReason: 'stop', usage: usage(101, 0), content: [{ type: 'text', text: 'x' }] })
-      expect(mapStopReason(silent, 100, { status: 200, headers: { 'request-id': 'req_ok' } })).toEqual({
-        kind: 'error',
-        failure: {
-          message: 'pi-ai detected context overflow for model "deepseek-v4-flash"',
-          code: CONTEXT_WINDOW_EXCEEDED_CODE,
-        },
-      })
-    })
-
     it('reads the response when the stream ends in an error event', async () => {
       const error = assistant({ stopReason: 'error', errorMessage: 'gateway API error (500): quoted 401', usage: usage(1, 0) })
       const chunks = await collect(toStreamChunks(
@@ -1116,6 +1143,12 @@ describe('mapStopReason / mapUsage', () => {
     'OpenAI Responses stream ended before a terminal response event',
     'openrouter stream ended without a terminal event',
     'Stream ended without finish_reason',
+    // OpenAI-compatible gateways relay a dropped upstream this way; freellmapi's
+    // routing layer surfaces it as `Provider error (…): stream interrupted`.
+    'Provider error (Qwen3.8 27B (OVH)): stream interrupted',
+    // The OpenAI SDK reports a response stream cut mid-record as a JSON framing failure.
+    'Error reading response: malformed server-sent event JSON.',
+    'Error reading response: malformed newline-delimited JSON.',
   ])('maps pi-ai transport wording %j', (errorMessage) => {
     expect(mapStopReason(assistant({ stopReason: 'error', errorMessage })))
       .toMatchObject({ kind: 'error', failure: { code: 'TRANSPORT' } })
@@ -1132,19 +1165,15 @@ describe('mapStopReason / mapUsage', () => {
     }))).toMatchObject({ kind: 'error', failure: { code: 'RATE_LIMIT' } })
   })
 
-  it('uses the resolved context window for silent and length-stop overflows', () => {
-    // Non-empty content keeps the no-window branch on the successful stop path
-    // (an empty stop is EMPTY_RESPONSE, covered above); overflow wins over both.
-    const silent = assistant({ stopReason: 'stop', usage: usage(101, 0), content: [{ type: 'text', text: 'x' }] })
-    expect(mapStopReason(silent)).toEqual({ kind: 'stop' })
-    expect(mapStopReason(silent, 100)).toEqual({
-      kind: 'error',
-      failure: {
-        message: 'pi-ai detected context overflow for model "deepseek-v4-flash"',
-        code: CONTEXT_WINDOW_EXCEEDED_CODE,
-      },
-    })
+  it('keeps a completed response successful above the resolved context window', () => {
+    // The provider accepted the prompt and returned content, so reported usage
+    // above the catalog capacity is stale capacity metadata, not a failure.
+    const completed = assistant({ stopReason: 'stop', usage: usage(101, 0), content: [{ type: 'text', text: 'x' }] })
+    expect(mapStopReason(completed)).toEqual({ kind: 'stop' })
+    expect(mapStopReason(completed, 100)).toEqual({ kind: 'stop' })
+  })
 
+  it('uses the resolved context window for zero-output length-stop overflow', () => {
     const truncated = assistant({ stopReason: 'length', usage: usage(80, 0, 19) })
     expect(mapStopReason(truncated)).toEqual({ kind: 'max-tokens' })
     expect(mapStopReason(truncated, 100)).toMatchObject({

@@ -1295,7 +1295,7 @@ describe('filesystem guidance registered with its tools', () => {
 
 /** Preserve the default persona and exact section separators in the oracle. */
 function withPersona(...sections: string[]): string {
-  return ['You are an AI agent powered by DeepSeek Harness.', ...sections].join('\n\n')
+  return ['你是一个由 DeepSeek Harness 驱动的 AI agent。', ...sections].join('\n\n')
 }
 
 /** Schema assembly only: these cases never execute user code. */

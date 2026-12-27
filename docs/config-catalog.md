@@ -281,7 +281,7 @@ export interface SettingsControllerInternals {
 
 ## `@deepseek-ai/dsh-api-terminal-controller`
 
-- `inject`: `subprocess` · `sandboxPolicy` · `workingDirectory` · `typert`
+- `inject`: `subprocess` · `workingDirectory` · `typert`
 - `source`: [`packages/api/terminal-controller/src/index.ts`](../packages/api/terminal-controller/src/index.ts)
 
 ```ts config-catalog
@@ -351,7 +351,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-api-workspace-files`
 
-- `inject`: `fs` · `sandboxPolicy` · `sessions` · `typert`
+- `inject`: `fs` · `sessions` · `typert`
 - `source`: [`packages/api/workspace-files/src/index.ts`](../packages/api/workspace-files/src/index.ts)
 
 ```ts config-catalog
@@ -974,6 +974,26 @@ export interface ExcelLimits {
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-documentpreview -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-right -->
+<a id="deepseek-aidsh-client-ui-sidebar-right"></a>
+
+## `@deepseek-ai/dsh-client-ui-sidebar-right`
+
+- `source`: [`packages/client/ui-sidebar-right/src/config.ts`](../packages/client/ui-sidebar-right/src/config.ts)
+
+```ts config-catalog
+/** Right-Sidebar deployment settings. */
+export interface Config {
+  /**
+   * Mount the panel and its header expand button. `false` leaves the
+   * `sidebarRight` service and the `sidebarRightTabs` registry intact for every
+   * consumer and draws no part of the surface.
+   */
+  panel: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-client-ui-sidebar-right -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-client-ui-theme -->
 <a id="deepseek-aidsh-client-ui-theme"></a>
 
@@ -1036,7 +1056,10 @@ export interface Config {
 export interface BasicCompactionConfig extends CompactionPolicyConfig {
   /** Exact provider/model overrides; duplicate targets fail plugin load. */
   modelPolicies?: ModelCompactPolicyConfig[]
-  /** Enable automatic step-boundary pressure and overflow-recovery listeners. Defaults to `true`. */
+  /**
+   * Enable the automatic step-boundary pressure listener. Defaults to `true`.
+   * Overflow recovery is registered regardless; `maxOverflowRetries: 0` turns it off.
+   */
   auto?: boolean
 }
 
@@ -1075,7 +1098,8 @@ export interface CompactionPolicyConfig {
   summarizationModel?: string
   /**
    * Provider generation cap for summarization. Defaults to a configured `headroomTokens`,
-   * otherwise `65536`; an explicit cap must be positive.
+   * otherwise `65536`; an explicit cap must be positive. Each call clamps it to the routed
+   * model's residual capacity.
    */
   maxTokens?: number
   /**
@@ -1102,6 +1126,17 @@ export interface CompactionPolicyConfig {
   maxPressureFailures?: number
   /** Maximum retries after canonical context overflow; `0` disables recovery. Defaults to `1`. */
   maxOverflowRetries?: number
+  /**
+   * Run in-place model-free tool-result pruning on the live surface before full summarization.
+   * Defaults to `false` to preserve Prefix KV Cache; long tool results are still shortened inside
+   * the summarization request payload without mutating the surface.
+   */
+  pruneBeforeFullCompaction?: boolean
+  /**
+   * Soft token cap for the Layer 1 `pinned-skills` persistent prefix node before LRU eviction.
+   * Non-negative integer; defaults to `120000`.
+   */
+  pinnedSkillsMaxTokens?: number
 }
 
 /** Exact provider/model override merged over the default compaction policy. */
@@ -1696,21 +1731,6 @@ export type Config = BrowserMcpConfig
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-browser-use-chrome-devtools-mcp -->
 
-<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-experimental-browser-use-playwright-mcp -->
-<a id="deepseek-aidsh-experimental-browser-use-playwright-mcp"></a>
-
-## `@deepseek-ai/dsh-experimental-browser-use-playwright-mcp`
-
-- `inject`: `browserUse` · `agents` · `tools` · `systemPrompt` · `workingDirectory`
-- `refs`: `BrowserMcpConfig` (`@deepseek-ai/dsh-experimental-browser-use-runtime/mcp`)
-- `source`: [`packages/experimental/browser-use-playwright-mcp/src/index.ts`](../packages/experimental/browser-use-playwright-mcp/src/index.ts)
-
-```ts config-catalog
-/** Fixed Chromium launch or existing-browser attachment settings. */
-export type Config = BrowserMcpConfig
-```
-<!-- END GENERATED config-catalog:@deepseek-ai/dsh-experimental-browser-use-playwright-mcp -->
-
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-experimental-browser-use-stagehand-native -->
 <a id="deepseek-aidsh-experimental-browser-use-stagehand-native"></a>
 
@@ -1731,6 +1751,8 @@ export interface Config {
   cdpEndpoint?: string
   /** Installed Chrome/Chromium executable used in launch mode. */
   executablePath?: string
+  /** Whether another live Session must wait for the attached browser to be released; defaults to true. */
+  exclusive?: boolean
   /** Hide an owned browser's window. */
   headless?: boolean
   /** Deadline for Chromium startup and Stagehand navigation/action operations. */
@@ -2540,6 +2562,8 @@ export interface HmrConfig extends ChokidarOptions {
   root: string[]
   /** Milliseconds for combining module changes. */
   debounce: number
+  /** Milliseconds between checks while a profile reload waits for running sessions to finish. */
+  idlePollMs?: number
   /** Glob patterns excluded from module watching. */
   ignored: string[]
 }
@@ -3990,9 +4014,11 @@ export interface PlanModeConfig {
 - `source`: [`packages/boot/plugin-manager/src/index.ts`](../packages/boot/plugin-manager/src/index.ts)
 
 ```ts config-catalog
-/** The pnpm executable, registries, and limits for diagnostics, lookups and connection checks. */
+/** The nub executable, registries, and limits for diagnostics, lookups and connection checks. */
 export interface Config {
-  /** The pnpm executable name or path; resolved through `PATH` like the `dsh plugin` command. */
+  /** The nub executable name or path, resolved through `PATH`. */
+  packageManagerCommand?: string
+  /** Legacy alias for `packageManagerCommand`; used when that field is unset. */
   pnpmCommand?: string
   /** Maximum retained package-operation diagnostic bytes. */
   outputBytes?: number
@@ -4006,11 +4032,11 @@ export interface Config {
   gitTransportTimeoutMs?: number
   /** Maximum time one captured package run may print nothing before the manager terminates it, in milliseconds. */
   idleTimeoutMs?: number
-  /** The registry lookups and installations ask first, as an http(s) URL; absent, the one pnpm's own configuration names. */
+  /** The registry lookups and installations ask first, as an http(s) URL; absent, the one nub's own configuration names. */
   registry?: string
   /**
    * Registries asked in turn, as http(s) URLs, while the one before is unreachable or holds no copy of the package.
-   * A registry outside this set and `registry` is asked alone, and so is the one pnpm's own configuration names
+   * A registry outside this set and `registry` is asked alone, and so is the one nub's own configuration names
    * unless that is npm's own registry or one of these.
    */
   fallbackRegistries?: string[]
@@ -4092,7 +4118,7 @@ export interface Config {
 
 ## `@deepseek-ai/dsh-ptc-runtime-node`
 
-- `inject`: `fs` · `subprocess` · `sandbox` · `sandboxPolicy`
+- `inject`: `fs` · `subprocess`
 - `source`: [`packages/ptc-runtime/ptc-runtime-node/src/config.ts`](../packages/ptc-runtime/ptc-runtime-node/src/config.ts)
 
 ```ts config-catalog
@@ -4124,6 +4150,8 @@ export interface Config {
   stopGraceMs?: number
   /** Managed process termination and output-drain grace in milliseconds. */
   graceMs?: number
+  /** Cleanup allowance added to a run deadline before the host reports an unsettled run. */
+  settleAllowanceMs?: number
   /** Removed; only the former default `'persistent-in-memory'` is accepted as a no-op. */
   executionMode?: 'persistent-in-memory'
   /** Removed; only the former default `false` is accepted as a no-op. */
@@ -4526,6 +4554,31 @@ export type SessionLogCompressionLevel = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-log-export -->
 
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-session-manager -->
+<a id="deepseek-aidsh-session-manager"></a>
+
+## `@deepseek-ai/dsh-session-manager`
+
+- `inject`: `agents` · `sessions` · `tools` · `systemPrompt` · `sessionController` · `sessionQuery` · `workspaceRegistry` · `storageDomain` · `userQuestions` · `commands` · `agentPresets`
+- `source`: [`packages/session/session-manager/src/index.ts`](../packages/session/session-manager/src/index.ts)
+
+```ts config-catalog
+/** Deployment choices for the opt-in management scope. */
+export interface Config {
+  /** Dedicated preset with no worker/persona/skill plugins of its own. */
+  managerPreset: string
+  /** Explicit execution presets that the manager may choose for work. */
+  workerPresets: string[]
+  /** Maximum UTF-8 bytes in one management input or report. */
+  maxMessageBytes?: number
+  /** Native human-question foreground wait, in seconds; waiting then ends the turn. */
+  questionWaitSeconds?: number
+  /** Directory holding one Markdown question ledger per management relation. */
+  questionsDir?: string
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-manager -->
+
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-session-persistence-jsonl -->
 <a id="deepseek-aidsh-session-persistence-jsonl"></a>
 
@@ -4580,6 +4633,67 @@ export type Config = JsonlConfigOptions & {
 export type Recovery = 'replace' | 'report'
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-persistence-sqlite -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-session-persistence-turso -->
+<a id="deepseek-aidsh-session-persistence-turso"></a>
+
+## `@deepseek-ai/dsh-session-persistence-turso`
+
+- `source`: [`packages/session/session-persistence-turso/src/index.ts`](../packages/session/session-persistence-turso/src/index.ts)
+
+```ts config-catalog
+/** Plugin configuration. */
+export interface Config {
+  /**
+   * Path to the Turso database file, or `:memory:` for an in-process
+   * database. Missing directories and files are created owner-only.
+   */
+  path: string
+  /** SQLite `journal_mode` pragma; `wal` (the default) suits local disks. */
+  journalMode?: JournalMode
+  /** Positive SQLite `cache_size` budget in KiB (default 65536 = 64 MiB). */
+  cacheSizeKiB?: number
+  /** Non-negative SQLite `mmap_size` budget in bytes (default 268435456 = 256 MiB). */
+  mmapSizeBytes?: number
+  /**
+   * Minimum serialized JSON byte length at which individual event rows are
+   * zstd-compressed in the TEXT column; `0` disables compression (default 4096).
+   */
+  compressThresholdBytes?: number
+}
+
+/**
+ * Journal modes this backend runs under. `wal` is the default; the
+ * rollback-journal modes exist for filesystems where WAL's shared-memory files
+ * do not work (network mounts). `memory`/`off` are excluded because dropping
+ * journal durability contradicts the persistence durability clause.
+ */
+export type JournalMode = 'wal' | 'delete' | 'truncate' | 'persist'
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-persistence-turso -->
+
+<!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-session-projection -->
+<a id="deepseek-aidsh-session-projection"></a>
+
+## `@deepseek-ai/dsh-session-projection`
+
+- `inject`: `sessionData`
+- `source`: [`packages/session/session-projection/src/index.ts`](../packages/session/session-projection/src/index.ts)
+
+```ts config-catalog
+/**
+/** Optional runtime tuning for {@link SessionProjectionRegistry}. */
+export interface SessionProjectionConfig {
+  /**
+   * Trust persisted checkpoint rows whose `ver` matches the unit's `stateVersion`
+   * without repeating full Zod `stateSchema`/`viewSchema` parsing; falls back to
+   * full schema validation if folding or viewing throws.
+   * @default false
+   */
+  trustCachedVersion?: boolean
+}
+```
+<!-- END GENERATED config-catalog:@deepseek-ai/dsh-session-projection -->
 
 <!-- BEGIN GENERATED config-catalog:@deepseek-ai/dsh-session-projection-cache -->
 <a id="deepseek-aidsh-session-projection-cache"></a>
@@ -5588,7 +5702,7 @@ export type ShellDialect = 'bash' | 'pwsh'
 
 ## `@deepseek-ai/dsh-terminal-panel`
 
-- `inject`: `terminals` · `terminalController` · `sandboxPolicy` · `tools` · `systemPrompt`
+- `inject`: `terminals` · `terminalController` · `tools` · `systemPrompt`
 - `source`: [`packages/experimental/terminal-panel/src/config.ts`](../packages/experimental/terminal-panel/src/config.ts)
 
 ```ts config-catalog
@@ -6208,6 +6322,10 @@ export interface Config {
   catalogDescriptionMaxLength?: number
   /** Exact skill names omitted from this tool's catalog, named loads and user invocations. */
   excludedSkills?: string[]
+  /** Render `<available_skills>` in a compact single-line format with short summaries. */
+  compactCatalog?: boolean
+  /** Maximum normalized description length when `compactCatalog` is enabled; minimum 3. */
+  compactDescriptionMaxLength?: number
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-tool-skill -->
@@ -6860,7 +6978,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-sidebar` | — | [`packages/client/ui-sidebar/src/index.ts`](../packages/client/ui-sidebar/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidebar-browser` | — | [`packages/client/ui-sidebar-browser/src/index.ts`](../packages/client/ui-sidebar-browser/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidebar-files` | — | [`packages/client/ui-sidebar-files/src/index.ts`](../packages/client/ui-sidebar-files/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-sidebar-right` | — | [`packages/client/ui-sidebar-right/src/index.ts`](../packages/client/ui-sidebar-right/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidebar-terminal` | — | [`packages/client/ui-sidebar-terminal/src/index.ts`](../packages/client/ui-sidebar-terminal/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sidechat` | `sessions` · `sessionProjections` · `sessionController` · `sessionQuery` · `workspaceRegistry` · `systemPrompt` | [`packages/experimental/client-ui-sidechat/src/index.ts`](../packages/experimental/client-ui-sidechat/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-skill` | — | [`packages/client/ui-skill/src/index.ts`](../packages/client/ui-skill/src/index.ts) |
@@ -6913,7 +7030,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-session-checkpoint-policy` | `llm` · `sessionPersistence` · `sessions` · `tools` | [`packages/session/session-checkpoint-policy/src/index.ts`](../packages/session/session-checkpoint-policy/src/index.ts) |
 | `@deepseek-ai/dsh-session-data-persisted` | — | [`packages/session/session-data-persisted/src/index.ts`](../packages/session/session-data-persisted/src/index.ts) |
 | `@deepseek-ai/dsh-session-environment` | `agents` · `fs` · `sandboxPolicy` · `sessionProjections` · `systemPrompt` | [`packages/session/session-environment/src/index.ts`](../packages/session/session-environment/src/index.ts) |
-| `@deepseek-ai/dsh-session-projection` | `sessionData` | [`packages/session/session-projection/src/index.ts`](../packages/session/session-projection/src/index.ts) |
 | `@deepseek-ai/dsh-session-stats` | `sessionProjections` | [`packages/session/session-stats/src/index.ts`](../packages/session/session-stats/src/index.ts) |
 | `@deepseek-ai/dsh-session-store` | — | [`packages/core/session-store/src/index.ts`](../packages/core/session-store/src/index.ts) |
 | `@deepseek-ai/dsh-session-turn-outline` | `sessionProjections` | [`packages/session/session-turn-outline/src/index.ts`](../packages/session/session-turn-outline/src/index.ts) |

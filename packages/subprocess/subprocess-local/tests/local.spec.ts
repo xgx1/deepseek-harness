@@ -995,8 +995,9 @@ describe('LocalSubprocessRuntime', () => {
   })
 
   it('probes Linux native support once, confirms the user manager and rechecks the Windows Job per spawn, and prepares storage before launch', async () => {
-    const linuxLaunch = { kind: 'linux' }
-    const windowsLaunch = { kind: 'windows' }
+    const noOwner = { signal: vi.fn(), waitForExit: async (): Promise<void> => {}, terminateForHostExit: vi.fn() }
+    const linuxLaunch = { kind: 'linux', owner: noOwner }
+    const windowsLaunch = { kind: 'windows', owner: noOwner }
     const launchLinuxScope = vi.fn(() => linuxLaunch)
     const launchWindowsJob = vi.fn(() => windowsLaunch)
     const probeLinuxNative = vi.fn((): string[] => [])
@@ -1114,7 +1115,10 @@ describe('LocalSubprocessRuntime', () => {
     const probeLinuxNative = vi.fn<() => string[] | undefined>()
       .mockReturnValueOnce([])
       .mockReturnValueOnce(undefined)
-    const launchLinuxScope = vi.fn((_spec: unknown, _env: unknown, _literalArgv: readonly string[]) => ({ kind: 'linux' }))
+    const launchLinuxScope = vi.fn((_spec: unknown, _env: unknown, _literalArgv: readonly string[]) => ({
+      kind: 'linux',
+      owner: { signal: vi.fn(), waitForExit: async (): Promise<void> => {}, terminateForHostExit: vi.fn() },
+    }))
     const scopeOutcomes: Array<PromiseWithResolvers<{ exitCode: number; signal: null }>> = []
     const fakeHandle = (done: Promise<{ exitCode: number; signal: null }>) => ({
       collected: {},

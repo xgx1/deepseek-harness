@@ -27,11 +27,15 @@ Read GitHub and GitHub Enterprise pull requests for `ctx.forge` with the GitHub 
 
 Mount the provider after the forge registry and list every GitHub Enterprise host explicitly. `hosts` lists at least one host name, each with an optional port, and is editable while the provider runs: the [forge panel](../client-ui-forge/README.md) draws the list on this row's page on the Plugins page, and a saved list replaces the registered provider without mounting the plugin again. A list that names a host the GitLab provider serves is not registered: the Loader logs the refusal and the previous list keeps being served until a restart, where the provider that mounts second fails to load.
 
-```yaml
-- name: '@deepseek-ai/dsh-experimental-forge'
-- name: '@deepseek-ai/dsh-experimental-forge-github'
-  config:
-    hosts: [github.com, ghe.example.com]
+```toml
+[[entry]]
+name = "@deepseek-ai/dsh-experimental-forge"
+
+[[entry]]
+name = "@deepseek-ai/dsh-experimental-forge-github"
+
+[entry.config]
+hosts = [ "github.com", "ghe.example.com" ]
 ```
 
 The provider runs `gh` as a host process, even when Sessions execute commands in another execution world. Sign in once per host with `gh auth login --hostname <host>`. The child receives the host environment without `DSH_*` variables and without variables whose names contain `KEY`, `PASSWORD`, `SECRET`, or `TOKEN`, so `GH_TOKEN` and `GITHUB_TOKEN` are not forwarded and `gh` uses its own credential store. Prompts, update notices, pagers, and colors are disabled. Every GraphQL request reaches `gh api graphql --input -` as JSON on standard input, so no argument holds a line break of its document: Windows starts a `gh` that is not an `.exe` or `.com` file through `cmd.exe`, where an argument cannot hold one. `maxOutputBytes`, `maxReviewThreads`, `snapshotBatchSize`, `briefBatchSize`, `maxCommits`, `maxViewedFiles`, and `maxViewerItems` must be positive safe integers, and `maxViewerItems` at most 100; only `timeoutMs` is bounded by the runtime timer limit. `ghCommand`, `hosts`, `timeoutMs`, `maxOutputBytes`, `maxReviewThreads`, `snapshotBatchSize`, `briefBatchSize`, `maxCommits`, `maxViewedFiles`, and `maxViewerItems` are listed in the [configuration catalog](../../../docs/config-catalog.md#deepseek-aidsh-experimental-forge-github).

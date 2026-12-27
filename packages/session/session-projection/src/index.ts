@@ -212,9 +212,25 @@ export interface ProjectionSnapshot {
   error?: unknown
 }
 
+/** Persisted checkpoint row for one projection key. */
+export interface ProjectionCheckpointRow {
+  /** The registering unit's `stateVersion` at fold time. */
+  ver: number
+  /** Seq of the last event folded into `val`; -1 for the empty log. */
+  seq: SessionSeqCursor
+  /** The unit's internal state — plain JSON per the unit contract. */
+  val: unknown
+}
+
+/** Checkpoint rows keyed by projection key (one session's persisted cache value). */
+export type ProjectionCheckpoint = Record<string, ProjectionCheckpointRow>
+
 /** Type-erased unit view the drive works with (the registration contract already proved the typed form). */
 interface ErasedDefinition {
   key: string
+  stateSchema: { parse(value: unknown): unknown }
+  init(header: SessionHeader, inheritedEventCount: SessionLogOffset): unknown
+  apply(state: unknown, event: SessionEvent): unknown
   wire: {
     viewSchema: { parse(value: unknown): unknown }
     view(state: unknown): unknown
@@ -240,9 +256,18 @@ interface ViewCell {
  * Share a definition across Session registrations and count each holder. Keep the released predecessor
  * until replacement. Existing readers can still hold it after a new registration.
  */
+/** Cached Zod-validated state and wire view for one in-memory checkpoint row object. */
+interface ParsedCheckpointRow {
+  readonly ver: number
+  readonly val: unknown
+  readonly state: unknown
+  view?: { readonly value: unknown }
+}
+
 interface ViewEntry {
   readonly def: ErasedDefinition
   readonly cells: WeakMap<ReadonlySessionData, ViewCell>
+  readonly parsedRows: WeakMap<ProjectionCheckpointRow, ParsedCheckpointRow>
   /**
    * Live registrants sharing this unit. `0` marks a released predecessor whose
    * state generation `sessionData.getStates()` still serves.
@@ -267,6 +292,18 @@ function viewOf(subject: Session | ReadonlySessionData): ReadonlySessionData {
  */
 function cursorBefore(offset: SessionLogOffset): SessionSeqCursor {
   return offset === 0 ? -1 : SessionSeq(offset - 1)
+}
+
+/**
+/** Optional runtime tuning for {@link SessionProjectionRegistry}. */
+export interface SessionProjectionConfig {
+  /**
+   * Trust persisted checkpoint rows whose `ver` matches the unit's `stateVersion`
+   * without repeating full Zod `stateSchema`/`viewSchema` parsing; falls back to
+   * full schema validation if folding or viewing throws.
+   * @default false
+   */
+  trustCachedVersion?: boolean
 }
 
 /**
@@ -305,8 +342,9 @@ export class SessionProjectionRegistry extends Service {
   /**
    * Create and install the registry as `ctx.sessionProjections`.
    * @param ctx - Cordis context that owns the service.
+   * @param config - optional projection registry settings.
    */
-  constructor(ctx: Context) {
+  constructor(ctx: Context, public readonly config: SessionProjectionConfig = {}) {
     super(ctx, 'sessionProjections')
     ctx.on('session/created', (session: Session) => {
       if (session.seq !== 0) return
@@ -405,6 +443,9 @@ export class SessionProjectionRegistry extends Service {
     } | undefined
     const erased: ErasedDefinition = {
       key: definition.key,
+      stateSchema: definition.stateSchema,
+      init: (header, inheritedEventCount) => definition.init(header, inheritedEventCount),
+      apply: (state, event) => definition.apply(state as S, event),
       // The summary mark has no runtime representation: `wire.view` and
       // `viewSchema` are already typed with the mark stripped, so this erase
       // only widens the state type. `summary` carries the declared membership
@@ -429,7 +470,7 @@ export class SessionProjectionRegistry extends Service {
       // handle's thenable. A `stateVersion` conflict throws here, before the view table moves.
       state = this.ctx.sessionData.register(definition)
       if (existing === undefined || existing.refs === 0) {
-        registration = { def: erased, cells: new WeakMap(), refs: 1 }
+        registration = { def: erased, cells: new WeakMap(), parsedRows: new WeakMap(), refs: 1 }
         this.viewCells.set(key, registration)
         this.summaryKeySet = undefined
       } else {
@@ -647,9 +688,210 @@ export class SessionProjectionRegistry extends Service {
   }
 
   /**
-   * Publish only at the folded watermark. Skip stopped units and unchanged references. If a per-key
-   * listener throws, deliver collected changes to event listeners before propagating the failure.
+   * Return the earliest log offset from which active units can resume a restore:
+   * the minimum row seq among units whose checkpoint row matches its state version,
+   * or 0 when any active unit needs a full fold.
+   * @param checkpoint - checkpoint rows to inspect.
+   * @returns the resume offset, or `undefined` when no active unit is selected.
    */
+  restoreFloor(checkpoint: ProjectionCheckpoint): SessionLogOffset | undefined {
+    let floor: number | undefined
+    for (const registration of this.viewCells.values()) {
+      if (registration.refs === 0) continue
+      const row = checkpoint[registration.def.key]
+      const need = row !== undefined && row.ver === registration.def.stateVersion
+        ? Math.max(row.seq + 1, 0)
+        : 0
+      floor = floor === undefined ? need : Math.min(floor, need)
+    }
+    return floor === undefined ? undefined : SessionLogOffset(Math.max(floor - 1, 0))
+  }
+
+  /**
+   * View a checkpoint's client-visible state without opening the log: decode each
+   * selected active unit's row through its schema and `view`, skipping rows whose
+   * version or validation fails, and reuse parsed rows across calls.
+   * @param checkpoint - persisted checkpoint rows to view.
+   * @param keys - optional key selection; only these units are viewed.
+   * @returns the decoded client-visible values for usable rows.
+   */
+  viewCheckpoint(
+    checkpoint: ProjectionCheckpoint,
+    keys?: ProjectionKeySelection,
+  ): Partial<SessionProjectionMap> {
+    const values: Record<string, unknown> = {}
+    const selected = selectedKeys(keys)
+    for (const registration of this.viewCells.values()) {
+      if (registration.refs === 0) continue
+      const def = registration.def
+      if (def.wire === undefined) continue
+      if (selected !== undefined && !selected.has(def.key)) continue
+      const row = checkpoint[def.key]
+      if (row === undefined || row.ver !== def.stateVersion) continue
+      const cached = registration.parsedRows.get(row)
+      if (cached !== undefined && cached.ver === def.stateVersion && cached.val === row.val && cached.view !== undefined) {
+        values[def.key] = cached.view.value
+        continue
+      }
+      let state: unknown
+      let trusted = false
+      if (cached !== undefined && cached.ver === def.stateVersion && cached.val === row.val) {
+        state = cached.state
+      } else if (this.config.trustCachedVersion === true) {
+        state = row.val
+        trusted = true
+      } else {
+        try {
+          state = def.stateSchema.parse(row.val)
+        } catch {
+          continue
+        }
+      }
+      let view: unknown
+      if (trusted) {
+        try {
+          view = def.wire.view(state)
+        } catch {
+          try {
+            state = def.stateSchema.parse(row.val)
+            view = def.wire.viewSchema.parse(def.wire.view(state))
+          } catch {
+            continue
+          }
+        }
+      } else {
+        view = def.wire.viewSchema.parse(def.wire.view(state))
+      }
+      registration.parsedRows.set(row, { ver: def.stateVersion, val: row.val, state, view: { value: view } })
+      values[def.key] = view
+    }
+    return values
+  }
+
+  /**
+   * Restore a projection snapshot and refreshed checkpoint from persisted rows
+   * and a log suffix: seed each active unit from its usable row or `init`, fold
+   * events from `baseSeq` through the log end, and write refreshed rows. Throws
+   * when a unit has no usable row at a nonzero base or the event suffix has gaps.
+   * @param checkpoint - persisted entries to seed from.
+   * @param events - log events starting at `baseSeq`.
+   * @param baseSeq - log offset of `events[0]`.
+   * @param header - Session header used by `init` for units without a usable row.
+   * @param inheritedEventCount - inherited event cut passed to `init`.
+   * @returns the resulting snapshot and refreshed checkpoint.
+   */
+  restore(
+    checkpoint: ProjectionCheckpoint,
+    events: readonly SessionEvent[],
+    baseSeq: SessionLogOffset,
+    header: SessionHeader,
+    inheritedEventCount: SessionLogOffset,
+  ): { snapshot: ProjectionSnapshot; checkpoint: ProjectionCheckpoint } {
+    const endSeq: SessionSeqCursor = events.at(-1)?.seq ?? cursorBefore(baseSeq)
+    const beforeBase = cursorBefore(baseSeq)
+    const values: Record<string, unknown> = {}
+    const meta: Record<string, ProjectionStateMeta> = {}
+    const refreshed: ProjectionCheckpoint = {}
+    for (const registration of this.viewCells.values()) {
+      if (registration.refs === 0) continue
+      const def = registration.def
+      const row = checkpoint[def.key]
+      const usable = row !== undefined
+        && row.ver === def.stateVersion
+        && row.seq >= beforeBase
+        && row.seq <= endSeq
+      if (!usable && baseSeq > 0) {
+        throw new Error(
+          `session projection ${JSON.stringify(def.key)} cannot restore from seq ${baseSeq}: `
+          + 'its checkpoint row is missing, version-mismatched, or beyond the supplied log end; re-read from seq 0',
+        )
+      }
+      const cachedRow = usable ? registration.parsedRows.get(row) : undefined
+      const cacheHit = usable && cachedRow !== undefined && cachedRow.ver === def.stateVersion && cachedRow.val === row.val
+      let parsedEntry: ParsedCheckpointRow | undefined = cacheHit ? cachedRow : undefined
+      const from = usable ? row.seq : beforeBase
+      const startIndex = from - baseSeq + 1
+      let state: unknown
+      let trustedSeed = false
+      let trustedRow: ProjectionCheckpointRow | undefined
+      if (usable) {
+        if (parsedEntry !== undefined) {
+          state = parsedEntry.state
+        } else if (this.config.trustCachedVersion === true) {
+          state = row.val
+          trustedSeed = true
+          trustedRow = row
+          parsedEntry = { ver: def.stateVersion, val: row.val, state }
+          registration.parsedRows.set(row, parsedEntry)
+        } else {
+          state = def.stateSchema.parse(row.val)
+          parsedEntry = { ver: def.stateVersion, val: row.val, state }
+          registration.parsedRows.set(row, parsedEntry)
+        }
+      } else {
+        state = def.init(header, inheritedEventCount)
+      }
+      const foldSuffix = (initial: unknown): unknown => {
+        let next = initial
+        for (let index = startIndex; index < events.length; index++) {
+          const event = events[index]
+          const expectedSeq = SessionSeq(baseSeq + index)
+          if (event === undefined || event.seq !== expectedSeq) {
+            throw new Error(`session projection ${JSON.stringify(def.key)} cannot restore across missing seq ${String(expectedSeq)}`)
+          }
+          next = def.apply(next, event)
+        }
+        return next
+      }
+      const seedState = state
+      if (trustedSeed) {
+        try {
+          state = foldSuffix(seedState)
+          if (def.wire !== undefined) {
+            if (parsedEntry !== undefined && Object.is(state, seedState)) {
+              if (parsedEntry.view === undefined) {
+                parsedEntry.view = { value: def.wire.view(state) }
+              }
+              values[def.key] = parsedEntry.view.value
+            } else {
+              values[def.key] = def.wire.view(state)
+            }
+          }
+        } catch {
+          const validated = def.stateSchema.parse(trustedRow?.val)
+          state = foldSuffix(validated)
+          if (trustedRow !== undefined) {
+            parsedEntry = { ver: def.stateVersion, val: trustedRow.val, state: validated }
+            registration.parsedRows.set(trustedRow, parsedEntry)
+          }
+          if (def.wire !== undefined) {
+            const view = def.wire.viewSchema.parse(def.wire.view(state))
+            if (Object.is(state, validated) && parsedEntry !== undefined) parsedEntry.view = { value: view }
+            values[def.key] = view
+          }
+        }
+      } else {
+        state = foldSuffix(seedState)
+        if (def.wire !== undefined) {
+          if (parsedEntry !== undefined && Object.is(state, seedState)) {
+            if (parsedEntry.view === undefined) {
+              parsedEntry.view = { value: def.wire.viewSchema.parse(def.wire.view(state)) }
+            }
+            values[def.key] = parsedEntry.view.value
+          } else {
+            values[def.key] = def.wire.viewSchema.parse(def.wire.view(state))
+          }
+        }
+      }
+      meta[def.key] = { seq: endSeq, stateVersion: def.stateVersion, registered: true, error: false }
+      refreshed[def.key] = { ver: def.stateVersion, seq: endSeq, val: state }
+    }
+    return {
+      snapshot: { asOfSeq: endSeq, values, meta },
+      checkpoint: refreshed,
+    }
+  }
+
   private publishView(session: Session, event: SessionEvent): void {
     // A batch enters the log whole before its members publish in order: earlier
     // members dispatch while a read may already have folded the state past

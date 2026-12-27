@@ -182,10 +182,10 @@ describe('Conversation inject API', () => {
     expect(b.sessionFake.resumeQueue).toHaveBeenCalledOnce()
   })
 
-  it.each(['zh', 'en'])('submits empty continuation input in the %s locale', async (locale) => {
+  it.each(['zh', 'en'])('submits empty continuation input after a completed turn in the %s locale', async (locale) => {
     const b = await bench()
     onTestFinished(() => b.runtime.dispose())
-    await b.runtime.sessions.replaceEvents(ROOT, continuationTurn({ kind: 'error', error: { code: 'SERVER', message: 'busy' } }))
+    await b.runtime.sessions.replaceEvents(ROOT, continuationTurn({ kind: 'completed' }))
     await b.runtime.sessions.setProjection(ROOT, 'conversationContinuation', SessionSeq(5))
     const composer = b.composerApi(ROOT)
     b.runtime.ctx.locale.setLocale(locale)

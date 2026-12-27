@@ -27,7 +27,11 @@ vi.mock('chokidar', async (original) => {
 type Overlay = string | { home: 'path' | 'link' }
 
 /** Write each overlay beside the home patch. */
-async function fixture(beforeWatch?: (profile: ProfileContext) => void, overlays: readonly Overlay[] = []) {
+interface FixtureOptions {
+  hmrConfig?: Record<string, unknown>
+  agents?: { list(): readonly { status: 'idle' | 'running' }[] }
+}
+async function fixture(beforeWatch?: (profile: ProfileContext) => void, overlays: readonly Overlay[] = [], options: FixtureOptions = {}) {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'hmr-profile-')))
   const dir = join(home, 'profiles', 'test')
   initProfile(dir, [])
@@ -50,9 +54,10 @@ async function fixture(beforeWatch?: (profile: ProfileContext) => void, overlays
     name: 'test', dir, patchPath: join(dir, 'cordis.patch.yml'), home, cwd: home,
     installAnchor: join(home, 'package.json'), startedBundles: [], overlayPaths, telemetryDisabledEnv: undefined,
   }
+  const hmrConfig = { root: [], ...options.hmrConfig }
   const rows = [{ insert: [
     { id: 'timer', name: 'cordis:timer' },
-    { id: 'hmr', name: 'cordis:hmr', config: { root: [] } },
+    { id: 'hmr', name: 'cordis:hmr', config: hmrConfig },
     { id: 'probe', name: 'cordis:probe', config: { value: 'initial' } },
   ] }]
   writeFileSync(profile.patchPath, JSON.stringify(rows))
@@ -61,6 +66,7 @@ async function fixture(beforeWatch?: (profile: ProfileContext) => void, overlays
   const ctx = await boot('test', join(dir, 'cordis.yml'), readProfilePatches('test', profile), (host) => {
     beforeWatch?.(profile)
     host.provide('profileContext', profile)
+    if (options.agents !== undefined) host.provide('agents', options.agents)
     host.provide('appReady', { onReady(listener) { commit = listener; return () => { commit = undefined } } })
     host.loader.builtins.timer = Timer
     host.loader.builtins.hmr = Hmr
@@ -103,6 +109,24 @@ it('waits for application readiness and applies profile, home and manifest chang
   f.emit(2, manifest)
   await f.drain()
   expect(f.ctx.get('profileProbe')).toBe('edited')
+})
+
+it('defers a profile reload while a session runs and applies it after the session goes idle', async () => {
+  let status: 'idle' | 'running' = 'running'
+  const hmrConfig = { root: [], idlePollMs: 5 }
+  const f = await fixture(undefined, [], { hmrConfig, agents: { list: () => [{ status }] } })
+  f.commit()
+  const patches = [{ insert: [
+    { id: 'timer', name: 'cordis:timer' },
+    { id: 'hmr', name: 'cordis:hmr', config: hmrConfig },
+    { id: 'probe', name: 'cordis:probe', config: { value: 'edited' } },
+  ] }]
+  writeFileSync(f.profile.patchPath, JSON.stringify(patches))
+  f.emit(0, f.profile.patchPath)
+  await f.drain()
+  expect(f.ctx.get('profileProbe')).toBe('initial')
+  status = 'idle'
+  await vi.waitFor(() => { expect(f.ctx.get('profileProbe')).toBe('edited') })
 })
 
 it('applies configuration while a CLI operation holds the package writer lock', async () => {

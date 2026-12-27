@@ -564,7 +564,7 @@ describe('the mods API over harness services', () => {
         usage: { startedAt: agent.session.header.createdAt, context: { window: 0 }, rateLimits: [] },
         messages: [
           { role: 'user', text: 'hello', toolUses: [] },
-          { role: 'user', text: `<system-reminder>\nThe following information describes your current session:\n\nCurrent working directory: ${JSON.stringify(h.workspace)}.\n</system-reminder>`, toolUses: [] },
+          { role: 'user', text: `<system-reminder>\n以下信息描述你当前的会话：\n\n当前工作目录：${JSON.stringify(h.workspace)}。\n</system-reminder>`, toolUses: [] },
           { role: 'assistant', text: 'ok', toolUses: [] },
         ],
       })

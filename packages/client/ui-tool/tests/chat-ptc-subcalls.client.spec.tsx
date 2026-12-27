@@ -446,13 +446,18 @@ describe('program sub-calls through the real chat machinery', () => {
       subCall(12, parent, 2, 'bash', { command: 'ls notes', description: 'List notes' }, 'demo.txt'),
     ]
     const b = await bench(snapshotWith([codeResult(10, parent)], subCalls))
+    // 桌面优先：Host 拒绝时才回落到产品内 Sidebar 地址。
+    b.open.mockResolvedValue({ ok: false } as never)
     const view = mountApp(b.runtime)
     openProgramCall(view.container)
     view.getByText('notes/demo.txt').click()
     await vi.waitFor(() => {
+      expect(b.open).toHaveBeenCalledWith({ path: '/w/notes/demo.txt' })
+    })
+    await vi.waitFor(() => {
       expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/s1//w/notes/demo.txt')
     })
-    expect(b.open).not.toHaveBeenCalled()
+
     view.getByText('List notes').click()
     expect(b.sidebarRight.openResource).toHaveBeenCalledTimes(1)
   })

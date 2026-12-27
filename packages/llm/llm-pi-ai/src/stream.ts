@@ -9,9 +9,10 @@
  */
 
 import { brandString } from '@deepseek-ai/dsh-brand'
-import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, isContextWindowExceededError, isQuotaExceededError, LlmError, QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
+import { CONTEXT_WINDOW_EXCEEDED_CODE, EMPTY_RESPONSE_CODE, isConcurrencyLimitError, isContextWindowExceededError, isQuotaExceededError, LlmError, QUOTA_EXCEEDED_CODE } from '@deepseek-ai/dsh-llm'
 import type { BuiltinLlmFailureCode, FinishReason, LlmFailure, ProviderRequestId, StreamChunk, TokenUsage, ToolCallId } from '@deepseek-ai/dsh-llm'
 import { isContextOverflow } from '@earendil-works/pi-ai/utils/overflow'
+import { isRetryableAssistantError } from '@earendil-works/pi-ai/utils/retry'
 import type { AssistantMessage, AssistantMessageEvent, ProviderResponse, Usage as PiUsage } from '@earendil-works/pi-ai'
 import { toPiReplayState } from './replay.ts'
 
@@ -52,11 +53,16 @@ function transportCode(message: string): Extract<BuiltinLlmFailureCode, 'TIMEOUT
   // throws its own wording when the wire closes mid-response without a terminal
   // event (`… stream ended before message_stop`, `… before a terminal response
   // event`, `… ended without a terminal event`, `Stream ended without
-  // finish_reason`). The connection dropped mid-response, so this is a transport
-  // truncation, not a model-level error.
-  if (/stream ended (?:before|without)\b/i.test(message)) return 'TRANSPORT'
+  // finish_reason`); OpenAI-compatible gateways can also relay a dropped
+  // upstream as the terse `stream interrupted`. The connection dropped
+  // mid-response, so this is a transport truncation, not a model-level error.
+  if (/stream ended (?:before|without)\b|stream interrupted\b/i.test(message)) return 'TRANSPORT'
+  // The OpenAI SDK fails a response stream cut mid-record by parsing that partial
+  // SSE data as JSON; the connection dropped, so it is a transport truncation.
+  if (/malformed server-sent event JSON|malformed newline-delimited JSON/i.test(message)) return 'TRANSPORT'
   if (/\b(?:network|connection|socket|fetch)\b|\bECONN[A-Z]+\b/i.test(message)
     || /\b(?:other side closed|HTTP2 request did not get a response|WebSocket closed unexpectedly)\b/i.test(message)
+    || /\bupstream\s+connect\b|reset before headers|getaddrinfo|ENOTFOUND|EAI_AGAIN/i.test(message)
     // undici renders a mid-stream socket drop as `terminated`; Node's stream
     // layer says `Premature close`.
     || /\bterminated\b|premature close/i.test(message)) {
@@ -73,17 +79,29 @@ function transportCode(message: string): Extract<BuiltinLlmFailureCode, 'TIMEOUT
  * @param rawStopReason - the provider's terminal stream reason, when available.
  * @returns the harness failure code.
  */
-function classifyPiAiError(message: string, status?: number, rawStopReason?: string): BuiltinLlmFailureCode {
+function classifyPiAiError(
+  message: string,
+  status?: number,
+  rawStopReason?: string,
+  assistantMessage?: AssistantMessage,
+): BuiltinLlmFailureCode {
   // Not every protocol leads its text with the status: `openai-responses`
   // renders `<provider> API error (<status>): <body>` and Gemini renders the
   // JSON body alone, so a reported status replaces the scan of quoted bodies.
   const statusSource = status === undefined ? LEADING_HTTP_STATUS.exec(message)?.[0] ?? message : String(status)
   if (/\b(?:401|403)\b/.test(statusSource)) return 'AUTH'
+  // An explicit 429 is a rate-limit instruction even when the message also
+  // names quota or billing conditions, so it wins over the wording below.
+  if (/\b429\b/.test(statusSource)) return 'RATE_LIMIT'
   if (isQuotaExceededError(message)) return QUOTA_EXCEEDED_CODE
-  if (/\b429\b/.test(statusSource) || /rate.?limit/i.test(message)) return 'RATE_LIMIT'
+  if (/rate.?limit/i.test(message)) return 'RATE_LIMIT'
   // A rejected request body (gateway or provider size cap): resending the
   // same request cannot succeed, so it is invalid, not transient.
   if (/\b413\b/.test(statusSource) || /failed to buffer the request body:\s*length limit exceeded|payload too large|request body too large/i.test(message)) return 'INVALID_REQUEST'
+  // Gateways that cap a plan's parallel requests reject the extra request with
+  // a 400 even while they name the wait (`Retry after an in-flight request
+  // finishes`), so the concurrency wording outranks the 400 status below.
+  if (isConcurrencyLimitError(message)) return 'RATE_LIMIT'
   if (/\b400\b/.test(statusSource) || /invalid.?request/i.test(message)) return 'INVALID_REQUEST'
   if (/\b5\d\d\b/.test(statusSource)) return 'SERVER'
   // pi-ai renders this gateway wording with or without its error code, depending on the stream event that carried it.
@@ -96,7 +114,7 @@ function classifyPiAiError(message: string, status?: number, rawStopReason?: str
   if (status === undefined && /^Throttling error:/i.test(message)) return 'RATE_LIMIT'
   // Claude 5.6 and later end a generation that cannot match a strict schema with this stop; the request is valid.
   if (status === undefined && /schema_enforcement_failed/i.test(message)) return 'SERVER'
-  return transportCode(message) ?? 'PI_AI_ERROR'
+  return transportCode(message) ?? (assistantMessage !== undefined && isRetryableAssistantError(assistantMessage) ? 'SERVER' : 'PI_AI_ERROR')
 }
 
 /**
@@ -163,18 +181,29 @@ function responseFacts(
 /**
  * Map a terminal pi-ai event to the harness finish reason.
  * @param message - the assistant message carried by the `done` or `error` event.
- * @param contextWindow - resolved catalog capacity for usage-based overflow detection.
+ * @param contextWindow - resolved catalog capacity for overflow detection.
  * @param response - the last HTTP response pi-ai reported for the call. An error
  *   response supplies the status the failure is classified by, with its retry
  *   delay and request identifier; without one the error text is classified.
- * @returns the mapped harness reason. Recognized error text, `stop` usage above
- *   `contextWindow`, and zero-output `length` usage that fills the window map
- *   to `CONTEXT_WINDOW_EXCEEDED`; a `stop` with no content blocks maps to an
- *   `EMPTY_RESPONSE` error, while terminal `pending` and `deferred` states map
- *   to non-retryable `PI_AI_ERROR` failures.
+ * @returns the mapped harness reason. Recognized error text, zero-output
+ *   `length` usage that fills `contextWindow`, and a content-less `stop` whose
+ *   reported usage exceeds it map to `CONTEXT_WINDOW_EXCEEDED`; any other
+ *   `stop` with no content blocks maps to an `EMPTY_RESPONSE` error, while
+ *   terminal `pending` and `deferred` states map to non-retryable
+ *   `PI_AI_ERROR` failures. A `stop` that delivered content is successful at
+ *   any reported usage.
  */
 export function mapStopReason(message: AssistantMessage, contextWindow?: number, response?: ProviderResponse): FinishReason {
-  const piAiOverflow = isContextOverflow(message, contextWindow)
+  // A `stop` that delivered content was accepted by the provider, so usage above
+  // the catalog capacity means that capacity is stale (pricing-tier windows,
+  // endpoints serving past their advertised limit); classifying it as overflow
+  // discards the answer and ends a turn the provider already completed. A `stop`
+  // with no content blocks carried nothing to keep, so silent overflow still wins
+  // over the empty-response diagnosis there.
+  const piAiOverflow = isContextOverflow(
+    message,
+    message.stopReason === 'length' || message.content.length === 0 ? contextWindow : undefined,
+  )
   const harnessOverflow = message.stopReason === 'error'
     && message.errorMessage !== undefined
     && isContextWindowExceededError(message.errorMessage)
@@ -223,7 +252,7 @@ export function mapStopReason(message: AssistantMessage, contextWindow?: number,
         kind: 'error',
         failure: {
           message: text,
-          code: classifyPiAiError(text, failedResponse(text, response)?.status, message.rawStopReason),
+          code: classifyPiAiError(text, failedResponse(text, response)?.status, message.rawStopReason, message),
           ...responseFacts(text, response),
         },
       }

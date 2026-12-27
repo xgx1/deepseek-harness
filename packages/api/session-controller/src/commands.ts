@@ -104,7 +104,7 @@ export class SessionCommandController {
   private continuation!: ProjectionHandle<ContinuationState>
   private readonly lifetime = new AbortController()
 
-  /** Register complete-history empty-prompt eligibility. @returns when command admission is ready. */
+  /** Register complete-history idle-continuation eligibility. @returns when command admission is ready. */
   async initialize(): Promise<void> {
     this.continuation = await this.ctx.sessionProjections.register(continuationProjectionDefinition)
   }
@@ -157,15 +157,16 @@ export class SessionCommandController {
     }
     const sessionId = created.agent.id
     if (workspace !== undefined) {
-      try {
-        await workspace.attachSession(sessionId)
-      } catch (error) {
-        throw new RemoteError(
-          'session/workspace-attach-failed',
-          `session "${sessionId}" was created but could not attach to workspace "${workspace.id}": ${String(error)}`,
-          { sessionId, workspaceId: workspace.id },
+      // The Session opens as soon as its Agent exists: the workspace attach
+      // rewrites the durable registry through two fsyncs, which costs about a
+      // second on a busy disk, and no part of opening the Session waits for that
+      // membership. A failed attach is reported instead of rejecting a Session
+      // the caller can already use.
+      void workspace.attachSession(sessionId).catch((error: unknown) => {
+        this.ctx.logger.warn(
+          `session-controller: session "${sessionId}" was created but did not attach to workspace "${workspace.id}": ${String(error)}`,
         )
-      }
+      })
     }
     return { sessionId, ...(created.agentPreset === undefined ? {} : { agentPreset: created.agentPreset }) }
   }
@@ -359,7 +360,7 @@ export class SessionCommandController {
           const inbox = agent.inbox
           if (request.mode !== 'queue' || this.continuation.stateOf(agent.session).ending === null
             || inbox.nextTurn.length > 0 || inbox.nextStep.some(message => message.source.kind === 'user')) {
-            throw new RemoteError('session/agent-busy', 'generation continuation is unavailable', { reason: 'NO_CONTINUABLE_FAILURE_OR_PENDING_INPUT' })
+            throw new RemoteError('session/agent-busy', 'generation continuation requires an idle ended turn', { reason: 'NO_IDLE_ENDED_TURN_OR_PENDING_INPUT' })
           }
           agent.followup(createUserMessage({ content: [], source }))
           return Promise.resolve({ accepted: true as const })
@@ -575,11 +576,11 @@ export class SessionCommandController {
   }
 
   /**
-   * Cancel one live ordinary Agent while retaining pending inbox work.
-   * @param request - Session whose active Agent turn is cancelled.
-   * @returns acknowledgement that cancellation was requested.
+   * Cancel one live ordinary Agent, retain pending inbox work, and persist extension-owned stop intent.
+   * @param request - Session addressed by the explicit stop, including an idle Agent.
+   * @returns acknowledgement after stop listeners settle; native cancellation remains effective if a listener rejects.
    */
-  cancel(request: SessionCancelRequest): SessionCancelValue {
+  async cancel(request: SessionCancelRequest): Promise<SessionCancelValue> {
     const agent = this.ctx.agents.get(request.sessionId)
     if (agent === undefined) {
       throw new RemoteError(
@@ -592,6 +593,7 @@ export class SessionCommandController {
       throw apiSessionSubagentOwnershipError(request.sessionId)
     }
     agent.cancel({ kind: 'user' }, { keepInbox: true })
+    await this.ctx.parallel('session-controller/cancel-requested', request.sessionId)
     return { accepted: true }
   }
 

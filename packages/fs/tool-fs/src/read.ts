@@ -96,14 +96,14 @@ export function applyReadTool(ctx: Context, caps: ReadToolCaps, selection: CallF
     name: 'read',
     guidance: {
       order: 'TOOL_READ',
-      text: 'Use the read tool — not shell commands like cat, sed, head, or tail — to inspect text files. Use offset and limit to read a line range or continue a large file.',
-      retirement: 'The read tool is no longer available. Its guidance no longer applies.',
+      text: '用 read 工具查看文本文件，不要用 cat、sed、head、tail 之类的 shell 命令。要读某段行范围或继续读大文件时用 offset 和 limit。',
+      retirement: 'read 工具已不再可用，它的指引不再适用。',
     },
     description: 'Read a UTF-8 text file and return line-numbered content.',
     parameters: {
       file_path: { type: 'string', required: true, description: 'Path to read, resolved by the filesystem backend.' },
-      offset: { type: 'number', description: '1-based first line to return. Defaults to 1.' },
-      limit: { type: 'number', description: `Maximum number of lines to return. Defaults to ${caps.limit}.` },
+      offset: { type: 'number', description: '要返回的起始行，从 1 开始。默认为 1。' },
+      limit: { type: 'number', description: `返回的最大行数。默认为 ${caps.limit}。` },
     },
     output: {
       schema: {

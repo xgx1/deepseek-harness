@@ -108,7 +108,7 @@ describe('working-directory context through real Loader composition', () => {
 
     expect(adapter.requests).toHaveLength(2)
     const [first, after] = adapter.requests
-    expect(runtimeContext(first)).toContain(`Current working directory: ${JSON.stringify(local)}.`)
-    expect(runtimeContext(after)).toContain(`Current working directory: ${JSON.stringify(moved)}.`)
+    expect(runtimeContext(first)).toContain(`当前工作目录：${JSON.stringify(local)}。`)
+    expect(runtimeContext(after)).toContain(`当前工作目录：${JSON.stringify(moved)}。`)
   }, 60_000)
 })

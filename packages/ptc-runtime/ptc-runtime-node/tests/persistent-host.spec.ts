@@ -22,6 +22,9 @@ async function mount(config: Config) {
   return { ctx, fiber, runtime, ...fakeChild(ctx, runtime, request) }
 }
 
+/** Retained REPL in the default (unscoped) shape, for tests outside the describe.each matrix. */
+const setup = (config: Config = {}) => mount({ executionMode: 'persistent-in-memory', ...config })
+
 function call(id = 1, args: unknown = encodePtcJsonWire(null)) { return { t: 'q', i: String(id), m: 'invoke', a: ['tools', 'test', args] } }
 const bound: PtcRunRequest = { ...request, bindings: [{ global: 'tools', functions: { test: async () => 42 } }] }
 
@@ -659,28 +662,96 @@ describe.each(modes)('retained scoped REPL', (repl) => {
     } finally { h.direct.resolve({ exitCode: 127, signal: null }); await pending; confine.mockRestore() }
   })
 
-  it('releases a confirmed exited process even when its output pipe did not drain', async () => {
-    const h = await setup()
+
+})
+it('logs an idle process failure with its bounded stderr tail', async () => {
+  const h = await setup({ maxOutputBytes: 100 })
+  const reported = vi.spyOn(h.fiber.ctx.logger, 'warn').mockImplementation(() => {})
+  try {
     h.onBoot(() => { h.complete({}) })
     await h.start()
-    h.stdout.destroy()
-    const warn = vi.spyOn(h.ctx.logger, 'warn').mockImplementation(() => {})
-    try {
-      await expect(h.runtime.release(request.stateOwner!)).resolves.toBeUndefined()
-      expect(warn).toHaveBeenCalledWith('Node process exited but its output did not drain cleanly')
-      await expect(h.runtime.release(request.stateOwner!)).resolves.toBeUndefined()
-    } finally { warn.mockRestore() }
-  })
+    h.stdout.end()
+    h.stderr.end('x'.repeat(200) + 'idle fatal diagnostic')
+    h.direct.resolve({ exitCode: 9, signal: null })
+    await vi.waitFor(() => { expect(reported).toHaveBeenCalledOnce() })
+    expect(reported).toHaveBeenCalledWith(`Node process exited (9, signal null): ${'x'.repeat(79)}idle fatal diagnostic`)
+    await h.runtime.release(request.stateOwner!)
+  } finally { reported.mockRestore() }
+})
 
-  it('preserves logs in a result-level failure when temporary process pipes do not drain', async () => {
-    const h = await setup()
-    h.onBoot(() => {
-      h.emit({ t: 'q', m: 'log', a: ['captured before cleanup'] })
-      h.complete({ value: encodePtcJsonWire(42) })
-      h.stdout.destroy()
-    })
-    const result = await h.start({ program: '1', bindings: [] })
-    expect(result.output.filter(block => block.type === 'text').map(block => block.text)).toEqual(['captured before cleanup'])
-    expect(result.error).toEqual({ kind: 'worker-exit', message: 'managed process exited but its output did not drain cleanly' })
+it('retries process observation before releasing an owner after cleanup fails', async () => {
+  const h = await setup()
+  h.onBoot(() => { h.complete({}) })
+  await h.start()
+  const failure = new Error('release cleanup failed')
+  h.waitForExit.mockRejectedValue(failure)
+  await expect(h.runtime.release(request.stateOwner!)).rejects.toBe(failure)
+  const reported = vi.spyOn(h.fiber.ctx.logger, 'error').mockImplementation(() => {})
+  try {
+    await expect(h.runtime.run(h.runtime.resolve(request))).rejects.toThrow('cleanup is incomplete')
+    h.waitForExit.mockResolvedValue(true)
+    await h.runtime.release(request.stateOwner!)
+    await h.fiber.dispose()
+    expect(reported).not.toHaveBeenCalled()
+    expect(h.waitForExit).toHaveBeenCalledTimes(2)
+  } finally { reported.mockRestore() }
+})
+
+it.each([true, false])('classifies confined process spawn failure with runner evidence %s', async (runnerFailure) => {
+  const h = await setup()
+  const runner = '/missing-ptc-sandbox-runner'
+  const confine = vi.spyOn(h.ctx.sandbox, 'confine').mockResolvedValue({
+    argv: [runner], enforcement: 'partial', denialSignatures: [], runnerFailureRules: [],
   })
+  h.spawn.mockImplementation(() => {
+    throw Object.assign(new Error('spawn failed'), { code: 'ENOENT', path: runnerFailure ? runner : '/other', syscall: `spawn ${runner}` })
+  })
+  try {
+    const result = await h.start({ ...request, sandboxPolicy: { mode: 'read-only', workspaceRoot: process.cwd() } }, NO_INITIAL_FRAME)
+    expect(result.error?.kind).toBe(runnerFailure ? 'sandbox-unavailable' : 'worker-exit')
+    expect(result.sandbox?.enforcement).toBe('partial')
+  } finally { confine.mockRestore() }
+})
+
+it('reports a sandbox runner refusal before the REPL is ready', async () => {
+  const h = await setup()
+  const confine = vi.spyOn(h.ctx.sandbox, 'confine').mockResolvedValue({
+    argv: ['sandbox-runner'], enforcement: 'full', denialSignatures: [],
+    runnerFailureRules: [{ allowedExitCodes: [127], fatalSignatures: ['sandbox runner rejected'] }],
+  })
+  const pending = h.start({ ...request, sandboxPolicy: { mode: 'read-only', workspaceRoot: process.cwd() } }, NO_INITIAL_FRAME)
+  try {
+    await vi.waitFor(() => { expect(h.spawn).toHaveBeenCalledOnce() })
+    h.stdout.end()
+    h.stderr.end('sandbox runner rejected the file policy')
+    h.direct.resolve({ exitCode: 127, signal: null })
+    const result = await pending
+    expect(result.error?.kind).toBe('sandbox-unavailable')
+    expect(result.sandbox).toEqual({ mode: 'read-only', denied: false, enforcement: 'full' })
+  } finally { h.direct.resolve({ exitCode: 127, signal: null }); await pending; confine.mockRestore() }
+})
+
+it('releases a confirmed exited process even when its output pipe did not drain', async () => {
+  const h = await setup()
+  h.onBoot(() => { h.complete({}) })
+  await h.start()
+  h.stdout.destroy()
+  const warn = vi.spyOn(h.ctx.logger, 'warn').mockImplementation(() => {})
+  try {
+    await expect(h.runtime.release(request.stateOwner!)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalledWith('Node process did not exit and drain cleanly')
+    await expect(h.runtime.release(request.stateOwner!)).resolves.toBeUndefined()
+  } finally { warn.mockRestore() }
+})
+
+it('preserves logs in a result-level failure when temporary process pipes do not drain', async () => {
+  const h = await setup()
+  h.onBoot(() => {
+    h.emit({ t: 'q', m: 'log', a: ['captured before cleanup'] })
+    h.complete({ value: encodePtcJsonWire(42) })
+    h.stdout.destroy()
+  })
+  const result = await h.start({ program: '1', bindings: [] })
+  expect(result.output.filter(block => block.type === 'text').map(block => block.text)).toEqual(['captured before cleanup'])
+  expect(result.error).toEqual({ kind: 'worker-exit', message: 'managed process did not exit and drain cleanly' })
 })

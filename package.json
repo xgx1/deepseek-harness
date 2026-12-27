@@ -24,6 +24,7 @@
     "prepare:primary-runtime": "bun scripts/primary-runtime/prepare.ts",
     "build": "bun scripts/build.ts --stage-dsh-docs",
     "build:artifacts": "bun scripts/build.ts --scope artifacts",
+    "build:artifacts:web": "bun scripts/build.ts --scope artifacts --no-desktop",
     "build:check": "bun scripts/build.ts --scope check",
     "build:bench": "bun run build:native-system && bun run build:lib && tsdown --config-loader native --config benchmarks/tsdown.config.ts",
     "build:official": "bun scripts/build.ts --profile official --stage-dsh-docs",
@@ -283,7 +284,6 @@
     "@deepseek-ai/dsh-exec-host-ssh": "workspace:*",
     "@deepseek-ai/dsh-exec-host-ssh-config": "workspace:*",
     "@deepseek-ai/dsh-experimental-browser-use-chrome-devtools-mcp": "workspace:*",
-    "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "workspace:*",
     "@deepseek-ai/dsh-experimental-browser-use-runtime": "workspace:*",
     "@deepseek-ai/dsh-experimental-browser-use-stagehand-native": "workspace:*",
     "@deepseek-ai/dsh-experimental-claude-code-mods": "workspace:*",
@@ -378,7 +378,12 @@
     "vite-tsconfig-paths": "^6.1.1",
     "vitest": "^4.1.11",
     "ws": "^8.18.3",
-    "zod": "4.6.6"
+    "zod": "4.6.6",
+    "@deepseek-ai/libreoffice-kit": "0.2.5",
+    "istanbul-lib-coverage": "^3.2.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "yaml": "^2.9.0"
   },
   "patchedDependencies": {
     "@botiverse/oar@0.67.0": "patches/@botiverse__oar@0.67.0.patch",
@@ -392,7 +397,8 @@
     "mdast-util-gfm-autolink-literal@2.0.1": "patches/mdast-util-gfm-autolink-literal@2.0.1.patch",
     "micromark-extension-gfm-autolink-literal@2.1.0": "patches/micromark-extension-gfm-autolink-literal@2.1.0.patch",
     "node-pty@1.2.0-beta.15": "patches/node-pty@1.2.0-beta.15.patch",
-    "@earendil-works/pi-ai@1.11.0": "patches/@earendil-works__pi-ai@1.11.0.patch"
+    "@earendil-works/pi-ai@1.11.0": "patches/@earendil-works__pi-ai@1.11.0.patch",
+    "tsx@4.23.16": "patches/tsx@4.23.16.patch"
   },
   "overrides": {
     "yauzl": "3.4.0",
@@ -410,7 +416,15 @@
     "@vitest/snapshot": "4.1.11",
     "@vitest/spy": "4.1.11",
     "@vitest/utils": "4.1.11",
-    "tsx": "4.23.13"
+    "tsx": "4.23.16",
+    "@deepseek-ai/cosmokit": "link:vendor/cosmokit",
+    "@deepseek-ai/schemastery": "link:vendor/schemastery",
+    "@opentelemetry/api": "1.9.1",
+    "@testing-library/react>react": "19.3.1",
+    "@testing-library/react>react-dom": "19.3.1",
+    "extract-zip>yauzl": "3.4.0",
+    "mdast-util-gfm-autolink-literal": "2.0.1",
+    "vite>esbuild": "0.28.2"
   },
   "trustedDependencies": [
     "esbuild",

@@ -355,6 +355,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       'conversation.hero.workspace': { kind: 'single', scope: 'root' },
       'conversation.hero.workspace.mark': { kind: 'list', scope: 'session', inline: true },
       'conversation.hero.agentPreset': { kind: 'single', scope: 'session-maybe' },
+      'conversation.hero.agentConfig': { kind: 'single', scope: 'session-maybe' },
       'conversation.hero.options': { kind: 'list', scope: 'session' },
     },
     slots: {
@@ -569,7 +570,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
             })
           },
         stop: () => { stop(sessionId) },
-        retry: (failureSeq) => { inputHub.retry(sessionId, failureSeq) },
+        retry: (endingSeq) => { inputHub.retry(sessionId, endingSeq) },
         resumeQueue: () => scopedConversation(sessions, sessionId).resumeQueue(),
         hooks: {
           stopShortcut,

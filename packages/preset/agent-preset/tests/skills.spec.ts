@@ -22,7 +22,7 @@ import { packageMetaProblems } from '../../../../scripts/verify-package-meta.ts'
 const skills = fileURLToPath(new URL('../skills/', import.meta.url))
 
 /**
- * `packages/bundle/web-app/presets/standard.patch.yml` prunes a tool result only above `thresholdChars: 8192`
+ * `packages/bundle/web-app/presets/standard.patch.toml` prunes a tool result only above `thresholdChars: 8192`
  * code points; a skill result below it reaches the model intact.
  */
 const PRUNER_THRESHOLD_CHARS = 8192
@@ -208,7 +208,7 @@ describe('the shipped dsh-doc skill', () => {
     const root = resolve(realpathSync(skill), '../../../../..')
     expect(JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'))).toMatchObject({ name: '@deepseek-ai/dsh-root' })
     expect(JSON.parse(readFileSync(join(root, 'apps/cli/package.json'), 'utf8'))).toMatchObject({ name: '@deepseek-ai/dsh' })
-    expect(statSync(join(root, 'pnpm-workspace.yaml')).isFile()).toBe(true)
+    expect(statSync(join(root, 'nub.lock')).isFile()).toBe(true)
     expect(statSync(join(root, 'docs/user/index.md')).isFile()).toBe(true)
     expect(statSync(join(root, 'packages/README.md')).isFile()).toBe(true)
   })

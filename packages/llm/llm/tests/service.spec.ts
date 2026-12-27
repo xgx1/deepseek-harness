@@ -6,6 +6,7 @@ import LlmRuntime, {
   errorChain,
   GenerateOptions,
   HarnessError,
+  isConcurrencyLimitError,
   isContextWindowExceededError,
   isQuotaExceededError,
   LlmAdapter,
@@ -38,8 +39,13 @@ declare module '@deepseek-ai/dsh-llm' {
 }
 
 class ScriptedAdapter extends LlmAdapter {
-  constructor(private script: StreamChunk[]) {
+  private script: StreamChunk[]
+
+
+  constructor(script: StreamChunk[]) {
     super()
+    this.script = script
+
   }
 
   async * stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -57,8 +63,13 @@ class RecordingAdapter extends ScriptedAdapter {
 }
 
 class ThrowingAdapter extends LlmAdapter {
-  constructor(private readonly failure: Error) {
+  private readonly failure: Error
+
+
+  constructor(failure: Error) {
     super()
+    this.failure = failure
+
   }
 
   stream(_options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -67,15 +78,30 @@ class ThrowingAdapter extends LlmAdapter {
 }
 
 class CatalogAdapter extends ScriptedAdapter {
+  private readonly provider: LlmProviderInfo
+  private readonly models: readonly LlmModelInfo[]
+  private readonly contexts: Readonly<Record<string, LlmModelContext>>
+  private readonly reasoning: Readonly<Record<string, LlmModelReasoningInfo>>
+  private readonly defaultMaxTokens: Readonly<Record<string, number>>
+  private readonly systemPromptUpdate: Readonly<Record<string, string>>
+
+
   constructor(
-    private readonly provider: LlmProviderInfo,
-    private readonly models: readonly LlmModelInfo[],
-    private readonly contexts: Readonly<Record<string, LlmModelContext>> = {},
-    private readonly reasoning: Readonly<Record<string, LlmModelReasoningInfo>> = {},
-    private readonly defaultMaxTokens: Readonly<Record<string, number>> = {},
-    private readonly systemPromptUpdate: Readonly<Record<string, string>> = {},
+    provider: LlmProviderInfo,
+    models: readonly LlmModelInfo[],
+    contexts: Readonly<Record<string, LlmModelContext>> = {},
+    reasoning: Readonly<Record<string, LlmModelReasoningInfo>> = {},
+    defaultMaxTokens: Readonly<Record<string, number>> = {},
+    systemPromptUpdate: Readonly<Record<string, string>> = {},
   ) {
     super(SCRIPT)
+    this.provider = provider
+    this.models = models
+    this.contexts = contexts
+    this.reasoning = reasoning
+    this.defaultMaxTokens = defaultMaxTokens
+    this.systemPromptUpdate = systemPromptUpdate
+
   }
 
   override providerInfo(_provider: string): LlmProviderInfo {
@@ -144,6 +170,19 @@ describe('LlmRuntime', () => {
     ]) expect(isQuotaExceededError(detail)).toBe(true)
     expect(isQuotaExceededError('HTTP 429: rate limit reached')).toBe(false)
     expect(isQuotaExceededError('quota resets in one minute')).toBe(false)
+  })
+
+  it('recognizes a plan concurrency limit as transient throttling, not an invalid request', () => {
+    for (const detail of [
+      'tier_limit_exceeded tier_limit_exceeded [code=tier_limit_exceeded] Plan concurrency limit exceeded (10). Retry after an in-flight request finishes.',
+      'Too many concurrent requests for this account',
+      'maximum number of concurrent sessions reached',
+      'simultaneous streams limit reached',
+      'another request is already in flight for this conversation',
+    ]) expect(isConcurrencyLimitError(detail)).toBe(true)
+    expect(isConcurrencyLimitError('invalid request: malformed tool arguments')).toBe(false)
+    expect(isConcurrencyLimitError('context length limit exceeded')).toBe(false)
+    expect(isConcurrencyLimitError('request body too large')).toBe(false)
   })
 
   it('errorChain renders the full cause chain of a wrapped transport failure', () => {

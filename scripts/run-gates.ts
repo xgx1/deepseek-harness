@@ -14,7 +14,7 @@ import { CLIENT_BUILD_PROFILE_SELECTOR } from './client-build-environment.ts'
 import { COVERAGE_EXEMPT_ENV, coverageExemptHeavySuites } from './coverage-exempt.ts'
 import { COVERAGE_PARTITIONS_ENV, COVERAGE_SHARD_ENV, parseCoveragePartitionCount, parseCoverageShard } from './coverage-partitions.ts'
 import { LOCAL_TEST_PARALLELISM_CAP, defaultParallelism, describeDefaultParallelism } from './parallelism.ts'
-import { pnpmInvocation } from './pnpm-invocation.ts'
+import { pmInvocation } from './pm-invocation.ts'
 
 /** A named aggregate exposed by the gate runner. */
 export type Mode =
@@ -283,8 +283,8 @@ function pnpmScript(id: string, script: string, options: Partial<Gate> = {}): Ga
   return {
     id,
     label: options.label ?? script,
-    displayCommand: `pnpm run ${script}`,
-    ...pnpmInvocation(['run', script]),
+    displayCommand: `nub run ${script}`,
+    ...pmInvocation(['run', script]),
     ...options,
   }
 }
@@ -314,9 +314,9 @@ function ciArtifactBuildGate(id = 'build', options: Partial<Gate> = {}): Gate {
 function pnpmExec(id: string, args: string[], options: Partial<Gate> = {}): Gate {
   return {
     id,
-    label: options.label ?? `pnpm exec ${args.join(' ')}`,
-    displayCommand: `pnpm exec ${args.join(' ')}`,
-    ...pnpmInvocation(['exec', ...args]),
+    label: options.label ?? `nubx ${args.join(' ')}`,
+    displayCommand: `nubx ${args.join(' ')}`,
+    ...pmInvocation(['exec', ...args]),
     ...options,
   }
 }
@@ -634,7 +634,7 @@ function ciPlaywrightInstallGate(): Gate | undefined {
     id: 'playwright-install',
     label: 'Playwright browsers',
     displayCommand: `pnpm ${args.join(' ')}`,
-    ...pnpmInvocation(args),
+    ...pmInvocation(args),
   }
 }
 
@@ -703,7 +703,7 @@ function webSnapshotGate(needs: string[], after?: string[]): Gate {
     }
     return pnpmScript('web-snapshot', 'test:web:ci', {
       label: 'web browser snapshot',
-      displayCommand: `DSH_SNAPSHOT=replay DSH_WEB_SNAPSHOT_WORKERS=${workers} pnpm run test:web:ci`,
+      displayCommand: `DSH_SNAPSHOT=replay DSH_WEB_SNAPSHOT_WORKERS=${workers} nub run test:web:ci`,
       env: { DSH_SNAPSHOT: 'replay' },
       ...order,
       streamOutput: true,
@@ -711,7 +711,7 @@ function webSnapshotGate(needs: string[], after?: string[]): Gate {
   }
   return pnpmScript('web-snapshot', 'test:web:built', {
     label: 'web browser snapshot',
-    displayCommand: 'DSH_SNAPSHOT=replay pnpm run test:web:built',
+    displayCommand: 'DSH_SNAPSHOT=replay nub run test:web:built',
     env: { DSH_SNAPSHOT: 'replay' },
     ...order,
   })
@@ -764,7 +764,7 @@ function electronInstallGate(): Gate {
     id: 'electron-install',
     label: 'Electron binary',
     displayCommand: 'pnpm --filter @deepseek-ai/dsh-desktop exec install-electron',
-    ...pnpmInvocation(['--filter', '@deepseek-ai/dsh-desktop', 'exec', 'install-electron']),
+    ...pmInvocation(['--filter', '@deepseek-ai/dsh-desktop', 'exec', 'install-electron']),
     env: { ELECTRON_GET_USE_PROXY: '1' },
     retries: 2,
     retryDelayMs: 15000,
@@ -810,7 +810,7 @@ function lintGate(options: { needs?: string[] } = {}): Gate {
   return pnpmScript('lint', script, {
     ...raw === undefined || raw === ''
       ? {}
-      : { displayCommand: `DSH_OXLINT_THREADS=${raw} pnpm run ${script}` },
+      : { displayCommand: `DSH_OXLINT_THREADS=${raw} nub run ${script}` },
     ...options.needs === undefined ? {} : { needs: options.needs },
   })
 }
@@ -867,7 +867,7 @@ function coverageGates(platform: NodeJS.Platform = process.platform): Gate[] {
 function partitionedCoverageGate(partitions: number): Gate {
   return pnpmScript('coverage', 'test:coverage:partitioned', {
     label: 'test:coverage',
-    displayCommand: `${COVERAGE_PARTITIONS_ENV}=${partitions} pnpm run test:coverage:partitioned`,
+    displayCommand: `${COVERAGE_PARTITIONS_ENV}=${partitions} nub run test:coverage:partitioned`,
     env: { [COVERAGE_EXEMPT_ENV]: '1' },
     streamOutput: true,
   })

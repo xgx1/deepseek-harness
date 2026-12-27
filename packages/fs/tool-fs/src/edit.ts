@@ -80,8 +80,8 @@ export function applyEditTool(ctx: Context, sandbox: FsSandboxController, select
     name: 'edit',
     guidance: {
       order: 'TOOL_EDIT',
-      text: 'Read a file before editing it unless you just created or edited it in this session.',
-      retirement: 'The edit tool is no longer available. Its guidance no longer applies.',
+      text: '改文件前先读它，除非这个文件是你本会话刚创建或刚改过的。',
+      retirement: 'edit 工具已不再可用，它的指引不再适用。',
     },
     description: 'Edit an existing UTF-8 text file by replacing literal text.',
     parameters: {

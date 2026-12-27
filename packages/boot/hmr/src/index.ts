@@ -60,8 +60,21 @@ export interface HmrConfig extends ChokidarOptions {
   root: string[]
   /** Milliseconds for combining module changes. */
   debounce: number
+  /** Milliseconds between checks while a profile reload waits for running sessions to finish. */
+  idlePollMs?: number
   /** Glob patterns excluded from module watching. */
   ignored: string[]
+}
+
+/** Running-session status read from the optional agent registry service. */
+interface AgentActivity {
+  list(): readonly { readonly status: 'idle' | 'running' }[]
+}
+
+/** Count live agents that are in a turn; profile reloads wait for them to finish. */
+function runningSessions(ctx: Context): number {
+  const agents = ctx.get('agents') as AgentActivity | undefined
+  return agents?.list().filter(agent => agent.status === 'running').length ?? 0
 }
 
 /**
@@ -222,6 +235,7 @@ class Hmr extends Service {
       'data',
     ]),
     debounce: z.natural().role('ms').default(100),
+    idlePollMs: z.natural().role('ms').default(2000),
   })
 
   /** Absolute base directory used to resolve module watch roots. */
@@ -402,6 +416,8 @@ class Hmr extends Service {
       })
       let lastInputs: string | undefined
       let lastBundles = JSON.stringify(profile.startedBundles)
+      let deferred: (() => void) | undefined
+      let deferredInputs: string | undefined
       const refresh = async (manifestOnly: boolean): Promise<void> => {
         const bundles = JSON.stringify(readProfileManifest('dsh', profile.dir).dsh?.profile?.bundles ?? [])
         if (manifestOnly && bundles === lastBundles) return
@@ -413,6 +429,21 @@ class Hmr extends Service {
           }
         })])
         if (inputs === lastInputs) return
+        const running = runningSessions(this.ownerContext)
+        if (running > 0) {
+          if (deferredInputs !== inputs) {
+            deferredInputs = inputs
+            this.ctx.logger.warn('profile configuration changed; waiting for %d running session(s) before reload', running)
+          }
+          deferred ??= this.executing.exit(() => this.ctx.timeout(() => {
+            deferred = undefined
+            void this.runReload(() => refresh(false)).catch((error: unknown) => { this.ctx.logger.warn(error) })
+          }, this.config.idlePollMs ?? 2000))
+          return
+        }
+        deferredInputs = undefined
+        deferred?.()
+        deferred = undefined
         const { warnings, pending, restartReason } = await this.reconcileProfile()
         if (restartReason !== undefined) this.ctx.logger.warn('restart required: %s', restartReason)
         if (pending.length > 0) this.ctx.logger.warn('changed modules keep running their previous code until a restart: %o', pending)

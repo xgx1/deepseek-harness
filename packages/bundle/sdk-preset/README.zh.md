@@ -42,7 +42,7 @@ dsh --profile sdk-preset
 
 新建的 Session 会记录自己的 preset。恢复 Session 时挂载其日志记录的 preset，与当前默认值无关；没有记录的 Session（例如由 `sdk` profile 写出的）挂载默认 preset，并在下一个回合记录下来。Subagent 加入父 Agent 的 preset。默认值或已记录的 preset 没有任何配置项声明时，请求失败；服务端不会改用宿主配置项组合这个 Agent。
 
-本 profile 开启配置实时重载，这一点与 Web 应用相同、与 `sdk` profile 不同。`plugin_manager` 的改动，或对本 profile `cordis.patch.yml` 的修改，会应用到正在运行的进程：模型启用的 bundle 从同一回合的下一步起提供它的工具；修改后的 preset 声明用于之后新建的 Session，正在运行的 Session 保留它开始时的组合。
+本 profile 开启配置实时重载，这一点与 Web 应用相同、与 `sdk` profile 不同。`plugin_manager` 的改动，或对本 profile `cordis.patch.toml` 的修改，会应用到正在运行的进程：模型启用的 bundle 从同一回合的下一步起提供它的工具；修改后的 preset 声明用于之后新建的 Session，正在运行的 Session 保留它开始时的组合。
 
 打 patch 时配置项分为两类：
 
@@ -63,7 +63,7 @@ patch 会整体替换所指配置项的 `config`，因此针对 `preset-standard
 <details>
 <summary>实现细节——点击展开</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) 关闭每一个被 preset 声明为子配置项的宿主配置项：其中 22 个是 Web bundle 同样关闭的 `dsh-base` 配置项，另外 6 个由 `dsh-sdk-app` 插入宿主平面（`time-context`、`tool-schedule`、`tool-ask-user`、`present`、`tool-document`、`tool-cordis`）。同时在两个平面启用的配置项会为进程注册一次，又为每个 Session 注册一次。这些配置项注册进去的服务仍留在宿主平面。
+[`cordis.patch.toml`](cordis.patch.toml) 关闭每一个被 preset 声明为子配置项的宿主配置项：其中 22 个是 Web bundle 同样关闭的 `dsh-base` 配置项，另外 6 个由 `dsh-sdk-app` 插入宿主平面（`time-context`、`tool-schedule`、`tool-ask-user`、`present`、`tool-document`、`tool-cordis`）。同时在两个平面启用的配置项会为进程注册一次，又为每个 Session 注册一次。这些配置项注册进去的服务仍留在宿主平面。
 
 同一个文件还让其余的宿主配置项尽量与 Web 组合一致，只要该配置项不需要浏览器就能运行：它恢复 `dsh-base` 为 `hmr` 设置、又被 `dsh-sdk-app` 改成 `true` 的条件，并插入 Web bundle 挂载的 `subagent-model-selection-settings` 配置项。仍然不同的每个宿主配置项都在 [`parity-exceptions.ts`](../../../apps/cli/tests/profiles/sdk/parity-exceptions.ts) 中登记了原因。
 
@@ -75,7 +75,7 @@ bundle 只能列出自己包内的 patch 文件，所以 `presets/` 下的文件
 
 | 文件 | 作用 |
 |---|---|
-| [`cordis.patch.yml`](cordis.patch.yml) | 关闭的宿主配置项、实时重载、子 Agent 路由设置、registry 默认值和 profile 名称 |
+| [`cordis.patch.toml`](cordis.patch.toml) | 关闭的宿主配置项、实时重载、子 Agent 路由设置、registry 默认值和 profile 名称 |
 | [`presets/`](presets/) | Web bundle preset 声明的生成拷贝 |
 | [`src/index.ts`](src/index.ts) | Bundle 包入口 |
 | [`tests/sdk-preset.spec.ts`](tests/sdk-preset.spec.ts) | 自身 patch 的内容，以及 preset 配置项的依赖列表 |

@@ -351,6 +351,17 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [],
         returns: 'a fresh array; mutating it does not affect the registry.',
       },
+      {
+        signature: 'wakeOnChange(request: WakeOnChangeRequest): WakeOnChangeOutcome',
+        description: 'Wake an idle live Agent via `followup()` only when `fingerprint` differs from the last delivered fingerprint on `key`. When the Agent is running and `deferWhileRunning` is not false, the latest request is coalesced and delivered as soon as the Agent returns to `idle`.',
+        parameters: [{ name: 'request', description: 'target session, state fingerprint, channel key, and lazy message builder.' }],
+        returns: 'outcome describing whether the Agent was woken, deferred, or deduplicated.',
+      },
+      {
+        signature: 'clearWakeupFingerprint(sessionId: SessionId, key?: string): void',
+        description: 'Clear stored wakeup fingerprint(s) and cancel any deferred wakeup for a live Agent.',
+        parameters: [{ name: 'sessionId', description: 'target live Agent\'s session id.' }, { name: 'key', description: 'optional logical channel key; omit to clear all channels for that Agent.' }],
+      },
     ],
   },
   {
@@ -363,6 +374,29 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the Team selection shared by the caller\'s subagent tree.',
         parameters: [{ name: 'caller', description: 'exact live root or descendant.' }],
         returns: 'whether Team tools and guidance are enabled.',
+      },
+      {
+        signature: 'suppress(predicate: (root: Agent) => boolean): () => void',
+        description: 'Register a generic suppression predicate that hides the shared Team task board (tools and policy) for matching root Agent trees without mutating persisted `team/mode` history.',
+        parameters: [{ name: 'predicate', description: 'returns true for root Agents whose tree should suppress Team mode.' }],
+        returns: 'disposer that lifts this suppression and notifies subscribers.',
+      },
+      {
+        signature: 'refreshSuppression(): void',
+        description: 'Notify subscribers (such as tool-agent-team) after external suppression state changes.',
+        parameters: [],
+      },
+      {
+        signature: 'onSuppressionChange(listener: () => void): () => void',
+        description: 'Subscribe to suppression gate changes so tool/prompt providers can resync live trees.',
+        parameters: [{ name: 'listener', description: 'callback invoked when suppressors change or refresh.' }],
+        returns: 'disposer that unregisters the listener.',
+      },
+      {
+        signature: 'isSuppressed(caller: Agent): boolean',
+        description: 'Whether any active suppression gate hides Team mode for the caller\'s root tree.',
+        parameters: [{ name: 'caller', description: 'exact live root or descendant.' }],
+        returns: 'true when suppressed.',
       },
       {
         signature: '@Remote async setEnabled(agent: Agent, enabled: boolean, signal?: AbortSignal): Promise<void>',
@@ -3607,6 +3641,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         parameters: [{ name: 'server', description: 'configured server name, unique in this scope.' }, { name: 'provider', description: 'connection-owned resource operations.' }],
         returns: 'the effect disposer for this exact registration.',
       },
+      {
+        signature: 'suppress(servers: readonly string[], ctx: Context = this.ctx): () => void',
+        description: 'Hide servers from one scope\'s prompt section and resource requests.',
+        parameters: [{ name: 'servers', description: 'configured server names to suppress.' }, { name: 'ctx', description: 'context whose scope hides the servers; its own scope by default.' }],
+        returns: 'the exact disposer lifting the suppression.',
+      },
+      {
+        signature: 'hidden(scope: ScopeKey | undefined): ReadonlySet<string>',
+        description: 'Server names a scope hides from its prompt section and resource requests.',
+        parameters: [{ name: 'scope', description: 'viewing scope, or undefined for the global view.' }],
+        returns: 'the suppressed names in that scope.',
+      },
+      {
+        signature: 'servers(scope: ScopeKey | undefined): readonly string[]',
+        description: 'Registered server names a scope can reach.',
+        parameters: [{ name: 'scope', description: 'viewing scope, or undefined for the global view.' }],
+        returns: 'the sorted registered names.',
+      },
     ],
   },
   {
@@ -3878,9 +3930,9 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async registries(): Promise<PluginRegistries>',
-        description: 'Read the registries this manager asks: the configured first one, its fallbacks in order, and what pnpm\'s own configuration names.',
+        description: 'Read the registries this manager asks: the configured first one, its fallbacks in order, and what nub\'s own configuration names.',
         parameters: [],
-        returns: 'The registries in pnpm\'s comparison form; null is the one pnpm\'s own configuration names, `resolved` as pnpm reads it now.',
+        returns: 'The registries in nub\'s comparison form; null is the one nub\'s own configuration names, `resolved` as nub reads it now.',
       },
       {
         signature: '@Remote async inspect(spec: string, options?: InspectOptions, signal?: AbortSignal): Promise<PluginSpecInspection>',
@@ -3896,7 +3948,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote async updateBundle(name: string, version: string, options?: UpdateBundleOptions): Promise<PluginUpdateResult>',
-        description: 'Replace an installed bundle with a newer version. A registry copy updates to `name@version`, checked on the registry first: it must exist, declare a bundle, and accept the running DSH version, or nothing changes. A Git copy updates to the Git spec `options.spec` names, which must pin a full commit of the repository directory the copy came from; with HMR, a network failure or timeout reaching its repository stops the update before anything changes. pnpm reads a Git package only while installing it, so its bundle and compatibility are checked then. Either target installation is undone, profile files and modules included, before its bundle loads unless it installs `name` at `version`. With HMR the installed version is removed, so its plugins stop, and the target is installed with the same selection; when that installation fails or is cancelled, the removed version is installed again: a registry copy from the registry it came from, a Git copy from its saved spec. Without HMR the target is installed over the running version and the result reports the restart.',
+        description: 'Replace an installed bundle with a newer version. A registry copy updates to `name@version`, checked on the registry first: it must exist, declare a bundle, and accept the running DSH version, or nothing changes. A Git copy updates to the Git spec `options.spec` names, which must pin a full commit of the repository directory the copy came from; with HMR, a network failure or timeout reaching its repository stops the update before anything changes. A Git package is read only while installing it, so its bundle and compatibility are checked then. Either target installation is undone, profile files and modules included, before its bundle loads unless it installs `name` at `version`. With HMR the installed version is removed, so its plugins stop, and the target is installed with the same selection; when that installation fails or is cancelled, the removed version is installed again: a registry copy from the registry it came from, a Git copy from its saved spec. Without HMR the target is installed over the running version and the result reports the restart.',
         parameters: [{ name: 'name', description: 'Installed profile dependency name.' }, { name: 'version', description: 'Exact version newer than the installed one.' }, { name: 'options', description: 'The registry asked first, as for `listVersions`; the Git spec of `version`, required for and accepted only by a bundle `listBundles` lists with `update: \'git\'`; the request id naming the progress and the target installation\'s logs and cancellation; and the pending build scripts to allow, saved before anything is removed.' }],
         returns: 'The versions, the last step that ran with its result, and the reinstallation when one ran.',
       },
@@ -3914,7 +3966,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       },
       {
         signature: '@Remote installBundle(spec: string, options?: InstallBundleOptions): Promise<ChangeResult>',
-        description: 'Install a package using the same pnpm implementation as dsh plugin. GitHub repositories get a connection check bounded by githubConnectionTimeoutMs before pnpm starts; only network failures or timeouts stop installation, and a stop streams the check\'s diagnostic as the installation\'s install-log run under its request id, while pnpm owns authentication and transport fallback. An HTTP(S) Git URL on another host is installed over SSH instead when access probes bounded by gitTransportTimeoutMs find that only SSH can read it. A run that fails, is cancelled, or adds a package without a bundle patch restores `package.json` and `pnpm-lock.yaml` as they were; downloaded files can stay.',
+        description: 'Install a package using the same package manager as dsh plugin. GitHub repositories get a connection check bounded by githubConnectionTimeoutMs before the run starts; only network failures or timeouts stop installation, and a stop streams the check\'s diagnostic as the installation\'s install-log run under its request id, while the run owns authentication and transport fallback. An HTTP(S) Git URL on another host is installed over SSH instead when access probes bounded by gitTransportTimeoutMs find that only SSH can read it. A run that fails, is cancelled, or adds a package without a bundle patch restores `package.json` and `nub.lock` as they were; downloaded files can stay.',
         parameters: [{ name: 'spec', description: 'One package spec, including local paths relative to the invocation directory.' }, { name: 'options', description: 'Whether to activate the installed bundle (defaults to true), the request id a cancellation names, the pending build scripts to allow, whether to save an exact dependency, and the registry asked first.' }],
         returns: 'Package-manager diagnostics, the registries asked, and the observed activation outcome.',
       },
@@ -3928,11 +3980,11 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: '@Remote async cancelInstall(requestId: PluginInstallRequestId): Promise<PluginInstallCancellation>',
         description: 'Stop an installation this manager owns and wait until its files are back.',
         parameters: [{ name: 'requestId', description: 'The id the installation was started with.' }],
-        returns: '`cancelled` once the Git check or pnpm exited and the files are restored, `too-late` once the bundle is being applied, `not-running` for any other id.',
+        returns: '`cancelled` once the Git check or the run exited and the files are restored, `too-late` once the bundle is being applied, `not-running` for any other id.',
       },
       {
         signature: '@Remote removeBundle(name: string): Promise<ChangeResult>',
-        description: 'Unload and remove a profile-owned bundle dependency through dsh plugin\'s pnpm path; a selected name no dependency holds is only deselected.',
+        description: 'Unload and remove a profile-owned bundle dependency through dsh plugin\'s package path; a selected name no dependency holds is only deselected.',
         parameters: [{ name: 'name', description: 'Installed dependency or selected bundle name.' }],
         returns: 'Removal diagnostics and the remaining profile state.',
       },
@@ -4453,6 +4505,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the live Agent or the stable Session-domain failure.',
       },
       {
+        signature: 'warmSessionTail(sessionId: SessionId, signal?: AbortSignal): Promise<boolean>',
+        description: 'Warm a cold Session\'s tail page and projections in memory without activating an Agent.',
+        parameters: [{ name: 'sessionId', description: 'Session identity to pre-warm.' }, { name: 'signal', description: 'optional cancellation.' }],
+        returns: 'true when the Session is live or warmed in the tail cache.',
+      },
+      {
         signature: '@Remote(\'list\') async list(_request: SessionListRequest, signal: AbortSignal): Promise<SessionListValue>',
         description: 'Read all visible Session rows without resuming an Agent.',
         parameters: [{ name: '_request', description: 'reserved empty list request.' }, { name: 'signal', description: 'cancellation for persistence reads and summary generation.' }],
@@ -4520,10 +4578,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'acknowledgement that queue resumption was admitted.',
       },
       {
-        signature: '@Remote(\'cancel\') cancel(request: SessionCancelRequest): SessionCancelValue',
-        description: 'Cancel one active Agent turn without dropping its pending inbox.',
-        parameters: [{ name: 'request', description: 'Session whose active Agent turn is cancelled.' }],
-        returns: 'acknowledgement that cancellation was requested.',
+        signature: '@Remote(\'cancel\') cancel(request: SessionCancelRequest): Promise<SessionCancelValue>',
+        description: 'Cancel one live ordinary Agent without dropping its pending inbox, and await stop-intent listeners even while idle.',
+        parameters: [{ name: 'request', description: 'Session addressed by the explicit stop.' }],
+        returns: 'acknowledgement after cancellation and listener persistence; listener failure does not undo cancellation.',
       },
       {
         signature: '@Remote events(request: SessionPageRequest, signal: AbortSignal): Promise<SessionEventsPage>',
@@ -4753,6 +4811,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the record\'s rows, or `undefined` when no record exists or its identity differs.',
       },
       {
+        signature: 'checkpointRowsForIdentity( header: SessionHeader, inheritedEventCount: SessionLogOffset, ): CheckpointRows | undefined',
+        description: 'Return the identity-matching checkpoint rows for a cold Session identified by header and inherited cut.',
+        parameters: [{ name: 'header', description: 'the Session\'s header, the only identity witness.' }, { name: 'inheritedEventCount', description: 'the inherited event cut bound into the record identity.' }],
+        returns: 'the record\'s rows, or `undefined` when no record exists or its identity differs.',
+      },
+      {
         signature: 'async write(session: Session): Promise<void>',
         description: 'Durably checkpoint one live session NOW (all mandatory points call this; tests and carriers may too). The state cut is read from `sessionData` at this boundary: one row per key with a `stateVersion`, released generations with a cell for this Session included, each `val` a detached structured clone of the live state (plain JSON by the unit contract). A key stopped by a failed transition keeps its row at the seq it stopped at: the accepted prefix is exact up to there, so the zero-I/O read serves it; a read open that seeds from it and meets the same failure drops the seeded cell and refolds the key from `init`. Then the session\'s record is replaced on the domain\'s write chain. NOT fail-soft — callers on the fail-soft paths contain it.',
         parameters: [{ name: 'session', description: 'the live session to checkpoint.' }],
@@ -4806,6 +4870,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'The zero-I/O read: runs each unit\'s `view` on the decoded state; runs no transition and opens no log. The states come from `sessionData`\'s persisted cache for the header\'s lifecycle (`sessionData.getStatesFromCache`), for every selected registered unit with a usable stored state. `values` holds the client-visible units; `meta` covers every registered unit whose row decoded, Host-only units included, each at its row\'s own seq with `error: false` (a row holds no stop), so a selection without a client-visible unit returns empty `values` beside its `meta`. Values are as stale as their rows, never wrong, and never from an unrelated log; `asOfSeq` is the stored record\'s own position, which the header cannot relate to the log a caller later opens.',
         parameters: [{ name: 'header', description: 'the Session\'s header, the only identity witness.' }, { name: 'keys', description: 'optional key selection; only these units are read.' }, { name: 'options', description: '`acceptLowerFormatVersion: true` also accepts a record written under a lower Session format version than the header\'s; omitted, the record must carry the header\'s.' }],
         returns: 'the viewed block, or `undefined` when `sessionData` serves no stored state for the selection.',
+      },
+      {
+        signature: 'restoreFloor(checkpoint: ProjectionCheckpoint): SessionLogOffset | undefined',
+        description: 'Return the earliest log offset from which active units can resume a restore: the minimum row seq among units whose checkpoint row matches its state version, or 0 when any active unit needs a full fold.',
+        parameters: [{ name: 'checkpoint', description: 'checkpoint rows to inspect.' }],
+        returns: 'the resume offset, or `undefined` when no active unit is selected.',
+      },
+      {
+        signature: 'viewCheckpoint( checkpoint: ProjectionCheckpoint, keys?: ProjectionKeySelection, ): Partial<SessionProjectionMap>',
+        description: 'View a checkpoint\'s client-visible state without opening the log: decode each selected active unit\'s row through its schema and `view`, skipping rows whose version or validation fails, and reuse parsed rows across calls.',
+        parameters: [{ name: 'checkpoint', description: 'persisted checkpoint rows to view.' }, { name: 'keys', description: 'optional key selection; only these units are viewed.' }],
+        returns: 'the decoded client-visible values for usable rows.',
+      },
+      {
+        signature: 'restore( checkpoint: ProjectionCheckpoint, events: readonly SessionEvent[], baseSeq: SessionLogOffset, header: SessionHeader, inheritedEventCount: SessionLogOffset, ): { snapshot: ProjectionSnapshot; checkpoint: ProjectionCheckpoint }',
+        description: 'Restore a projection snapshot and refreshed checkpoint from persisted rows and a log suffix: seed each active unit from its usable row or `init`, fold events from `baseSeq` through the log end, and write refreshed rows. Throws when a unit has no usable row at a nonzero base or the event suffix has gaps.',
+        parameters: [{ name: 'checkpoint', description: 'persisted entries to seed from.' }, { name: 'events', description: 'log events starting at `baseSeq`.' }, { name: 'baseSeq', description: 'log offset of `events[0]`.' }, { name: 'header', description: 'Session header used by `init` for units without a usable row.' }, { name: 'inheritedEventCount', description: 'inherited event cut passed to `init`.' }],
+        returns: 'the resulting snapshot and refreshed checkpoint.',
       },
     ],
   },
@@ -7010,7 +7092,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     mode: 'waterfall',
     signature: '\'agent/pre-step\'(this: Scoped<Agent>, payload: { agent: Agent; messages: UserMessage[]; turn: number; step: number; signal: AbortSignal; modelSelection: Readonly<ModelSelection> }, next: () => Promise<PreStepDecision>): Promise<PreStepDecision>',
     summary: 'Reject a proposed step or replace the messages that enter it.',
-    description: 'Reject a proposed step or replace the messages that enter it. Calling `next()` preserves the current messages.',
+    description: 'Reject a proposed step or replace the messages that enter it. Calling `next()` preserves the current messages. The waterfall decides the step\'s messages before the assembly renders the request, so a listener that registers tools or prompt contributions adds them to that same step\'s request. The loop appends the projected runtime-context message after the waterfall returns.',
     parameters: [{ name: 'payload', description: '.modelSelection - captured step selection, retained across retries; omitted effort uses adapter defaults. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only that agent.' }],
   },
   {
@@ -7556,6 +7638,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Restore a reminder\'s Session through its embedding\'s owning controller.',
     description: 'Restore a reminder\'s Session through its embedding\'s owning controller. Call next() to use the Web Session controller.',
     parameters: [{ name: 'sessionId', description: 'Original Session receiving the reminder.' }],
+  },
+  {
+    name: 'session-controller/cancel-requested',
+    mode: 'parallel',
+    signature: '\'session-controller/cancel-requested\'(sessionId: SessionCancelRequest[\'sessionId\']): Promise<void>',
+    summary: 'An explicit human stop after native cancellation, including an already-idle Agent.',
+    description: 'An explicit human stop after native cancellation, including an already-idle Agent.',
+    parameters: [{ name: 'sessionId', description: 'Ordinary Session addressed by the stop command.' }],
   },
   {
     name: 'session-persistence/flush',
@@ -11810,6 +11900,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ProjectionChangeListener = (session: Session, key: Extract<keyof SessionProjectionMap, string>, value: unknown, seq: SessionSeq) => void;',
   },
   {
+    name: 'ProjectionCheckpoint',
+    declaration: 'export type ProjectionCheckpoint = Record<string, ProjectionCheckpointRow>;',
+  },
+  {
+    name: 'ProjectionCheckpointRow',
+    declaration: 'export interface ProjectionCheckpointRow {\n    ver: number;\n    seq: SessionSeqCursor;\n    val: unknown;\n}',
+  },
+  {
     name: 'ProjectionDefinition',
     declaration: 'export interface ProjectionDefinition<K extends string, S> {\n    key: K;\n    stateSchema: ZodType<S>;\n    init(header: SessionHeader, inheritedEventCount: SessionLogOffset): NoInfer<S>;\n    apply(state: NoInfer<S>, event: SessionEvent): NoInfer<S>;\n    wire?: K extends keyof SessionProjectionMap ? {\n        viewSchema: ZodType<SessionProjectionViewValue<SessionProjectionMap[K]>>;\n        view(state: NoInfer<S>): SessionProjectionViewValue<SessionProjectionMap[K]>;\n        summary?: boolean;\n    } : never;\n    stateVersion: number;\n}',
   },
@@ -11923,7 +12021,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'PtcRunFailure',
-    declaration: 'export interface PtcRunFailure {\n    kind: \'exception\' | \'timeout\' | \'abort\' | \'worker-exit\' | \'invalid-output\' | \'output-limit\' | \'protocol\' | \'sandbox-unavailable\';\n    message: string;\n}',
+    declaration: 'export interface PtcRunFailure {\n    kind: \'exception\' | \'timeout\' | \'abort\' | \'worker-exit\' | \'invalid-output\' | \'output-limit\' | \'protocol\' | \'sandbox-unavailable\';\n    message: string;\n    diagnostic?: string;\n}',
   },
   {
     name: 'PtcRunRequest',
@@ -12727,7 +12825,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionFollowRequest',
-    declaration: 'export interface SessionFollowRequest extends Pick<SessionPageRequest, \'maxMessages\' | \'turnWindow\'> {\n    readonly address: SessionAddress;\n    readonly activate?: boolean;\n    readonly assistantStream?: true;\n}',
+    declaration: 'export interface SessionFollowRequest extends Pick<SessionPageRequest, \'maxMessages\' | \'maxEvents\' | \'turnWindow\'> {\n    readonly address: SessionAddress;\n    readonly activate?: boolean;\n    readonly assistantStream?: true;\n}',
   },
   {
     name: 'SessionForkMeta',
@@ -12879,7 +12977,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SessionPageRequest',
-    declaration: 'export interface SessionPageRequest {\n    readonly address: SessionAddress;\n    readonly throughSeq?: number;\n    readonly beforeSeq?: number;\n    readonly maxMessages?: number;\n    readonly turnWindow?: {\n        readonly minMessages: number;\n        readonly minTurns: number;\n    };\n}',
+    declaration: 'export interface SessionPageRequest {\n    readonly address: SessionAddress;\n    readonly throughSeq?: number;\n    readonly beforeSeq?: number;\n    readonly maxMessages?: number;\n    readonly maxEvents?: number;\n    readonly turnWindow?: {\n        readonly minMessages: number;\n        readonly minTurns: number;\n    };\n}',
   },
   {
     name: 'SessionPendingInput',
@@ -13543,7 +13641,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillListRequest',
-    declaration: 'export interface SkillListRequest {\n    readonly sessionId: SessionId;\n}',
+    declaration: 'export interface SkillListRequest {\n    readonly sessionId: SessionId;\n    readonly includeHidden?: boolean;\n}',
   },
   {
     name: 'SkillListValue',
@@ -14347,7 +14445,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ToolRestriction',
-    declaration: 'export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n}',
+    declaration: 'export interface ToolRestriction {\n    readonly allow?: readonly string[];\n    readonly deny?: readonly string[];\n    readonly includeScoped?: boolean;\n}',
   },
   {
     name: 'ToolResult',
@@ -14652,6 +14750,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'VoiceSelection',
     declaration: 'export interface VoiceSelection {\n    readonly voice: string;\n}',
+  },
+  {
+    name: 'WakeOnChangeOutcome',
+    declaration: 'export type WakeOnChangeOutcome = \'woken\' | \'deferred\' | \'unchanged\' | \'busy\' | \'not-found\' | \'skipped\';',
+  },
+  {
+    name: 'WakeOnChangeRequest',
+    declaration: 'export interface WakeOnChangeRequest {\n    readonly sessionId: SessionId;\n    readonly fingerprint: string;\n    readonly key?: string;\n    readonly buildMessage: (agent: Agent) => UserMessage | undefined;\n    readonly deferWhileRunning?: boolean;\n}',
   },
   {
     name: 'Watch',

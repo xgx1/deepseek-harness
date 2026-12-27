@@ -54,6 +54,7 @@ function sanitizeUrl(url: string): string {
       case 'vbscript:':
       case 'data:':
       case 'blob:':
+      case 'file:':
         return ''
       default:
         return url
@@ -695,7 +696,9 @@ function MarkdownAnchor({ href, authoredUrl, glyph, textInteractionSource, child
       ref={anchorRef}
       href={href}
       draggable={preventLinkDrag ? false : undefined}
-      {...external ? getTriggerProps?.({ kind: 'url', url: href }) : {}}
+      // Hosts that register a `url` context menu own every anchor, not only HTTP(S):
+      // a bare relative href otherwise falls back to the browser's native link menu.
+      {...getTriggerProps?.({ kind: 'url', url: href })}
       {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       onPointerDown={onPointerDown}
       onDragStart={(event) => {

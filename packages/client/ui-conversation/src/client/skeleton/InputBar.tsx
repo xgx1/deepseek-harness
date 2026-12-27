@@ -67,7 +67,7 @@ export const InputBar = memo(function InputBar({
   useEffect(() => { setActivity(false) }, [sessionId])
   const promptError = useSession(s => s.promptError) ?? null
   const running = useSession(s => s.running) ?? false
-  const retryableFailure = useProjection('conversationContinuation') ?? undefined
+  const continuation = useProjection('conversationContinuation') ?? undefined
   const pendingHumanInput = useProjection('inbox', inbox =>
     inbox?.['next-step'].some(message =>
       typeof message === 'object' && message !== null && 'source' in message
@@ -358,15 +358,15 @@ export const InputBar = memo(function InputBar({
   // While running, show Stop for empty or blocked drafts. Name the delivery mode only when the enabled
   // click would send a plain message, since uploads and command adjudication may prevent delivery.
   const primaryStops = running && steeringAvailable && !sending && (empty || blocked !== undefined)
-  const primaryRetries = !running && subagent === null && empty && retryableFailure !== undefined
+  const primaryContinues = !running && subagent === null && empty && continuation !== undefined
     && !pendingHumanInput && historyOpen && !submissionPending && !disabled && input.queue.length === 0
     && input.phase === 'plain' && retry !== undefined
   const primaryResumesQueue = !running && steeringAvailable && empty && !disabled && !machineBusy
     && input.phase === 'plain' && input.queue.length > 0 && resumeQueue !== undefined && !resumeQueueDenied
-  const primaryContinues = primaryRetries || primaryResumesQueue
   // Disabled native buttons may omit mouseleave; their tooltip must close from state.
   const primaryDisabled = primaryStops ? stopAction === undefined
-    : (!primaryContinues && empty) || disabled || machineBusy || uploadsPending || (primaryResumesQueue && resumingQueue)
+    : (!primaryContinues && !primaryResumesQueue && empty) || disabled || machineBusy
+      || uploadsPending || (primaryResumesQueue && resumingQueue)
   const interruptible = running && steeringAvailable && sending
   const primarySubmitMode = resolveSubmitMode(busyEnter, running, 'enter', steeringAvailable)
   const plainMessageDraft = !empty && input?.phase === 'plain' && !draft.trimStart().startsWith('/')
@@ -374,7 +374,7 @@ export const InputBar = memo(function InputBar({
     ? t('input.stop')
     : sending
       ? t('input.sending')
-      : primaryRetries
+      : primaryContinues
         ? t('input.continue')
         : running && steeringAvailable && !disabled && !uploadsPending && plainMessageDraft
           ? t(primarySubmitMode === 'steer' ? 'input.send.steer' : 'input.send.queue')
@@ -398,8 +398,8 @@ export const InputBar = memo(function InputBar({
       })
       return
     }
-    if (primaryRetries) {
-      retry(retryableFailure)
+    if (primaryContinues) {
+      retry(continuation)
       return
     }
     if (keyboard === undefined) return // absent machine: the button is disabled

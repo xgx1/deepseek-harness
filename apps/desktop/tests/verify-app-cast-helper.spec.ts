@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path'
 import { execa } from 'execa'
 import { expect, it, onTestFinished } from 'vitest'
 import { verifyAppCastHelper } from '../scripts/verify-app-cast-helper.ts'
-import { pnpmCommand } from '../../../scripts/release/process.ts'
+import { nubCommand } from '../../../scripts/release/process.ts'
 
 type Arch = 'arm64' | 'x64'
 
@@ -102,7 +102,7 @@ it('packs the built Windows helper inside @deepseek-ai/dsh-cua-windows and exclu
   writeFileSync(userconfig, '')
   const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) =>
     !/^(npm|pnpm|corepack)_/iu.test(key) && key !== 'NODE_OPTIONS' && key !== 'NODE_PATH'))
-  const [pnpm, ...prefix] = pnpmCommand()
+  const [pnpm, ...prefix] = nubCommand()
   await execa(pnpm, [...prefix, `--config.userconfig=${userconfig}`, 'pack', '--out', 'package.tgz'],
     { cwd: source, env: { ...environment, CI: 'true' }, extendEnv: false, timeout: 60_000 })
   await execa(pnpm, [...prefix, `--config.userconfig=${userconfig}`, 'pack', '--out', 'package.tgz'],

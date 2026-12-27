@@ -23,9 +23,9 @@
       "types": "./lib/types/startup.d.ts",
       "default": "./lib/startup.js"
     },
-    "./cua.patch.yml": "./cua.patch.yml",
-    "./cordis.patch.yml": "./cordis.patch.yml",
-    "./presets/*.patch.yml": "./presets/*.patch.yml",
+    "./cua.patch.toml": "./cua.patch.toml",
+    "./cordis.patch.toml": "./cordis.patch.toml",
+    "./presets/*.patch.toml": "./presets/*.patch.toml",
     "./src/*": "./src/*",
     "./package.json": "./package.json",
     "./startup/locale/*.json": "./locale/startup/*.json",
@@ -36,13 +36,13 @@
     "locale/startup/*.json",
     "lib/index.js",
     "lib/startup.js",
-    "cordis.patch.yml",
-    "cua.patch.yml",
-    "presets/standard.patch.yml",
-    "presets/chat.patch.yml",
-    "presets/ptc.patch.yml",
-    "presets/minimal.patch.yml",
-    "presets/cordis.patch.yml",
+    "cordis.patch.toml",
+    "cua.patch.toml",
+    "presets/standard.patch.toml",
+    "presets/chat.patch.toml",
+    "presets/ptc.patch.toml",
+    "presets/minimal.patch.toml",
+    "presets/cordis.patch.toml",
     "lib/public-url-*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
@@ -53,13 +53,13 @@
   "dsh": {
     "bundle": {
       "patch": [
-        "./cordis.patch.yml",
-        "./cua.patch.yml",
-        "./presets/standard.patch.yml",
-        "./presets/chat.patch.yml",
-        "./presets/ptc.patch.yml",
-        "./presets/minimal.patch.yml",
-        "./presets/cordis.patch.yml"
+        "./cordis.patch.toml",
+        "./cua.patch.toml",
+        "./presets/standard.patch.toml",
+        "./presets/chat.patch.toml",
+        "./presets/ptc.patch.toml",
+        "./presets/minimal.patch.toml",
+        "./presets/cordis.patch.toml"
       ]
     }
   },

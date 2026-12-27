@@ -33,7 +33,7 @@ CLI 应用插件的 Host 行注入 `cliAccounts` 并调用一次 `register`；�
 
 ### 最小配置
 
-[基础组合包（base bundle）](../../bundle/base/cordis.patch.yml)在基于它的每个 profile 中加载这个 Service，与它注入的 `subprocess` 和 `systemPrompt` 服务在一起：
+[基础组合包（base bundle）](../../bundle/base/cordis.patch.toml)在基于它的每个 profile 中加载这个 Service，与它注入的 `subprocess` 和 `systemPrompt` 服务在一起：
 
 ```yaml
 - id: cli-account

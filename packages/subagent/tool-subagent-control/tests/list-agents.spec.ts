@@ -30,9 +30,14 @@ interface GatedEntry {
 /** Adapter whose entries can hold a model call open until the test releases it. */
 class GatedAdapter extends LlmAdapter {
   readonly requests: GenerateOptions[] = []
+  private script: GatedEntry[]
 
-  constructor(private script: GatedEntry[]) {
+
+
+  constructor(script: GatedEntry[]) {
     super()
+    this.script = script
+
   }
 
   async * stream(options: GenerateOptions): AsyncIterable<StreamChunk> {
@@ -179,7 +184,7 @@ describe('list_agents', () => {
     }
     expect(Object.keys(parameters.properties ?? {})).toEqual([])
     expect(parameters.required ?? []).toEqual([])
-    expect(schemas[0]?.description).toContain('You can message any other agent in the subagent tree')
+    expect(schemas[0]?.description).toContain('你可以给树中任何其他 agent 发消息')
     expect(ctx.tools.get('list_agents')?.isConcurrencySafe?.({})).toBe(true)
     expect(ctx.tools.get('list_agents')?.host).toBe('independent')
   })
@@ -290,8 +295,8 @@ describe('list_agents', () => {
     const schema = ctx.tools.getAll().find(candidate => candidate.name === 'list_agents')
     // Completion reaches the parent through its notice; listing is discovery,
     // so its inactive status must not send the model looking for a result.
-    expect(schema?.description).toContain('While you remain active, you will be notified when a direct child finishes')
-    expect(schema?.description).toContain('inactive means no turn is executing')
+    expect(schema?.description).toContain('直接子 agent 完成时会通知你')
+    expect(schema?.description).toContain('inactive 表示没有正在执行的轮次')
     // The enum is the closed vocabulary the model renders, so pin it rather than
     // scanning prose that legitimately reads "not to poll for completion".
     expect(ctx.tools.get('list_agents')?.output.schema.properties?.agents?.items?.properties?.status?.enum)

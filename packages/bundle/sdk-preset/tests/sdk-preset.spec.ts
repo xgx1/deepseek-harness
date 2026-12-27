@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryToml } from '@deepseek-ai/cordis-plugin-include'
 
 interface Row { id?: string; name?: string; disabled?: unknown; config?: unknown; insert?: Row[] }
 
@@ -16,7 +16,7 @@ const manifest = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
 const [ownPatch, ...presetPatches] = manifest.dsh?.bundle?.patch ?? []
 
 function read(file: string): Row[] {
-  return parseEntryYaml(readFileSync(resolve(root, file), 'utf8')) as Row[]
+  return parseEntryToml(readFileSync(resolve(root, file), 'utf8')) as Row[]
 }
 
 /** Package names of every plugin a row list names, nested child lists included. */
@@ -33,7 +33,7 @@ function packages(rows: readonly Row[], into = new Set<string>()): Set<string> {
 
 describe('dsh-sdk-preset bundle', () => {
   it('names the profile, restores live reload, selects the standard preset, and otherwise switches host rows off', () => {
-    expect(ownPatch).toBe('./cordis.patch.yml')
+    expect(ownPatch).toBe('./cordis.patch.toml')
     const patches = read(ownPatch!)
     expect(patches.find(patch => patch.id === 'sdk-app-startup')).toEqual({ id: 'sdk-app-startup', config: { profile: 'sdk-preset' } })
     // The condition dsh-base gives the row, which dsh-sdk-app replaces with `true`.

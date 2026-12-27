@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import Loader, { interpolate, type EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
-import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryToml } from '@deepseek-ai/cordis-plugin-include'
 import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import { auditStartupEntries } from '@deepseek-ai/dsh-app-boot'
 import AppCast from '@deepseek-ai/dsh-app-cast'
@@ -43,7 +43,7 @@ it('boots the Web Computer Use rows after an explicit skip and enables the next 
     'ui-cua': Cua, 'cua-runtime': ComputerUseGroup, 'cua-provider-registry': ComputerUseRegistry,
     'cua-macos': Mac, 'frame-forwarding': FrameForwarding, 'app-cast': AppCast, 'cua-animations': Animations,
   })
-  const patch = parseEntryYaml(await readFile(new URL('../cua.patch.yml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
+  const patch = parseEntryToml(await readFile(new URL('../cua.patch.toml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
   const select = (entry: EntryOptions): EntryOptions => ({
     ...entry, name: `cordis:${entry.id}`, disabled: Boolean(interpolate({ process: { platform: 'darwin' } }, entry.disabled)),
     ...entry.group ? { config: (entry.config as EntryOptions[]).map(select) } : {},
@@ -65,7 +65,7 @@ it('boots the Web Computer Use rows after an explicit skip and enables the next 
 })
 
 it.each(['darwin', 'win32', 'linux'])('loads the exported patch directly on %s and selects its native provider', async (platform) => {
-  const patch = parseEntryYaml(await readFile(new URL('../cua.patch.yml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
+  const patch = parseEntryToml(await readFile(new URL('../cua.patch.toml', import.meta.url), 'utf8')) as { insert: EntryOptions[] }[]
   const rows = patch[0]!.insert.find(entry => entry.id === 'cua-runtime')!.config as EntryOptions[]
   for (const id of ['cua-macos', 'cua-windows']) {
     const row = rows.find(entry => entry.id === id)

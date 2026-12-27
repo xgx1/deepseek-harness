@@ -4,6 +4,7 @@ import { describe, expect, expectTypeOf, it, onTestFinished, vi } from 'vitest'
 import { Context, Service, symbols } from '@deepseek-ai/cordis'
 import { buildSessionHeader } from '@deepseek-ai/dsh-session'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { MessageId } from '@deepseek-ai/dsh-llm'
 import type { SessionData } from '@deepseek-ai/dsh-session-data'
 import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
@@ -535,5 +536,103 @@ describe('AgentRegistry factory seam', () => {
     await ctx.agents.createFromData(await serviceData(ctx, 'data-s'))
     const raw = (traced as unknown as { [symbols.original]?: TracedFactory })[symbols.original]
     expect(states.get(raw!)).toEqual(['create-s', 'resume-s', 'data-s'])
+  })
+
+  it('wakeOnChange wakes idle agents on fingerprint changes, deduplicates repeats, and coalesces while running', async () => {
+    const ctx = new Context()
+    await ctx.plugin(MemorySessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
+    await ctx.plugin(AgentRegistry)
+    const followups: string[] = []
+    const agent = await stubAgent(ctx, 'owner-1', {
+      status: 'idle',
+      followup(message) {
+        const first = message.content[0]
+        followups.push(first?.type === 'text' ? first.text : '')
+      },
+    })
+    await registerTestAgent(ctx, agent)
+    const msg = (label: string) => ({
+      id: brandString<MessageId>('m-' + label),
+      role: 'user' as const,
+      content: [{ type: 'text' as const, text: label }],
+      source: { kind: 'user' as const },
+    })
+
+    expect(ctx.agents.wakeOnChange({
+      sessionId: brandString<SessionId>('missing'),
+      fingerprint: 'fp1',
+      buildMessage: () => msg('x'),
+    })).toBe('not-found')
+
+    // Immediate wakeup when idle and fingerprint changed.
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp1',
+      key: 'tm',
+      buildMessage: () => msg('wake-1'),
+    })).toBe('woken')
+    expect(followups).toEqual(['wake-1'])
+
+    // Identical fingerprint does not re-wake.
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp1',
+      key: 'tm',
+      buildMessage: () => msg('dup'),
+    })).toBe('unchanged')
+    expect(followups).toEqual(['wake-1'])
+
+    // Running agent: deferWhileRunning=false returns busy; default coalesces until idle.
+    ;(agent as { status: AgentStatus }).status = 'running'
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp2',
+      key: 'tm',
+      deferWhileRunning: false,
+      buildMessage: () => msg('busy'),
+    })).toBe('busy')
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp2',
+      key: 'tm',
+      buildMessage: () => msg('stale-2'),
+    })).toBe('deferred')
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp3',
+      key: 'tm',
+      buildMessage: () => msg('latest-3'),
+    })).toBe('deferred')
+    expect(followups).toEqual(['wake-1'])
+
+    // Transitioning to idle flushes only the latest coalesced wakeup.
+    ;(agent as { status: AgentStatus }).status = 'idle'
+    agentEvents(ctx, agent).emit('agent/status', { status: 'idle' })
+    expect(followups).toEqual(['wake-1', 'latest-3'])
+
+    // Returning undefined skips waking while recording the fingerprint.
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp4',
+      key: 'tm',
+      buildMessage: () => undefined,
+    })).toBe('skipped')
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp4',
+      key: 'tm',
+      buildMessage: () => msg('should-dedup'),
+    })).toBe('unchanged')
+
+    // Clearing fingerprint allows waking again with the same fingerprint.
+    ctx.agents.clearWakeupFingerprint(agent.id, 'tm')
+    expect(ctx.agents.wakeOnChange({
+      sessionId: agent.id,
+      fingerprint: 'fp4',
+      key: 'tm',
+      buildMessage: () => msg('after-clear'),
+    })).toBe('woken')
+    expect(followups).toEqual(['wake-1', 'latest-3', 'after-clear'])
   })
 })

@@ -281,15 +281,16 @@ export function applyGrepTool(ctx: Context, caps: GrepToolCaps): void {
     name: 'grep',
     guidance: {
       order: 'TOOL_GREP',
-      text: 'Use the grep tool — not shell grep or rg — to search file contents. Use read on a matched file when you need surrounding context.',
-      retirement: 'The grep tool is no longer available. Its guidance no longer applies.',
+      text: '用 grep 工具（而不是 shell grep 或 rg）搜索文件内容。'
+        + '需要看匹配处的上下文时，对匹配到的文件用 read。',
+      retirement: 'grep 工具已不再可用，它的指引不再适用。',
     },
     description: 'Search file contents with a ripgrep regular expression. Returns matching lines with line numbers, grouped by file. '
       + `Returns up to ${caps.maxMatches} matches; a larger result reports where the complete match list was saved.`,
     parameters: {
-      pattern: { type: 'string', required: true, description: 'Regular expression to search for (ripgrep syntax).' },
-      path: { type: 'string', description: 'File or directory to search. Defaults to the session workspace; a relative path resolves against it.' },
-      include: { type: 'string', description: 'One glob filter for which files to search (e.g. "*.ts", "*.{js,jsx}"). Not a list; negation is not supported.' },
+      pattern: { type: 'string', required: true, description: '要搜索的正则表达式（ripgrep 语法）。' },
+      path: { type: 'string', description: '要搜索的文件或目录。默认是会话工作区；相对路径基于它解析。' },
+      include: { type: 'string', description: '一个 glob 过滤器，限定搜索哪些文件（例如 "*.ts"、"*.{js,jsx}"）。不是列表；不支持取反。' },
     },
     timeoutMs: caps.timeoutMs,
     host: 'bound',

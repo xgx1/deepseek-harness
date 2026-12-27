@@ -50,7 +50,7 @@ describe('Session working directories', () => {
     const messages = f.harness.claim(f.agent, 'next-step', 1)
     expect(messages).toEqual([expect.objectContaining({
       role: 'user',
-      content: [{ type: 'text', text: `The working directory changed from ${JSON.stringify(f.root)} to ${JSON.stringify(child)}.` }],
+      content: [{ type: 'text', text: `工作目录已从 ${JSON.stringify(f.root)} 改为 ${JSON.stringify(child)}。` }],
     })])
   })
 
@@ -256,7 +256,7 @@ describe('Session working directories', () => {
     await rm(child, { recursive: true })
     await expect(f.ctx.workingDirectory.ensure(f.agent)).resolves.toBe(f.root)
     expect(f.harness.claim(f.agent, 'next-step', 1)).toEqual([expect.objectContaining({
-      content: [{ type: 'text', text: `The working directory ${JSON.stringify(child)} is unavailable. The working directory is now ${JSON.stringify(f.root)}.` }],
+      content: [{ type: 'text', text: `工作目录 ${JSON.stringify(child)} 已不可用。当前工作目录为 ${JSON.stringify(f.root)}。` }],
     })])
   })
 
@@ -430,7 +430,7 @@ describe('Session working directories', () => {
     await expect(f.ctx.workingDirectory.ensure(agent)).resolves.toBe(f.root)
     expect(agent.session.header.cwd).toBeUndefined()
     expect(f.harness.claim(agent, 'next-step', 1)).toEqual([expect.objectContaining({
-      content: [{ type: 'text', text: `The working directory ${JSON.stringify(temporary)} is unavailable. The working directory is now ${JSON.stringify(f.root)}.` }],
+      content: [{ type: 'text', text: `工作目录 ${JSON.stringify(temporary)} 已不可用。当前工作目录为 ${JSON.stringify(f.root)}。` }],
     })])
   })
 

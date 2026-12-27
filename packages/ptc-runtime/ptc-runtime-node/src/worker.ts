@@ -23,6 +23,23 @@ import { readProgramResult, PROGRAM_PROTOCOL_VERSION, type ProgramBootData, type
 
 const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
 
+/**
+ * Compact libuv/Node failure fingerprint (`code`, `errno`, `syscall`) for logs and
+ * tool diagnostics. A worker that never boots produces no child output, so these
+ * three fields — not the human message — are what identify why a spawn failed
+ * (e.g. `code=UNKNOWN errno=-4094 syscall=write`).
+ * @param error - Whatever a pipe, guard or spawn rejected with.
+ * @returns One `key=value` chain, or the plain message when no system fields exist.
+ */
+function errorFingerprint(error: unknown): string {
+  const record = typeof error === 'object' && error !== null ? error as { code?: unknown; errno?: unknown; syscall?: unknown; message?: unknown } : {}
+  const parts: string[] = []
+  if (typeof record.code === 'string') parts.push(`code=${record.code}`)
+  if (typeof record.errno === 'number' || typeof record.errno === 'string') parts.push(`errno=${String(record.errno)}`)
+  if (typeof record.syscall === 'string') parts.push(`syscall=${record.syscall}`)
+  return parts.length === 0 ? `message=${String(record.message ?? error)}` : parts.join(' ')
+}
+
 interface Evaluation {
   settled: boolean
   controller: AbortController
@@ -97,7 +114,7 @@ export class ProgramWorker {
     this.running = true
     const sandbox: PtcRunSandbox = { mode: this.policy.mode, denied: false }
     try {
-      const result = await this.evaluate(spec, bindings)
+      const result = await this.settleWithin(spec, this.evaluate(spec, bindings))
       if (this.confined !== undefined) {
         sandbox.enforcement = this.confined.enforcement
         sandbox.denied ||= result.error?.kind !== 'sandbox-unavailable' && this.confined.denialSignatures.some(signature =>
@@ -105,6 +122,27 @@ export class ProgramWorker {
       }
       return { ...result, sandbox }
     } finally { this.running = false }
+  }
+
+  /**
+   * Collect one evaluation and, when its cleanup never settles, release the
+   * environment instead of retaining the owner and the tool call forever.
+   * @param spec - Resolved program inputs whose deadline the budget extends.
+   * @param pending - Evaluation that already enforces its own execution deadline.
+   * @returns The settled result or the unsettled-cleanup failure.
+   */
+  private async settleWithin(spec: PtcRunSpec, pending: Promise<PtcRunResult>): Promise<PtcRunResult> {
+    const budget = (spec.timeoutMs ?? this.config.maxTimeoutMs) + this.config.settleAllowanceMs
+    const unsettled = Promise.withResolvers<'unsettled'>()
+    const timer = setTimeout(() => { unsettled.resolve('unsettled') }, budget)
+    try {
+      const settled = await Promise.race([pending, unsettled.promise])
+      if (settled !== 'unsettled') return settled
+    } finally { clearTimeout(timer) }
+    const message = `execution did not settle within ${budget}ms; the environment was released`
+    this.ctx.logger.warn(`ptc-runtime-node: ${message}`)
+    void this.terminate().catch((error: unknown) => { this.ctx.logger.warn(messageOf(error)) })
+    return new OutputLedger(this.config.maxOutputBytes).failure([], { kind: 'worker-exit', message: this.message(message) })
   }
 
   private message(message: string): string {
@@ -118,7 +156,7 @@ export class ProgramWorker {
         ? { kind: 'abort', message: this.message('execution canceled') }
         : { kind: 'worker-exit', message: this.message(this.exitMessage(this.exitOutcome)) }
       try { await this.terminate() } catch (error: unknown) {
-        return ledger.failure([], { kind: 'worker-exit', message: `managed process cleanup failed: ${messageOf(error)}` })
+        return ledger.failure([], { kind: 'worker-exit', message: `managed process cleanup failed: ${messageOf(error)}`, diagnostic: this.reportFailure('cleanup', error, spec.cwd) })
       }
       return ledger.failure([], failure)
     }
@@ -181,14 +219,14 @@ export class ProgramWorker {
             error = { ...error, message: `${error.message}; retained variables were ${preserved ? 'preserved' : 'cleared'}` }
           }
           const completed = error ? ledger.failure(output, error) : ledger.success(output, value)
-          return drained ? completed : ledger.failure(output, { kind: 'worker-exit', message: 'managed process exited but its output did not drain cleanly' })
+          return drained ? completed : ledger.failure(output, { kind: 'worker-exit', message: 'managed process did not exit and drain cleanly' })
         }
         void cleanup().then((completed) => {
           this.active = undefined
           result.resolve(completed)
         }, (failure: unknown) => {
           this.active = undefined
-          result.resolve(ledger.failure(output, { kind: 'worker-exit', message: `managed process cleanup failed: ${messageOf(failure)}` }))
+          result.resolve(ledger.failure(output, { kind: 'worker-exit', message: `managed process cleanup failed: ${messageOf(failure)}`, diagnostic: this.reportFailure('cleanup', failure, spec.cwd) }))
         })
       },
     }
@@ -206,7 +244,7 @@ export class ProgramWorker {
       if (this.ready) this.dispatch(evaluation)
       else {
         this.starting = this.start(spec.cwd)
-        void this.starting.catch((error: unknown) => { this.fail(error instanceof SandboxUnavailableError || (this.confined !== undefined && isRunnerSpawnFailure(error, this.confined.argv[0], spec.cwd)) ? 'sandbox-unavailable' : 'worker-exit', messageOf(error)) })
+        void this.starting.catch((error: unknown) => { this.fail(error instanceof SandboxUnavailableError || (this.confined !== undefined && isRunnerSpawnFailure(error, this.confined.argv[0], spec.cwd)) ? 'sandbox-unavailable' : 'worker-exit', messageOf(error), () => this.reportFailure('launch', error, spec.cwd)) })
       }
     }
     return await result.promise
@@ -249,24 +287,51 @@ export class ProgramWorker {
     this.controller.abort()
     this.channel?.$close()
     this.termination = (async () => {
-      await this.starting?.catch((_error: unknown) => {
-        // Evaluation reports startup failure; cleanup still owns any process already created.
-      })
+      const starting = this.starting
+      if (starting !== undefined) {
+        // A start that never settles must not retain termination: the caller already owns a deadline.
+        await Promise.race([starting.catch((_error: unknown) => {}), new Promise<void>((resolve) => {
+          setTimeout(resolve, this.config.graceMs).unref()
+        })])
+      }
       const handle = this.handle
       return handle === undefined || await terminateProcess(handle, this.config.graceMs)
     })().then((drained) => {
       this.unregister?.()
       this.cleanupPending = false
-      if (!drained) this.ctx.logger.warn('Node process exited but its output did not drain cleanly')
+      if (!drained) this.ctx.logger.warn('Node process did not exit and drain cleanly')
       return drained
     }, (error: unknown) => { this.termination = undefined; throw error })
     notify?.()
     return this.termination
   }
 
-  private fail(kind: PtcRunFailure['kind'], message: string): void {
-    if (this.active) this.active.finish({ kind, message: this.message(message) }, undefined, true)
-    else {
+  /**
+   * Record one failed worker start on the host log and return the diagnostic the
+   * tool result appends. Without it a broken spawn path reaches the model as a
+   * bare `worker-exit: <message>` and the operator gets nothing to act on.
+   * @param stage - Which step of the launch died (`launch`, `stdout`, `stderr`, `exit`, `cleanup`).
+   * @param error - The rejected value, when a real error object is available.
+   * @param cwd - Program working directory, the only context a spawn failure has.
+   * @returns Text appended to the tool-visible failure message.
+   */
+  private reportFailure(stage: string, error: unknown, cwd: string): string {
+    const fingerprint = errorFingerprint(error)
+    this.ctx.logger.warn(`ptc-runtime-node: worker ${stage} failed: ${fingerprint} (cwd=${cwd})`)
+    return `worker ${stage} failed: ${fingerprint} (cwd=${cwd}); the dsh host log (journalctl --user -u dsh-web) carries the same fingerprint`
+  }
+
+  /**
+   * Settle the active evaluation, or log and clean up when none is running.
+   * @param diagnostic - Deferred fingerprint factory: materialized only when the
+   *   failure actually reaches the model, so a settled or absent evaluation
+   *   produces no host log line and no wasted work.
+   */
+  private fail(kind: PtcRunFailure['kind'], message: string, diagnostic?: () => string): void {
+    if (this.active !== undefined && !this.active.settled) {
+      const finish = diagnostic === undefined ? {} : { diagnostic: diagnostic() }
+      this.active.finish({ kind, message: this.message(message), ...finish }, undefined, true)
+    } else if (this.active === undefined) {
       if (!this.closed) this.ctx.logger.warn(message)
       void this.dispose().catch((error: unknown) => { this.ctx.logger.warn(messageOf(error)) })
     }
@@ -311,7 +376,8 @@ export class ProgramWorker {
     const argv = [executable, ...packaged ? [] : [heapFlag],
       ...bootstrapArgs(this.ctx.fs, this.config.launch, this.config.maxMessageBytes)]
     const policy = this.policy
-    this.confined = policy.mode === 'danger-full-access' ? undefined : await this.ctx.sandbox.confine(argv, { ...policy, mode: policy.mode }, this.controller.signal)
+    const sandbox = this.ctx.get('sandbox')
+    this.confined = policy.mode === 'danger-full-access' || sandbox === undefined ? undefined : await sandbox.confine(argv, { ...policy, mode: policy.mode }, this.controller.signal)
     // oxlint-disable-next-line typescript/no-unnecessary-condition -- Confinement may yield while disposal closes the process.
     if (this.closed) return
     const env: NodeJS.ProcessEnv = Object.fromEntries(Object.keys(process.env)
@@ -330,7 +396,7 @@ export class ProgramWorker {
         if (stream === handle.stderr) this.stderr = (this.stderr + text).slice(-this.config.maxOutputBytes)
         this.active?.admit({ type: 'text', text })
       })
-      stream.on('error', (error: Error) => { this.fail('worker-exit', error.message) })
+      stream.on('error', (error: Error) => { this.fail('worker-exit', error.message, () => this.reportFailure(stream === handle.stderr ? 'stderr' : 'stdout', error, cwd)) })
     }
     // A rejected wire call closes its endpoint before birpc can answer it.
     const refuse = (message: string): never => { this.fail('protocol', message); throw new Error(message) }
@@ -413,11 +479,11 @@ export class ProgramWorker {
       await Promise.all([drainOutput(handle.stdout, this.config.graceMs), drainOutput(handle.stderr, this.config.graceMs)])
       // The RPC result can already be queued when process exit arrives.
       setImmediate(() => {
-        if (!this.closed) this.fail(this.confined !== undefined && classifyRunnerFailure(outcome.exitCode, this.stderr, this.confined.runnerFailureRules) !== undefined ? 'sandbox-unavailable' : 'worker-exit', this.exitMessage(outcome))
+        if (!this.closed) this.fail(this.confined !== undefined && classifyRunnerFailure(outcome.exitCode, this.stderr, this.confined.runnerFailureRules) !== undefined ? 'sandbox-unavailable' : 'worker-exit', this.exitMessage(outcome), () => this.reportFailure('exit', { code: outcome.exitCode === null ? `SIGNAL_${String(outcome.signal)}` : `EXIT_${String(outcome.exitCode)}` }, cwd))
       })
     }, (error: unknown) => {
       this.fail(this.confined !== undefined && isRunnerSpawnFailure(error, this.confined.argv[0], cwd)
-        ? 'sandbox-unavailable' : 'worker-exit', this.withControlFailure(messageOf(error)))
+        ? 'sandbox-unavailable' : 'worker-exit', this.withControlFailure(messageOf(error)), () => this.reportFailure('launch', error, cwd))
     })
   }
 

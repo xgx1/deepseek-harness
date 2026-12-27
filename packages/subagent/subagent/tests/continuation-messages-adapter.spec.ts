@@ -92,8 +92,8 @@ it('continues the parent through default Messages after a reasoning-bearing cont
       ...closingContent,
       {
         type: 'text',
-        text: '<system-reminder>\nThe following information describes your current session:\n\n'
-          + `Current working directory: ${JSON.stringify(process.cwd())}.\n</system-reminder>`,
+        text: '<system-reminder>\n以下信息描述你当前的会话：\n\n'
+          + `当前工作目录：${JSON.stringify(process.cwd())}。\n</system-reminder>`,
       },
     ]
     expect(requests[1]?.body).toMatchObject({ messages: [{ role: 'user', content: noticeWithContext }] })

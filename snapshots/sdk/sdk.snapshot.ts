@@ -187,8 +187,8 @@ const SDK_ASSERTIONS: Readonly<Record<string, SdkAssertions>> = {
   'desktop-context': {
     expectedFinalResponse: 'SDK snapshot OK',
     runtimeContext: {
-      includes: ['Current working directory:'],
-      excludes: ['Current DeepSeek Harness implementation checkout:', 'Current DeepSeek Harness Web GUI URL:'],
+      includes: ['当前工作目录：'],
+      excludes: ['当前 DeepSeek Harness 实现检出目录：', '当前 DeepSeek Harness Web GUI URL：'],
     },
   },
   'desktop-ptc-context-scoped': {
@@ -293,7 +293,7 @@ const SDK_ASSERTIONS: Readonly<Record<string, SdkAssertions>> = {
     expectedSystem: MINIMAL_SYSTEM_PROMPT,
     expectedToolDescriptions: { bash: MINIMAL_BASH_DESCRIPTION },
     runtimeContext: {
-      includes: ['Current working directory:', 'Current DSH file policy: danger-full-access', 'Approval prompts are disabled in this session'],
+      includes: ['当前工作目录：', '当前 DSH 文件策略：danger-full-access', '本次会话已禁用审批提示'],
       excludes: ['workspace-write'],
     },
   },
@@ -1324,7 +1324,7 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
         expect((first.tools as JsonObject[]).map(tool => tool.name)).toEqual(expect.arrayContaining([
           'team_task_create', 'team_task_get', 'team_task_list', 'team_task_update',
         ]))
-        expect(JSON.stringify(first.messages)).toContain('Agent Teams is available in this session.')
+        expect(JSON.stringify(first.messages)).toContain('本会话启用了 Agent Teams')
         expect(events.filter(event => event.type === 'team/task').map(event => event.data.task))
           .toEqual([expect.objectContaining({ subject: 'Configured Team', status: 'pending' })])
         expect(events.filter(event => event.type === 'tool/result').map(event => event.data.message.isError))
@@ -1336,7 +1336,7 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
         expect(JSON.stringify(childResults)).toContain('Configured Team')
         for (const request of modelRequests) {
           expect((request.tools as JsonObject[]).map(tool => tool.name)).toContain('team_task_list')
-          expect(JSON.stringify(request.messages)).toContain('Agent Teams is available in this session.')
+          expect(JSON.stringify(request.messages)).toContain('本会话启用了 Agent Teams')
         }
       }
       if (scenario.name === 'preset-session-resume') {
@@ -1393,7 +1393,7 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
         ])
         const requestMessages = modelRequests[0]?.messages as JsonObject[]
         expect(requestMessages.map(message => message.content)).toContainEqual(content)
-        expect(JSON.stringify(requestMessages)).toContain('You are in plan mode.')
+        expect(JSON.stringify(requestMessages)).toContain('你处于计划模式')
         expect(events.findLast(event => event.type === 'assistant/message'))
           .toMatchObject({ data: { message: { content: [{ type: 'text', text: 'SDK_COMMAND_IMAGE_OK' }] } } })
       }
@@ -1508,7 +1508,7 @@ describe('TypeScript SDK snapshots over the jsonrpc runtime', () => {
         }
         const runtimeContexts = continuationMessages.filter(message => (message.source as JsonObject | undefined)?.kind === 'runtime-context')
         const runtimeText = JSON.stringify(runtimeContexts.at(-1))
-        expect(runtimeText).toContain('Current DSH file policy: read-only.')
+        expect(runtimeText).toContain('当前 DSH 文件策略：read-only。')
         const texts = continuationMessages.flatMap(message => message.content as JsonObject[])
           .flatMap(block => block.type === 'text' ? [block.text] : [])
         expect(texts).toContain('SDK_PERMISSION_READY')

@@ -239,7 +239,7 @@ describe('workspace instructions of the selected checkout', () => {
       const switched = await step(ctx, agent)
       expect(switched[0]?.source).toMatchObject({ baseline: true })
       const remoteText = text(switched)
-      expect(remoteText).toContain('This complete workspace instruction baseline replaces all earlier workspace instruction baselines.')
+      expect(remoteText).toContain('这份完整的工作区指令基线会取代此前所有工作区指令基线。')
       expect(remoteText).toContain('user-global rule')
       expect(remoteText).toContain('Instructions from: AGENTS.md\n\nremote checkout rule')
       expect(remoteText).toContain(`Instructions from: ${join('sub', 'AGENTS.md')}\n\nremote sub rule`)
@@ -248,7 +248,7 @@ describe('workspace instructions of the selected checkout', () => {
 
       agent.session.append('workspace-root/change', { cwd: local })
       const back = text(await step(ctx, agent))
-      expect(back).toContain('This complete workspace instruction baseline replaces all earlier workspace instruction baselines.')
+      expect(back).toContain('这份完整的工作区指令基线会取代此前所有工作区指令基线。')
       expect(back).toContain('user-global rule')
       expect(back).toContain('local checkout rule')
       expect(back).not.toContain('remote')
@@ -330,7 +330,7 @@ describe('workspace instructions of the selected checkout', () => {
 
       agent.session.append('workspace-root/change', { cwd: local, host: { id: 'build', cwd: join(remote, 'sub') } })
       const switched = text(await step(ctx, agent))
-      expect(switched).toContain('This complete workspace instruction baseline replaces all earlier workspace instruction baselines.')
+      expect(switched).toContain('这份完整的工作区指令基线会取代此前所有工作区指令基线。')
       expect(switched).toContain('Instructions from: $DSH_HOME/AGENTS.md on host "local"\n\nuser-global rule')
       expect(switched).toContain('Instructions from: AGENTS.md on host "build"\n\nremote checkout rule')
       expect(switched).toContain(`Instructions from: ${join('sub', 'AGENTS.md')} on host "build"\n\nremote sub rule`)
@@ -924,7 +924,7 @@ describe('workspace instructions of the selected checkout', () => {
       agent.session.append('workspace-root/change', { cwd: local, host: { id: 'build', cwd: remote } })
       const atRoot = text(await step(ctx, agent))
       expect(rpcCalls).toHaveLength(4)
-      expect(atRoot).toContain('This complete workspace instruction baseline replaces all earlier workspace instruction baselines.')
+      expect(atRoot).toContain('这份完整的工作区指令基线会取代此前所有工作区指令基线。')
       expect(atRoot).toContain('Instructions from: AGENTS.md\n\nremote checkout rule')
     } finally {
       await ctx.fiber.dispose()

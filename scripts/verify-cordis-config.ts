@@ -68,7 +68,7 @@ if (import.meta.main) {
   const files = cordisConfigFiles(root)
 
   for (const file of files) {
-    const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+    const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'), file)
     if (!isUnknownArray(document)) {
       errors.push(`${file}: root must be a Loader entry array`)
       continue
@@ -182,7 +182,7 @@ export function presetPlaneProblems(layers: readonly string[]): string[] {
 
 /** Every entry of one config file, or an empty list when it is not an entry array. */
 function loadEntries(file: string): unknown[] {
-  const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'))
+  const document = loadCordisYaml(readFileSync(resolve(root, file), 'utf8'), file)
   return isUnknownArray(document) ? document : []
 }
 

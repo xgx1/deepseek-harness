@@ -37,7 +37,7 @@ In-box bundles resolve from the dsh installation; out-of-tree bundles install in
 
 - [dsh app](../../apps/cli/README.md) — the `dsh` command that starts a profile.
 - [app-boot](../boot/app-boot/README.md) — how profiles are resolved, layered, and customized.
-- [Base bundle patch](base/cordis.patch.yml) — the shared base plugin rows (run `pnpm run gen-doc-graphs --print composition` to render the graph on demand).
+- [Base bundle patch](base/cordis.patch.toml) — the shared base plugin rows (run `pnpm run gen-doc-graphs --print composition` to render the graph on demand).
 
 <a id="dev-note"></a>
 ## Dev Note

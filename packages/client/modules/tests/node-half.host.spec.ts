@@ -865,8 +865,32 @@ describe('client bundle activation', () => {
     expect((await routeRequest(route, third)).status).toBe(200)
   })
 
-  it('preserves artifact revisions across registry restarts and scan order changes', () => {
-    const firstName = '@fixture/startup-revision-first'
+  it('retains one prior generation of one-resource rows across rebuild recomposition', async () => {
+    const packageName = '@fixture/row-rebuild-race'
+    const clientPath = writePackage(packageName)
+    mkdirSync(dirname(clientPath), { recursive: true })
+    writeFileSync(clientPath, 'module.exports = { generation: 1 }\n')
+    const { service, route } = constructWithRoute([packageName])
+    const rowUrl = (): string => service.graph().entries[0]!.url
+    const first = rowUrl()
+
+    writeFileSync(clientPath, 'module.exports = { generation: 200 }\n')
+    service.rebuilt(packageName)
+    const second = rowUrl()
+    expect(second).not.toBe(first)
+    // A page that requested the row while its own graph composed still resolves it for one generation.
+    expect((await routeRequest(route, first)).status).toBe(200)
+    expect((await routeRequest(route, second)).status).toBe(200)
+
+    writeFileSync(clientPath, 'module.exports = { generation: 30000 }\n')
+    service.rebuilt(packageName)
+    const third = rowUrl()
+    expect((await routeRequest(route, first)).status).toBe(404)
+    expect((await routeRequest(route, second)).status).toBe(200)
+    expect((await routeRequest(route, third)).status).toBe(200)
+  })
+
+  it('preserves artifact revisions across registry restarts and scan order changes', () => {    const firstName = '@fixture/startup-revision-first'
     const secondName = '@fixture/startup-revision-second'
     writeBuiltPackage(firstName, {})
     writeBuiltPackage(secondName, {})

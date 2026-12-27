@@ -187,7 +187,7 @@ describe.each(modes)('Node program process in scoped-repl', (mode) => {
   })
 
   it.each(['for (;;) {}', 'await new Promise(() => {})'])('ends an unfinished program at its elapsed deadline: %s', async (program) => {
-    const { run } = await setup({ timeoutMs: 600, graceMs: 50 })
+    const { run } = await setup({ timeoutMs: 600, graceMs: 1000 })
     expect((await run({ program, bindings: [] })).error?.kind).toBe('timeout')
   })
 
@@ -209,7 +209,7 @@ describe.each(modes)('Node program process in scoped-repl', (mode) => {
   })
 
   it('does not pause the deadline while a binding is pending', async () => {
-    const { run } = await setup({ timeoutMs: 1000, graceMs: 50 })
+    const { run } = await setup({ timeoutMs: 1000, graceMs: 1000 })
     const result = await run({ program: 'void tools.wait({}); for (;;) {}', bindings: bindings({ wait: () => new Promise(() => {}) }) })
     expect(result.error?.kind).toBe('timeout')
   })

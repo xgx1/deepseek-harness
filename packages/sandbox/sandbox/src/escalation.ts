@@ -120,7 +120,7 @@ export function escalationHintMarker(subject: string): string {
  * @returns the parameter description, exactly as the model sees it.
  */
 export function sandboxPermissionsDescription(subject: string): string {
-  return `The narrowest wider sandbox mode for a one-shot retry of the exact ${subject} the sandbox just denied; the retry asks the user for approval.`
+  return `对被沙箱刚刚拒绝的那次 ${subject} 做一次性重试时，可用的最窄的更宽沙箱模式；重试会请求用户批准。`
 }
 
 /** Parameter schema fields for the `sandbox_permissions` / `justification` pair. */
@@ -153,7 +153,10 @@ const retryJustification = (subject: string): string =>
  */
 export const ESCALATION_SCHEMA_FIELDS: Readonly<Record<'command' | 'operation' | 'program', EscalationSchemaFields>> = Object.freeze({
   command: escalationPair(sandboxPermissionsDescription('command'), retryJustification('command')),
-  operation: escalationPair(sandboxPermissionsDescription('operation'), retryJustification('file operation')),
+  operation: escalationPair(
+    sandboxPermissionsDescription('operation'),
+    '与 sandbox_permissions 一起使用时必填：用一句话向用户说明这次文件操作为什么需要更宽的访问权限。使用用户当前请求的语言。',
+  ),
   program: escalationPair(
     'Wider sandbox mode for this complete program execution; requires justification and approval.',
     'Reason this complete program needs wider access, shown to the user for approval. Use the language of the user’s current request.',

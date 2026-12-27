@@ -316,27 +316,43 @@ describe('Chat inject API', () => {
     await b.runtime.dispose()
   })
 
-  it('addresses file paths under the Session\'s scope and opens them in the right Sidebar', async () => {
+  it('hands file paths to the Host desktop, and keeps the right Sidebar for a refused path', async () => {
     const b = await bench()
     const { injected } = b.chatViewApi(b.rootReference)
     await injected.openFile('src/a.ts')
-    // Files stay in the product: a relative path is handed to the Sidebar as an
-    // address under this session's scope, not to a desktop opener. The address
-    // carries the path joined to the Session's directory.
-    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts')
-    expect(b.open).not.toHaveBeenCalled()
+    // The path gesture asks the desktop first: the file belongs to the machine
+    // the workspace lives on, so the Session's directory resolves it.
+    expect(b.open).toHaveBeenCalledWith({ path: '/proj/src/a.ts' })
+    expect(b.sidebarRight.openResource).not.toHaveBeenCalled()
 
-    // The absolute spelling of the same file is the same address, so the Sidebar reuses its tab.
+    // An absolute path inside the session's workspace is the same Host path.
     await injected.openFile('/proj/src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts')
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/proj/src/a.ts' })
 
     // A name a URL would otherwise mangle survives the round trip.
     await injected.openFile('src/a b#c.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a%20b%23c.ts')
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/proj/src/a b#c.ts' })
 
-    // A line travels as the `file` type's navigation parameter, not in the address.
+    // A Host without a desktop or a refused path stays in the product, and a
+    // line still travels as the `file` type's navigation parameter.
+    b.open.mockResolvedValue({ ok: false } as never)
     await injected.openFile('src/a.ts', { line: 7 })
     expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/a.ts', { params: { line: 7 } })
+
+    // Real api-gateway guards `ctx.remote.desktopFiles` behind Cordis inject;
+    // optional lookup via `ctx.get('remote.desktopFiles')` must work without throwing.
+    b.open.mockResolvedValue({ ok: true, value: { opened: true } })
+    Object.defineProperty(b.runtime.remote, 'desktopFiles', {
+      configurable: true,
+      get() { throw new Error('cannot get property "remote.desktopFiles" without inject') },
+    })
+    await injected.openFile('src/guarded.ts')
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/proj/src/guarded.ts' })
+
+    // When `remote.desktopFiles` is not mounted at all, fall back to the right Sidebar.
+    b.runtime.ctx.set('remote.desktopFiles', undefined)
+    await injected.openFile('src/fallback.ts', { line: 9 })
+    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-1//proj/src/fallback.ts', { params: { line: 9 } })
     await b.runtime.dispose()
   })
 
@@ -349,8 +365,56 @@ describe('Chat inject API', () => {
     expect(sessionExecutionHost(b.runtime.ctx, 'closed' as SessionId)).toBeUndefined()
   })
 
+  it('opens PDF files in the right Sidebar PDF preview without a desktop handoff', async () => {
+    const b = await bench()
+    try {
+      const { injected } = b.chatViewApi(b.rootReference)
+      await injected.openFile('exhibits/evidence.PDF', { line: 9 })
+      expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith(
+        'dsh-resource://file/session/root-1//proj/exhibits/evidence.PDF',
+        { params: { line: 9 } },
+      )
+      expect(b.open).not.toHaveBeenCalled()
+
+      await injected.openFile('/elsewhere/scan.pdf')
+      expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith(
+        'dsh-resource://file/session/root-1//elsewhere/scan.pdf',
+      )
+      expect(b.open).not.toHaveBeenCalled()
+    } finally {
+      await b.runtime.dispose()
+    }
+  })
+
+  it('opens markdown files in the local rendered-doc service in a new tab', async () => {
+    const b = await bench()
+    const { injected } = b.chatViewApi(b.rootReference)
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null)
+    try {
+      await injected.openFile('docs/My Notes.md')
+      expect(openWindow).toHaveBeenLastCalledWith(
+        `http://127.0.0.1:10011/f?p=${encodeURIComponent('/proj/docs/My Notes.md')}`,
+        '_blank',
+        'noopener,noreferrer',
+      )
+      expect(b.open).not.toHaveBeenCalled()
+      expect(b.sidebarRight.openResource).not.toHaveBeenCalled()
+      await injected.openFile('/proj/README.MARKDOWN')
+      expect(openWindow).toHaveBeenLastCalledWith(
+        `http://127.0.0.1:10011/f?p=${encodeURIComponent('/proj/README.MARKDOWN')}`,
+        '_blank',
+        'noopener,noreferrer',
+      )
+    } finally {
+      openWindow.mockRestore()
+      await b.runtime.dispose()
+    }
+  })
+
   it('resolves relative file paths against the Session\'s current working directory', async () => {
     const b = await bench()
+    // 桌面优先的 openFile 在 Host 接受时不会走 Sidebar；本测试断言的是产品内地址解析，先让 Host 拒绝。
+    b.open.mockResolvedValue({ ok: false } as never)
     const { injected } = b.chatViewApi(b.rootReference)
     vi.spyOn(b.runtime.ctx.contextMenus, 'open')
     await b.runtime.sessions.setProjection(ROOT, 'workingDirectory', '/proj/.agents/worktrees/w')
@@ -576,7 +640,7 @@ describe('Chat inject API', () => {
     }
   })
 
-  it('keeps a relative path under the Session without a cwd, and addresses a path outside the workspace absolutely', async () => {
+  it('leaves a path the Client cannot resolve to the Host, which owns the Session root', async () => {
     const b = await bench()
     const NO_CWD = 'root-2' as SessionId
     await b.runtime.sessions.add({
@@ -586,13 +650,14 @@ describe('Chat inject API', () => {
     })
     using reference = b.runtime.sessions.retain(NO_CWD)
     const { injected } = b.chatViewApi(reference)
-    // The Host resolves the relative path against the root it holds for the
-    // Session; the Client need not know it.
+    // Without a cwd the Client has nothing to resolve against and hands the
+    // path over unchanged; the Host resolves it against the Session root it holds.
     await injected.openFile('src/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenCalledWith('dsh-resource://file/session/root-2/src/a.ts')
-    // An absolute path outside every known root still names its Session.
+    expect(b.open).toHaveBeenCalledWith({ path: 'src/a.ts' })
+    // An absolute path outside every known root is still the Host's to place.
     await injected.openFile('/abs/a.ts')
-    expect(b.sidebarRight.openResource).toHaveBeenLastCalledWith('dsh-resource://file/session/root-2//abs/a.ts')
+    expect(b.open).toHaveBeenLastCalledWith({ path: '/abs/a.ts' })
+    expect(b.sidebarRight.openResource).not.toHaveBeenCalled()
     await b.runtime.dispose()
   })
 

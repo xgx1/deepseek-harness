@@ -94,6 +94,8 @@ describe('Session creation failures', () => {
     await missing.fiber.dispose()
 
     const failed = await baseContext()
+    const warnings: string[] = []
+    failed.logger.warn = (message: string) => { warnings.push(message) }
     const workspace = {
       id: 'workspace-1' as WorkspaceId,
       defaultEnvironmentId: 'environment-1',
@@ -104,15 +106,20 @@ describe('Session creation failures', () => {
       list: () => [workspace],
       environments: { mainDirectory: () => '/workspace' },
     } as never)
-    const failedController = new SessionCommandController(
+    const attached = await new SessionCommandController(
       failed,
       controllerAgents(failed, { createSession: publishedSession(failed, brandString<SessionId>('workspace-session')) }),
-      '/default',
-    )
-    await expectFailure(failedController.create({
+      '/default-workspace',
+    ).create({
       sessionId: brandString<SessionId>('workspace-session'),
       workspaceId: workspace.id,
-    }), 'session/workspace-attach-failed')
+    })
+    // The Session opens before its workspace membership is durable, so a failed
+    // attach is reported instead of rejecting a Session the caller can already use.
+    expect(attached.sessionId).toBe('workspace-session')
+    await vi.waitFor(() => {
+      expect(warnings.some(line => line.includes('did not attach to workspace'))).toBe(true)
+    })
     await failed.fiber.dispose()
   })
 

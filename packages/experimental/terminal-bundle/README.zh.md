@@ -25,7 +25,7 @@ kind: "package-bundle"
 <a id="use-this-package"></a>
 ## 使用此包
 
-打开**插件 → 更多**，在**时间线**下方开启**持久终端**。开启后它也会出现在插件主列表，关闭后仍保留在“更多”中。[minimal 预设](../../bundle/web-app/presets/minimal.patch.yml) 独立加载自己的持久 shell，不依赖此组合包。
+打开**插件 → 更多**，在**时间线**下方开启**持久终端**。开启后它也会出现在插件主列表，关闭后仍保留在“更多”中。在 `$DSH_HOME/profiles/<name>/package.json` 中（home 默认为 `~/.dsh`），将 `@deepseek-ai/dsh-experimental-terminal-bundle` 加入 `dsh.profile.bundles` 即可启用其配置层；从列表移除即可关闭。重启该 profile 后生效，详见 [profile 参考](../../../apps/cli/reference/README.zh.md#profile-boot)。[minimal 预设](../../bundle/web-app/presets/minimal.patch.toml) 独立加载自己的持久 shell，不依赖此组合包。
 
 内置 `chat` 预设不提供这八个工具。启用组合包后，包括 `minimal` 在内的其他内置预设都可以使用这些工具。
 
@@ -37,7 +37,7 @@ kind: "package-bundle"
 <details>
 <summary>实现细节 — 点击展开</summary>
 
-[`cordis.patch.yml`](cordis.patch.yml) 插入 Host 组 `optional-persistent-terminals`，在全局工具层注册这些工具。其中 `optional-terminal-panel` 行在 Windows 上优先使用 `pwsh`、其次 `powershell`，其他平台使用执行环境的默认 shell。后续配置补丁可以按 id 覆盖其条目。[配置组合器](../../boot/app-boot/README.zh.md) 负责补丁顺序和错误处理。
+[`cordis.patch.toml`](cordis.patch.toml) 插入 Host 组 `optional-persistent-terminals`，在全局工具层注册这些工具。其中 `optional-terminal-panel` 行在 Windows 上优先使用 `pwsh`、其次 `powershell`，其他平台使用执行环境的默认 shell。后续配置补丁可以按 id 覆盖其条目。[配置组合器](../../boot/app-boot/README.zh.md) 负责补丁顺序和错误处理。
 
 </details>
 

@@ -14,6 +14,7 @@ import { Context } from '@deepseek-ai/cordis'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { subagentIdentityProjectionDefinition } from '@deepseek-ai/dsh-subagent/src/projection.ts'
+import { titleProjectionDefinition } from '@deepseek-ai/dsh-session-title'
 import TypertRegistry from '@deepseek-ai/dsh-typert-registry'
 import { createUserMessage, type MessageId } from '@deepseek-ai/dsh-llm'
 import { snapshotSubagentDescriptor } from '@deepseek-ai/dsh-subagent'
@@ -257,6 +258,58 @@ describe('sessions.list cold merge', () => {
     })
     expect(cacheCalls).toContain('seeded-cold')
     expect(inspect).not.toHaveBeenCalled()
+  })
+
+  it('omits conversation-sized projection keys from every list row', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SessionStore)
+    const metas: SessionHeader[] = [header('with-inbox', 100), header('inbox-only', 200)]
+    providePersistence(ctx, { list: () => Promise.resolve(metas) })
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'p', model: 'm' }),
+      cwd: '/tmp',
+    })
+    // 上游按注册表推导 summary 键集：title 单元注册了，列表行才带得了它。
+    await ctx.sessionProjections.register(titleProjectionDefinition)
+    vi.spyOn(ctx.sessionProjections, 'getProjectionsFromCache').mockImplementation((meta, keys, options) => {
+      if (options?.acceptLowerFormatVersion === true) return undefined
+      const block: { asOfSeq: SessionSeq; values: Record<string, unknown>; meta: Record<string, never> } = meta.id === sid('with-inbox')
+        ? {
+          asOfSeq: SessionSeq(4),
+          values: {
+            title: 'Queued work',
+            inbox: { 'next-turn': [], 'next-step': [] },
+            turnOutline: [{ turn: 1, title: 'first' }],
+            sessionListMetadata: { blank: false, lastPromptAt: 900 },
+          },
+          meta: {},
+        }
+        : { asOfSeq: SessionSeq(1), values: { inbox: { 'next-turn': [], 'next-step': [] } }, meta: {} }
+      if (keys === undefined) return block
+      const keySet = new Set<string>(keys)
+      return {
+        asOfSeq: block.asOfSeq,
+        values: Object.fromEntries(Object.entries(block.values).filter(([name]) => keySet.has(name))),
+        meta: {},
+      }
+    })
+
+    const response = await remote.list(request({}))
+
+    expect(response.ok).toBe(true)
+    if (!response.ok) throw new Error('unreachable')
+    const byId = Object.fromEntries(response.value.items.map(item => [item.sessionId, item]))
+    // Only an opened Session reads these keys, from its own baseline or frames.
+    expect(byId['with-inbox']?.projections).toEqual({
+      kind: 'cached',
+      asOfSeq: 4,
+      values: {
+        title: 'Queued work',
+        sessionListMetadata: { blank: false, lastPromptAt: 900 },
+      },
+    })
+    // A block that held nothing else leaves the row with no block at all.
+    expect(byId['inbox-only']).not.toHaveProperty('projections')
   })
 
 })

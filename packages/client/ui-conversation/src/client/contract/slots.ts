@@ -333,6 +333,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * }
      */
     'conversation.hero.workspace.mark': { kind: 'list'; scope: 'session'; inline: true }
+    /** Project agent-config control beside the preset chip; the selection is project-level. */
+    'conversation.hero.agentConfig': { kind: 'single'; scope: 'session-maybe'; owner: HeroAgentConfigOwnerProps }
     /** Compact options right-aligned in the New Session row after the workspace and preset controls; rendered only with a Session. */
     'conversation.hero.options': { kind: 'list'; scope: 'session' }
     /**
@@ -437,6 +439,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
         'conversation.hero.workspace': { kind: 'single'; scope: 'root' }
         'conversation.hero.workspace.mark': { kind: 'list'; scope: 'session'; inline: true }
         'conversation.hero.agentPreset': { kind: 'single'; scope: 'session-maybe' }
+        'conversation.hero.agentConfig': { kind: 'single'; scope: 'session-maybe' }
         'conversation.hero.options': { kind: 'list'; scope: 'session' }
       }
       inject: ConversationInjected
@@ -476,6 +479,12 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 export interface HeroAgentPresetOwnerProps {
   /** Marker field: the occupant owns its roster and staged selection. */
   children?: never
+}
+
+/** Owner share of the Hero agent-config control. */
+export interface HeroAgentConfigOwnerProps {
+  /** Current project working directory; undefined before a Workspace is chosen. */
+  readonly cwd: string | undefined
 }
 
 /** Header actions derive their state from standard Session props. */
@@ -693,10 +702,10 @@ export interface ComposerBarInjected {
   toggleCommandMenu: ((selection: EditSelection) => void) | undefined
   stop: (() => void) | undefined
   /**
-   * Submit empty input to retry the displayed failed generation.
-   * @param failureSeq - sequence of the displayed failed turn/end.
+   * Submit empty input to continue after the displayed idle turn.
+   * @param endingSeq - sequence of the displayed qualifying turn/end.
    */
-  retry: ((failureSeq: SessionSeq) => void) | undefined
+  retry: ((endingSeq: SessionSeq) => void) | undefined
   /** Resume draining queued next-turn messages while idle; absent without a session. */
   resumeQueue: (() => Promise<void>) | undefined
   hooks: {

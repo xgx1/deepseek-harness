@@ -11,7 +11,7 @@
  */
 
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, extname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FiberState, type Context } from '@deepseek-ai/cordis'
 import {
@@ -24,9 +24,10 @@ import {
   reportSkippedBundles,
   reportBundlePluginWarnings,
   PluginPackages,
-  PROFILE_PATCH_FILENAME,
   resolveProfileDir,
   ensurePackageRootIndices,
+  resolveProfilePatchPath,
+  resolveProfileRootPath,
   type ProfileContext,
   type Profile,
   type RuntimeResolution,
@@ -72,13 +73,17 @@ function createAppReady(): { service: AppReady; commit(): void } {
 }
 
 /**
- * The home-level user patch layer (`$DSH_HOME/cordis.patch.yml`), applied
- * over every profile's own layer. Resolved per call, not at module load:
- * `$DSH_HOME` may be set by the test or launcher after import.
- * @returns the absolute patch-file path.
+ * The home-level user patch layer ($DSH_HOME), applied over every profile's
+ * own layer. Resolved through the same TOML-first resolver the boot path uses
+ * (`resolveProfilePatchPath`), so `--dump-config` and the running profile read
+ * one identical file: a $DSH_HOME/cordis.patch.toml silently outranks a
+ * side-by-side cordis.patch.yml, and a dump pinned to the YAML name would
+ * otherwise show a home layer the profile never loaded. Resolved per call, not
+ * at module load: `$DSH_HOME` may be set by the test or launcher after import.
+ * @returns the absolute home-layer patch-file path.
  */
 export function homePatchPath(): string {
-  return join(resolveDshHome(), PROFILE_PATCH_FILENAME)
+  return resolveProfilePatchPath(resolveDshHome())
 }
 
 function getInstallAnchor(): string {
@@ -120,13 +125,28 @@ export const INSTALL_ANCHOR = getInstallAnchor()
 
 /** The empty root entry list every profile tree patches over. */
 const PROFILE_ROOT_CONFIG = `# dsh profile root — an empty entry list. The tree is composed as patches:
-# each bundle in package.json's dsh.profile.bundles, then cordis.patch.yml, then any
-# --patch overlays. Edit cordis.patch.yml, not this file.
+# each bundle in package.json's dsh.profile.bundles, then the profile's patch
+# file, then any --patch overlays. Edit that patch file, not this one.
 []
 `
 
-/** Root config filename inside a profile directory. */
-export const PROFILE_ROOT_FILENAME = 'cordis.yml'
+/** The same empty entry list in the TOML dialect, for a profile whose root is `cordis.toml`. */
+const TOML_PROFILE_ROOT_CONFIG = `# dsh profile root — an empty entry list. The tree is composed as patches:
+# each bundle in package.json's dsh.profile.bundles, then the profile's patch
+# file, then any --patch overlays. Edit that patch file, not this one.
+entry = []
+`
+
+/**
+ * The empty root composition in the dialect its file name selects.
+ * @param path - the resolved root-config path.
+ * @returns file contents to write.
+ */
+function profileRootConfig(path: string): string {
+  return extname(path) === '.toml' ? TOML_PROFILE_ROOT_CONFIG : PROFILE_ROOT_CONFIG
+}
+
+export { PROFILE_ROOT_FILENAME } from '@deepseek-ai/dsh-app-boot'
 
 /**
  * Replace the named custom profile with a fresh copy of one shipped template.
@@ -236,7 +256,8 @@ export function prepareProfile(name: string, userLayer = true, fromDefaultProfil
   if (fromDefaultProfile !== undefined) initializeProfileFromDefault(name, fromDefaultProfile)
   const profile = loadProfile(NAME, name, INSTALL_ANCHOR, undefined, { userLayer })
   reportSkippedBundles(NAME, profile)
-  writeFileSync(join(profile.dir, PROFILE_ROOT_FILENAME), PROFILE_ROOT_CONFIG)
+  const rootPath = resolveProfileRootPath(profile.dir)
+  writeFileSync(rootPath, profileRootConfig(rootPath))
   return profile
 }
 
@@ -269,7 +290,10 @@ async function composeProfile(
   resolvedProfile?: ResolvedProfileRuntime,
 ): Promise<ComposedProfile> {
   const profile = resolvedProfile?.profile ?? prepareProfile(name, true, fromDefaultProfile)
-  if (resolvedProfile !== undefined) writeFileSync(join(profile.dir, PROFILE_ROOT_FILENAME), PROFILE_ROOT_CONFIG)
+  if (resolvedProfile !== undefined) {
+    const rootPath = resolveProfileRootPath(profile.dir)
+    writeFileSync(rootPath, profileRootConfig(rootPath))
+  }
   const resolutionOptions = { installAnchor: resolvedProfile?.installAnchor ?? INSTALL_ANCHOR, profile }
   const resolution = await createRuntimeResolution(resolutionOptions)
   reportBundlePluginWarnings(NAME, resolution)
@@ -345,6 +369,10 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
   const disposeProxy = await installProxyFromEnvironment(
     options.environment,
     (message) => { process.stderr.write(`${NAME}: ${message}\n`) },
+    // undici's HTTP/2 client is experimental, and one dead h2 stream poisons the session every
+    // request to that origin multiplexes onto, so a proxy hiccup fails every session at once.
+    // HTTP/1.1 reconnects per request instead.
+    { allowH2: false },
   )
 
   const app: { current?: Context } = {}
@@ -379,7 +407,7 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
       await app.current?.fiber.dispose()
     })
 
-    const rootConfig = join(composed.profile.dir, PROFILE_ROOT_FILENAME)
+    const rootConfig = resolveProfileRootPath(composed.profile.dir)
     const defaultCmd = isCompiled ? process.execPath : 'bun'
     const packageManager = options.packageManager ?? {
       command: defaultCmd,

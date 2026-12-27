@@ -15,7 +15,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
+import { parseEntryToml } from '@deepseek-ai/cordis-plugin-include'
 import { describe, expect, it } from 'vitest'
 
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
@@ -24,8 +24,8 @@ const webDist = join(repoRoot, 'apps/web/dist/index.html')
 // session-query-sqlite keeps its own full-text index closed (`openAt: never` on
 // both layers) because no shipped consumer uses it; session-search-sqlite
 // provides content search. The web restatement must not reopen that index.
-const baseConfigPath = join(repoRoot, 'packages/bundle/base/cordis.patch.yml')
-const webConfigPath = join(repoRoot, 'packages/bundle/web-app/cordis.patch.yml')
+const baseConfigPath = join(repoRoot, 'packages/bundle/base/cordis.patch.toml')
+const webConfigPath = join(repoRoot, 'packages/bundle/web-app/cordis.patch.toml')
 const requireBuiltArtifacts = process.env.DSH_REQUIRE_BUILT_CLI_SMOKE === '1'
 
 interface ConfigRow {
@@ -98,9 +98,9 @@ describe.skipIf(!requireBuiltArtifacts)('built CLI lazy-search startup', () => {
   it('boots and disposes the shipped composition with the session-query full-text index closed', async () => {
     expect(existsSync(builtBin), `missing built CLI ${resolve(builtBin)}; run pnpm build`).toBe(true)
     expect(existsSync(webDist), `missing Web dist ${resolve(webDist)}; run pnpm run build:web`).toBe(true)
-    const baseRows = (parseEntryYaml(await readFile(baseConfigPath, 'utf8')) as PatchEntry[])
+    const baseRows = (parseEntryToml(await readFile(baseConfigPath, 'utf8')) as PatchEntry[])
       .flatMap(entry => entry.insert ?? [entry])
-    const webRows = (parseEntryYaml(await readFile(webConfigPath, 'utf8')) as PatchEntry[])
+    const webRows = (parseEntryToml(await readFile(webConfigPath, 'utf8')) as PatchEntry[])
       .flatMap(entry => entry.insert ?? [entry])
     const baseRow = baseRows.find(row => row.id === 'session-query-sqlite')
     const webRow = webRows.find(row => row.id === 'session-query-sqlite')

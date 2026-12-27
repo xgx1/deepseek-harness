@@ -109,13 +109,14 @@ export class TypeScriptProject {
   readonly program: ts.Program
   /** The checker shared by every semantic query in this project. */
   readonly checker: ts.TypeChecker
+  readonly projectRoot: string
+
+
 
   /**
    * @param projectRoot - repository root the program is seeded and reported from.
    * @param face - which compiler face aggregate to flatten.
    */
-  readonly projectRoot: string
-
   constructor(projectRoot: string, face: CompilerFace = 'host') {
     this.projectRoot = projectRoot
     const graph = loadProjectGraph(projectRoot, face)
