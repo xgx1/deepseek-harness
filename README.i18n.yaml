@@ -2,33 +2,69 @@
 # section, a hash of its English and Chinese blocks outside code blocks and generated regions.
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write README.md
-/deepseek-harness:
-  en: f68c4f080ce55ff2
-  zh: 88a76d7f7f0b260e
-/deepseek-harness/developer-preview:
-  en: 4ef4d8a71ac143f0
-  zh: 1bfc3149ba8e5543
-/deepseek-harness/run:
-  en: 4e0248e4c6474fc6
-  zh: eb2fb8d78c7d6bc0
-/deepseek-harness/run/run-from-npm:
-  en: e22005cd42e6cbad
-  zh: 0f536f4208df1d60
-/deepseek-harness/run/run-from-source:
-  en: 819e3f7c144d0d64
-  zh: de815f040975dba7
-/deepseek-harness/community-and-support:
-  en: 20acf6451fdc869b
-  zh: d06246dd019ecef7
-/deepseek-harness/contributing:
-  en: cabc2d3e9f8898bd
-  zh: 83b6d238bae29ce3
-/deepseek-harness/development:
-  en: 803ca2b11b497bed
-  zh: 8b4071eb0e7783ef
-/deepseek-harness/citation:
-  en: 6704e9e5a8d49a91
-  zh: 85c9cdd8d56f8e9d
-/deepseek-harness/license:
-  en: 926995344fc1c72b
-  zh: c92fab5abf85932f
+/deepseek-harness-bun-elysia-tauri-v2-edition:
+  en: cdc0c3e339a13000
+  zh: 71ed74f373b53b6f
+/deepseek-harness-bun-elysia-tauri-v2-edition/system-tooling-prerequisites:
+  en: 469fcee010f35443
+  zh: f8fa552ab3f378ac
+/deepseek-harness-bun-elysia-tauri-v2-edition/bun-compatibility-engineering:
+  en: a67cf35bf9279aa5
+  zh: 319b1b91e6f0b542
+/deepseek-harness-bun-elysia-tauri-v2-edition/architectural-upgrades:
+  en: c13ca0ad55a051c4
+  zh: a77b174103d94cf7
+/deepseek-harness-bun-elysia-tauri-v2-edition/measured-benchmarks-native-distribution-footprint:
+  en: d76414fce1b716fa
+  zh: 91bf896233aa387c
+/deepseek-harness-bun-elysia-tauri-v2-edition/measured-benchmarks-native-distribution-footprint/1-head-to-head-distribution-stress-test-comparison:
+  en: 745b91544db35231
+  zh: 1dca5b572636c2d4
+/deepseek-harness-bun-elysia-tauri-v2-edition/measured-benchmarks-native-distribution-footprint/2-memory-footprint-lifecycle-rss-working-set:
+  en: 99b4132ed0a1bc72
+  zh: 6468d248201f2b69
+/deepseek-harness-bun-elysia-tauri-v2-edition/zero-external-node-pnpm-or-bun-at-runtime:
+  en: 9177d84e096b747f
+  zh: da4752072485b9fa
+/deepseek-harness-bun-elysia-tauri-v2-edition/zero-external-node-pnpm-or-bun-at-runtime/build-target-distinction:
+  en: 3f854386d1a18198
+  zh: cfaca1ce78281698
+/deepseek-harness-bun-elysia-tauri-v2-edition/elysia-bun-webserver-architecture:
+  en: 39c6e8c3b17d40b4
+  zh: bd30dc995fc6533e
+/deepseek-harness-bun-elysia-tauri-v2-edition/security-trust-notice:
+  en: 7b251371fe319d05
+  zh: b16b261d2025c8d9
+/deepseek-harness-bun-elysia-tauri-v2-edition/upstream-fidelity-compatibility:
+  en: 2f53c3e576a168e9
+  zh: 14e3d15af7bafded
+/deepseek-harness-bun-elysia-tauri-v2-edition/quickstart:
+  en: e4a644ead60c252c
+  zh: 457eb8b7f3505cad
+/deepseek-harness-bun-elysia-tauri-v2-edition/quickstart/prerequisites:
+  en: 0b7649fab999c297
+  zh: e318e803a4c3d207
+/deepseek-harness-bun-elysia-tauri-v2-edition/quickstart/1-installation:
+  en: d7c6960ad8a00fbc
+  zh: 46907dbec4daa849
+/deepseek-harness-bun-elysia-tauri-v2-edition/quickstart/2-run-in-development-mode:
+  en: 46b59346907bab17
+  zh: 572ff71b6297a22d
+/deepseek-harness-bun-elysia-tauri-v2-edition/quickstart/3-verify-boot-kernels:
+  en: cac3b292702fc8be
+  zh: 8d52105e5ac58627
+/deepseek-harness-bun-elysia-tauri-v2-edition/quickstart/4-compile-standalone-cli-binary:
+  en: 7d39718339fafe4c
+  zh: caaa2690a95a6d0e
+/deepseek-harness-bun-elysia-tauri-v2-edition/quickstart/5-build-run-native-tauri-v2-desktop-app:
+  en: ca78197bb73aac11
+  zh: 945e5432b07fe087
+/deepseek-harness-bun-elysia-tauri-v2-edition/repository-architecture-map:
+  en: df06e08ed3bb2708
+  zh: 1afbeddc077cb8bb
+/deepseek-harness-bun-elysia-tauri-v2-edition/synchronizing-with-upstream:
+  en: 452cb09da0f0c433
+  zh: 58ade1a32c67b1d0
+/deepseek-harness-bun-elysia-tauri-v2-edition/license-attribution:
+  en: 7097c70e8d89324f
+  zh: f53cca99aed54158

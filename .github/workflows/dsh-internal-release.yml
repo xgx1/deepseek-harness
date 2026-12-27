@@ -13,6 +13,7 @@ env:
 
 jobs:
   runtime:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     name: Submit runtime build
     # Reuse the existing in-house Mac runner for access to the internal API.
     runs-on: [self-hosted, macOS, ARM64, dsh-mac-package-trial]
@@ -63,6 +64,7 @@ jobs:
           PY
 
   cua-helper-macos:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     needs: runtime
     uses: ./.github/workflows/cua-helper-package-macos.yml
     with:
@@ -70,10 +72,12 @@ jobs:
       reuse: false
 
   cua-helper-windows:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     needs: runtime
     uses: ./.github/workflows/cua-helper-package-windows.yml
 
   wait-arm:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     needs: runtime
     # Keep the sole internal Mac available for the ARM input job.
     runs-on: ubuntu-24.04
@@ -107,6 +111,7 @@ jobs:
           PY
 
   delivery:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     needs: [runtime, cua-helper-macos, cua-helper-windows, wait-arm]
     runs-on: [self-hosted, macOS, ARM64, dsh-mac-package-trial]
     timeout-minutes: 190

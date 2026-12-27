@@ -63,6 +63,7 @@ env:
 
 jobs:
   package:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     concurrency:
       group: ci4web-package
       queue: max
@@ -232,6 +233,7 @@ jobs:
           retention-days: 14
 
   upload-artifact:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     defaults:
       run:
         shell: pwsh

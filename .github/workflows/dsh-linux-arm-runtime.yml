@@ -22,6 +22,7 @@ env:
 
 jobs:
   input:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     runs-on: [self-hosted, macOS, ARM64, dsh-mac-package-trial]
     timeout-minutes: 20
     steps:
@@ -44,6 +45,7 @@ jobs:
         run: rm -rf "$RUNNER_TEMP/dsh-native-$BUILD_ID"
 
   build:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     name: linux-arm64-runtime
     needs: input
     runs-on: ubuntu-24.04-arm

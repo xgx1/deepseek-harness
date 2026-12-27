@@ -25,6 +25,7 @@ jobs:
   select:
     name: Check workbench eligibility
     if: >-
+      github.repository == 'deepseek-ai/deepseek-harness' &&
       github.event_name == 'workflow_dispatch' ||
       (vars.REVIEW_WORKBENCH_MODE != 'off' &&
        (github.event.action != 'edited' || github.event.changes.base.ref.from != null))
@@ -78,7 +79,7 @@ jobs:
 
   reviewers:
     needs: select
-    if: needs.select.outputs.eligible == 'true'
+    if: github.repository == 'deepseek-ai/deepseek-harness' && needs.select.outputs.eligible == 'true'
     name: Look up reviewers for changed paths
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -150,7 +151,7 @@ jobs:
 
   generate:
     needs: [select, reviewers]
-    if: "!cancelled() && needs.select.outputs.eligible == 'true'"
+    if: "github.repository == 'deepseek-ai/deepseek-harness' && !cancelled() && needs.select.outputs.eligible == 'true'"
     name: Generate from PR head
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -226,7 +227,7 @@ jobs:
   publish:
     name: Publish review workbench
     needs: generate
-    if: "!cancelled() && needs.generate.result == 'success'"
+    if: "github.repository == 'deepseek-ai/deepseek-harness' && !cancelled() && needs.generate.result == 'success'"
     # Serialize writes, including manual reruns. A late obsolete job cannot evict a newer pending writer.
     concurrency:
       group: review-workbench-${{ github.event.pull_request.number || inputs.pull_number }}

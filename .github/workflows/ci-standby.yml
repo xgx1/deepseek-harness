@@ -23,7 +23,7 @@ jobs:
   # Keep the complete inventories on the persistent runners. Only coverage
   # uses parallel partitions, with the same budget as a failover shard.
   serial-linux-selfhosted:
-    if: github.ref == 'refs/heads/master'
+    if: github.repository == 'deepseek-ai/deepseek-harness' && github.ref == 'refs/heads/master'
     name: serial / linux (self-hosted standby)
     runs-on: [self-hosted, linux, x64, vm-backup]
     steps:
@@ -71,7 +71,7 @@ jobs:
         run: pnpm run check:ci:linux-primary
 
   serial-windows:
-    if: github.ref == 'refs/heads/master'
+    if: github.repository == 'deepseek-ai/deepseek-harness' && github.ref == 'refs/heads/master'
     name: serial / windows (self-hosted standby)
     runs-on: [self-hosted, dsh-win-ci, windows]
     timeout-minutes: 120

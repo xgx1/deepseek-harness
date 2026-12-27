@@ -48,7 +48,7 @@ env:
 
 jobs:
   runner-check:
-    if: inputs.runner_check_only
+    if: github.repository == 'deepseek-ai/deepseek-harness' && inputs.runner_check_only
     concurrency:
       group: ci4web-package
       queue: max
@@ -63,7 +63,7 @@ jobs:
           free -h
 
   package:
-    if: ${{ !inputs.runner_check_only }}
+    if: ${{ github.repository == 'deepseek-ai/deepseek-harness' && !inputs.runner_check_only }}
     permissions:
       contents: read
     concurrency:
@@ -150,6 +150,7 @@ jobs:
         run: node --import tsx apps/desktop/scripts/retain-desktop-ci.ts
 
   upload-artifact:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     permissions:
       contents: read
     needs: package

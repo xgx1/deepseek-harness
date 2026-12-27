@@ -1,5 +1,7 @@
 # DeepSeek Harness (Bun + Elysia + Tauri v2 Edition)
 
+English | [中文](README.zh.md)
+
 > ⚡ **A high-performance, native distribution of [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (`deepseek-ai/deepseek-harness`) running natively on Bun, Elysia, and Tauri v2.**<br>
 > Completely eliminates Node.js, pnpm, and Electron while preserving the upstream **Cordis** kernel, official Web UI, and plugin ecosystem compatibility.
 

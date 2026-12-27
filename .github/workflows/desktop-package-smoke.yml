@@ -22,6 +22,7 @@ env:
   DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
 jobs:
   smoke:
+    if: github.repository == 'deepseek-ai/deepseek-harness'
     runs-on: ${{ inputs.platform == 'windows' && 'blacksmith-2vcpu-windows-2025' || inputs.platform == 'macos' && 'macos-15' || 'blacksmith-4vcpu-ubuntu-2404' }}
     timeout-minutes: 20
     env:
