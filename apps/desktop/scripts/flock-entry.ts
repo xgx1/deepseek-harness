@@ -72,7 +72,7 @@ function hostAddonBuilt(): boolean {
 }
 
 async function buildNativeSystem(): Promise<void> {
-  // Same launcher precedence as scripts/release/process.ts nubCommand; inlined so this module stays copyable.
+  // Same launcher precedence as scripts/release/process.ts pnpmCommand; inlined so this module stays copyable.
   const launcher = process.env.NUB_BIN?.trim() || process.env.npm_execpath?.trim() || 'nub'
   for (const [cwd, script] of BUILD_STEPS) {
     const args = ['run', script]

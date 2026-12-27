@@ -107,7 +107,7 @@ export async function runPlugin(profile: string, args: readonly string[], packag
       return runProfilePnpm(context, args, options)
     }, { waitMs: 120000 })
     : await runPluginCommand(context, args, options)
-  if (result.exitCode === 0) {
+  if (result.exitCode === 0 && isCompiled) {
     ensurePackageRootIndices(join(dir, 'node_modules'))
   }
   if (result.exitCode === 127) {

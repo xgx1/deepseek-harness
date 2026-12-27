@@ -6,15 +6,21 @@
 
 /* v8 ignore file -- built-bin acceptance exercises this self-executing dispatch. */
 
+import { basename } from 'node:path'
 import { getDshRuntimeVersion, loadLayeredEnv, StartupError } from '@deepseek-ai/dsh-app-boot'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { parseDshArgs } from './args.ts'
 import { reportStartupFailure } from './startup-diagnostics.ts'
 import type { RunProfileOptions } from './profile-boot.ts'
 
-// Ensure packaged / standalone runtime detection works across all packages
+// Ensure packaged / standalone runtime detection works across all packages.
+// Only a Bun-compiled single-file executable is packaged; a plain Node run must
+// keep process.pkg undefined, otherwise pkg-gated code picks embedded/pkg module
+// paths (e.g. subprocess runner and PTC worker) that a Node installation lacks.
 const proc = process as unknown as { pkg?: unknown }
-if (typeof proc.pkg === 'undefined') {
+const isBunCompiled = typeof (globalThis as { Bun?: unknown }).Bun !== 'undefined'
+  && !basename(process.execPath).toLowerCase().startsWith('bun')
+if (isBunCompiled && typeof proc.pkg === 'undefined') {
   proc.pkg = {}
 }
 

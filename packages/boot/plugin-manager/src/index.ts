@@ -1148,7 +1148,8 @@ export class PluginManager extends TypertRemoteService {
         const succeeded = run.exitCode === 0 && run.timedOut !== true
         if (succeeded) {
           delete result.failedAt
-          ensurePackageRootIndices(join(this.profile.dir, 'node_modules'))
+          // Only a Bun standalone executable needs generated root proxies.
+          if ('pkg' in process) ensurePackageRootIndices(join(this.profile.dir, 'node_modules'))
         }
         if (!succeeded) {
           // The manifest records decisions only, so the failed run's own report is the one record of an undecided script.

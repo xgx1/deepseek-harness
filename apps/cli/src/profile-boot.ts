@@ -427,9 +427,11 @@ export async function runProfile(options: RunProfileOptions): Promise<{ ctx: Con
     if (isCompiled) {
       cleanShadowedBuiltins(join(composed.profile.dir, 'node_modules'), BUILTIN_PLUGINS)
       cleanShadowedBuiltins(join(resolveDshHome(), 'node_modules'), BUILTIN_PLUGINS)
+      // Root proxies exist only for Bun standalone resolution; writing them under
+      // Node mutates linked production packages for no runtime benefit.
+      ensurePackageRootIndices(join(composed.profile.dir, 'node_modules'))
+      ensurePackageRootIndices(join(resolveDshHome(), 'node_modules'))
     }
-    ensurePackageRootIndices(join(composed.profile.dir, 'node_modules'))
-    ensurePackageRootIndices(join(resolveDshHome(), 'node_modules'))
     const patches = readProfilePatches(NAME, profileContext, composed.profile, console.warn)
     const ctx = await boot(NAME, rootConfig, patches, async (hostCtx) => {
       app.current = hostCtx
